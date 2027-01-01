@@ -369,7 +369,12 @@ want liblz4 && host+=('C:\TESTS\LZ4TEST KEEP > AUX'
     clang+=('CLANG -o L4.EXE LZ4TEST.C -llz4 >& AUX' 'L4 KEEP > AUX') && built+=('B\L4 KEEP > AUX')
 want liblzo && host+=('C:\TESTS\LZOTEST > AUX') &&
     clang+=('CLANG -o LO.EXE LZOTEST.C -llzo2 >& AUX' 'LO > AUX') && built+=('B\LO > AUX')
-want brotli && host+=('C:\TESTS\BRTEST KEEP > AUX') &&
+# Brotli's program: files its wildcards name, and redirected data.
+want brotli && host+=('C:\TESTS\BRTEST KEEP > AUX'
+    'COPY C:\TESTS\BRTEST.EXE H1.BIN > NUL' 'COPY H1.BIN H2.BIN > NUL' 'C:\DEV\BIN\BROTLI --rm H?.BIN'
+    'IF NOT EXIST H1.BIN IF EXIST H2.BIN.br ECHO brotli takes wildcards > AUX'
+    'C:\DEV\BIN\BROTLI -d H2.BIN.br' 'C:\DEV\BIN\BROTLI -c < H2.BIN > H.br' 'C:\DEV\BIN\BROTLI -d -c < H.br > H.OUT'
+    'FC /B H.OUT C:\TESTS\BRTEST.EXE > NUL && ECHO brotli reads and writes redirected data > AUX') &&
     clang+=('CLANG -o BR.EXE BRTEST.C -lbrotlienc -lbrotlidec -lbrotlicommon >& AUX' 'BR KEEP > AUX') &&
     built+=('B\BR KEEP > AUX')
 want libarchive && host+=('C:\TESTS\ARCTEST > AUX') &&
@@ -595,6 +600,8 @@ want liblz4 && check "LZ4 takes a directory" LIB-HOST LIB-LIST '^lz4 takes a dir
 want liblz4 && check "and wildcards" LIB-HOST LIB-LIST '^lz4 takes wildcards'
 want liblzo && check "and liblzo2's" LIB-HOST LIB-LIST '^lzotest: ok'
 want brotli && check "and Brotli's" LIB-HOST LIB-LIST '^brtest: ok'
+want brotli && check "BROTLI.EXE takes wildcards" LIB-HOST LIB-LIST '^brotli takes wildcards'
+want brotli && check "and redirected data" LIB-HOST LIB-LIST '^brotli reads and writes redirected data'
 want libarchive && check "and libarchive's" LIB-HOST LIB-LIST '^arctest: ok'
 want pcre2 && check "and PCRE2's" LIB-HOST LIB-LIST '^pcretest: ok'
 want pcre2 && check "PCRE2's own of its compiler" LIB-HOST LIB-LIST '^All JIT regression tests are successfully passed'
@@ -908,6 +915,7 @@ want liblz4 && expect "and liblz4" has with DEV/LIB/liblz4.a
 want liblz4 && expect "and LZ4.EXE" has with DEV/BIN/LZ4.EXE
 want liblzo && expect "and liblzo2" has with DEV/LIB/liblzo2.a
 want brotli && expect "and Brotli" has with DEV/LIB/libbrotlienc.a
+want brotli && expect "and BROTLI.EXE" has with DEV/BIN/BROTLI.EXE
 want libarchive && expect "and libarchive" has with DEV/LIB/libarchive.a
 want pcre2 && expect "and PCRE2" has with DEV/LIB/libpcre2-8.a
 want expat && expect "and Expat" has with DEV/LIB/libexpat.a

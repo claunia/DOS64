@@ -74,7 +74,8 @@ also as `UNLZ4.EXE` and `LZ4CAT.EXE`.
 
 |BROTLI
 |`\DEV`
-|Brotli's libraries, others of the SDK's, for programs that use the web's `br` compression.
+|Brotli's libraries, others of the SDK's, for programs that use the web's `br` compression, and its program,
+`BROTLI.EXE`.
 
 |LIBARCHIVE
 |`\DEV`

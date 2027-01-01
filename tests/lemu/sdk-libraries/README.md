@@ -38,7 +38,8 @@ What it expects:
    comes back the same, and data cut short is refused.
    `\TESTS\BRTEST` says `brtest: ok`: Brotli's data of every quality comes back the same, whole, in pieces, with a large
    window and with a dictionary, a file of Brotli's own tests expands, what is not Brotli's is refused, and
-   running out of memory is an error. The host's brotli, when it is there, reads its file too.
+   running out of memory is an error. The host's brotli, when it is there, reads its file too. `BROTLI` compresses and
+   expands files its wildcards name and redirected data.
    `\TESTS\ARCTEST` says `arctest: ok`: libarchive archives a directory as tar, cpio, ZIP, 7z, ISO 9660 and xar, with
    every compression it has, encrypted and not, by name, by handle, as a `FILE`, in memory and in parts, and extracts it
    with its names, data, dates and attributes; dates in UTC do not depend on the zone, which is one with summer time, an

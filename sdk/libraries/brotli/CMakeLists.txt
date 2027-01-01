@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #
 # This file is part of DOS64.
-# Copyright (c) 2026 Natalia Portillo.
+# Copyright (c) 2026-2027 Natalia Portillo.
 #
 # Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
 # <https://llvm.org/LICENSE.txt> for the license and its exceptions.
@@ -24,7 +24,8 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${brotli_patches}
 set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
 set(BUILD_SHARED_LIBS OFF)
 set(BROTLI_BUNDLED_MODE OFF)
-set(BROTLI_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+set(BROTLI_BUILD_TOOLS ON CACHE BOOL "" FORCE)
+set(BROTLI_DISABLE_TESTS ON)
 
 # Without it the encoder ends the program when there is no memory left, instead of returning that it failed.
 add_compile_definitions(BROTLI_ENCODER_CLEANUP_ON_OOM)

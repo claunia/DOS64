@@ -1,0 +1,199 @@
+SPDX-License-Identifier: MIT
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of the files it changes, Brotli's.
+
+brotli on DOS64: the standard streams are opened binary on their handles, a file is sized and given the source's
+modification time and attributes with DOS64's calls, and wildcards, which COMMAND.COM leaves to programs, are expanded
+with dos64_expand_arguments(). Its manual page, as the library's, is installed only on Unix.
+
+--- a/c/tools/brotli.c
++++ b/c/tools/brotli.c
+@@ -13,12 +13,14 @@
+ #endif
+ 
+ #include <errno.h>
+-#include <fcntl.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#ifndef __DOS64__
++#include <fcntl.h>
+ #include <sys/stat.h>
+ #include <sys/types.h>
++#endif
+ #include <time.h>
+ 
+ #include <brotli/types.h>
+@@ -27,7 +29,16 @@
+ #include <brotli/decode.h>
+ #include <brotli/encode.h>
+ 
+-#if defined(_WIN32)
++#if defined(__DOS64__)
++#include <dos64.h>
++#include <dos64/stdio.h>
++#include <dos64/stdlib.h>
++
++#define STDIN_FILENO 0
++#define STDOUT_FILENO 1
++#define MAKE_BINARY(FILENO) (FILENO)
++#define isatty dos64_is_console
++#elif defined(_WIN32)
+ #include <io.h>
+ #include <share.h>
+ #include <sys/utime.h>
+@@ -75,7 +86,9 @@
+ #define MAKE_BINARY(FILENO) (FILENO)
+ #endif  /* defined(_WIN32) */
+ 
+-#if defined(_POSIX_C_SOURCE) && (_POSIX_C_SOURCE >= 200809L)
++#if defined(__DOS64__)
++#define HAVE_UTIMENSAT 0
++#elif defined(_POSIX_C_SOURCE) && (_POSIX_C_SOURCE >= 200809L)
+ #define HAVE_UTIMENSAT 1
+ #elif defined(_ATFILE_SOURCE)
+ #define HAVE_UTIMENSAT 1
+@@ -257,7 +270,12 @@
+   size_t alias_len = strlen(alias);
+   name = FileName(name);
+   /* Partial comparison. On Windows there could be ".exe" suffix. */
++#ifdef __DOS64__
++  /* DOS64 gives the name as the file system has it, in any case. */
++  if (dos64_strnicmp(name, alias, alias_len) == 0) {
++#else
+   if (strncmp(name, alias, alias_len) == 0) {
++#endif
+     char terminator = name[alias_len];
+     if (terminator == 0 || terminator == '.') return BROTLI_TRUE;
+   }
+@@ -780,7 +798,11 @@
+ static BROTLI_BOOL OpenInputFile(const char* input_path, FILE** f) {
+   *f = NULL;
+   if (!input_path) {
++#ifdef __DOS64__
++    *f = dos64_fdopen(STDIN_FILENO, "rb");
++#else
+     *f = fdopen(MAKE_BINARY(STDIN_FILENO), "rb");
++#endif
+     return BROTLI_TRUE;
+   }
+   *f = fopen(input_path, "rb");
+@@ -792,6 +814,19 @@
+   return BROTLI_TRUE;
+ }
+ 
++#ifdef __DOS64__
++static BROTLI_BOOL OpenOutputFile(const char* output_path, FILE** f,
++                                  BROTLI_BOOL force) {
++  *f = output_path ? fopen(output_path, force ? "wb" : "wbx")
++                   : dos64_fdopen(STDOUT_FILENO, "wb");
++  if (!*f) {
++    fprintf(stderr, "failed to open output file [%s]: %s\n",
++            PrintablePath(output_path), strerror(errno));
++    return BROTLI_FALSE;
++  }
++  return BROTLI_TRUE;
++}
++#else
+ static BROTLI_BOOL OpenOutputFile(const char* output_path, FILE** f,
+                                   BROTLI_BOOL force) {
+   int fd;
+@@ -816,7 +851,13 @@
+   return BROTLI_TRUE;
+ }
+ 
++#endif  /* __DOS64__ */
++
+ static int64_t FileSize(const char* path) {
++#ifdef __DOS64__
++  dos64_file_info info;
++  return dos64_get_info(path, &info) < 0 ? -1 : (int64_t)info.size;
++#else
+   FILE* f = fopen(path, "rb");
+   int64_t retval;
+   if (f == NULL) {
+@@ -831,7 +872,29 @@
+     return -1;
+   }
+   return retval;
+-}
++#endif
++}
++
++#ifdef __DOS64__
++/* Copy the file's modification time and attributes. */
++static void CopyStat(const char* input_path, const char* output_path) {
++  dos64_file_info info;
++  int64_t handle;
++  int64_t result;
++  if (input_path == 0 || output_path == 0) return;
++  if (dos64_get_info(input_path, &info) < 0) return;
++  handle = dos64_open(output_path, DOS64_OPEN_READ_WRITE, 0);
++  if (handle >= 0) {
++    (void)dos64_set_file_times(handle, NULL, &info.modified, NULL);
++    (void)dos64_close(handle);
++  }
++  result = dos64_set_attributes(output_path, info.attributes);
++  if (result < 0) {
++    fprintf(stderr, "setting attributes failed for [%s]: %s\n",
++            PrintablePath(output_path), strerror(dos64_to_errno(result)));
++  }
++}
++#else
+ 
+ static int CopyTimeStat(const struct stat* statbuf, const char* output_path) {
+ #if HAVE_UTIMENSAT
+@@ -879,6 +942,8 @@
+   }
+ }
+ 
++#endif  /* __DOS64__ */
++
+ /* Result ownership is passed to caller.
+    |*dictionary_size| is set to resulting buffer size. */
+ static BROTLI_BOOL ReadDictionary(Context* context, Command command) {
+@@ -1036,7 +1101,7 @@
+       is_ok = BROTLI_FALSE;
+     }
+     if (rm_output && context->current_output_path) {
+-      unlink(context->current_output_path);
++      remove(context->current_output_path);
+     }
+ 
+     /* TOCTOU violation, but otherwise it is impossible to set file times. */
+@@ -1055,7 +1120,7 @@
+     }
+   }
+   if (rm_input && context->current_input_path) {
+-    unlink(context->current_input_path);
++    remove(context->current_input_path);
+   }
+ 
+   context->fin = NULL;
+@@ -1463,6 +1528,14 @@
+   Context context;
+   BROTLI_BOOL is_ok = BROTLI_TRUE;
+   int i;
++
++#ifdef __DOS64__
++  argc = dos64_expand_arguments(argc, argv, "-", &argv);
++  if (argc < 0) {
++    fprintf(stderr, "out of memory\n");
++    return 1;
++  }
++#endif
+ 
+   context.quality = 11;
+   context.lgwin = -1;
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -384,7 +384,7 @@
+     DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
+ endif()  # BROTLI_BUNDLED_MODE
+ 
+-if (BROTLI_BUILD_TOOLS)
++if (BROTLI_BUILD_TOOLS AND UNIX)
+   install(FILES "docs/brotli.1"
+     DESTINATION "${CMAKE_INSTALL_FULL_MANDIR}/man1")
+   install(FILES docs/constants.h.3 docs/decode.h.3 docs/encode.h.3 docs/types.h.3

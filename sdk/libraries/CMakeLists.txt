@@ -177,10 +177,10 @@ dos64_add_sdk_library(LIBLZO "${CMAKE_CURRENT_SOURCE_DIR}/liblzo"
                       DOCS ${docs_liblzo})
 
 set(docs_brotli
-    README.md CHANGELOG.md docs/constants.h.3 docs/decode.h.3 docs/encode.h.3 docs/types.h.3)
+    README.md CHANGELOG.md docs/constants.h.3 docs/decode.h.3 docs/encode.h.3 docs/types.h.3 docs/brotli.1)
 list(TRANSFORM docs_brotli PREPEND "${PROJECT_SOURCE_DIR}/third_party/brotli/")
 
-# Brotli's libraries.
+# Brotli's libraries, and brotli, its program.
 dos64_add_sdk_library(BROTLI "${CMAKE_CURRENT_SOURCE_DIR}/brotli"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/brotli/LICENSE"
                       DOCS ${docs_brotli})

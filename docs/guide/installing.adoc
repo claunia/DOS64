@@ -296,7 +296,7 @@ LZ4's library, which compresses and expands very fast, and its program, `LZ4`, i
 liblzo2::
 LZO's library, for LZO data, in `\DEV`. Its licence is the GPL.
 Brotli::
-Brotli's libraries, for the compression the web uses, in `\DEV`.
+Brotli's libraries, for the compression the web uses, and its program, `BROTLI`, in `\DEV`.
 libarchive::
 A library that reads and writes archives of many formats, such as tar, ZIP and 7z, in `\DEV`. It needs libbz2,
 liblzma, liblz4 and Expat.

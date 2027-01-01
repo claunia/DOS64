@@ -192,6 +192,8 @@ Headers:: `<brotli/encode.h>`, `<brotli/decode.h>` and `<brotli/shared_dictionar
 Linking:: `-lbrotlienc -lbrotlicommon` to compress and `-lbrotlidec -lbrotlicommon` to expand; in CMake,
 `find_package(brotli)` and its `brotli::brotlienc` and `brotli::brotlidec` targets, which are the SDK's, as Brotli has
 none; or pkg-config's `libbrotlienc` and `libbrotlidec`.
+Programs:: `BROTLI.EXE`, in `\DEV\BIN`, compresses and expands `.br` files and redirected data. Its manual page is in
+`\DEV\DOCS\BROTLI`.
 Manual:: The headers' comments, and https://www.rfc-editor.org/rfc/rfc7932 for the format.
 On DOS64:: The whole library is there. When there is no memory left the encoder's functions return that they failed, and
 do not end the program as in other builds of Brotli. The largest windows need much of it: one of 30 bits can take 2 GB.
