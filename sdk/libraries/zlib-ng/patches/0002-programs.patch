@@ -1,0 +1,93 @@
+SPDX-License-Identifier: Zlib
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of zlib-ng's own license, as the programs it changes: see its LICENSE.md.
+
+minigzip and minideflate on DOS64: standard input and output are made binary with dos64_set_binary() and handed to the
+gz functions as DOS64 handles, files are removed with ISO C's remove(), and wildcards, which COMMAND.COM leaves to
+programs, are expanded with dos64_expand_arguments().
+
+--- a/test/minigzip.c
++++ b/test/minigzip.c
+@@ -29,7 +29,12 @@
+ #  include <sys/stat.h>
+ #endif
+ 
+-#if defined(_WIN32) || defined(__CYGWIN__)
++#if defined(__DOS64__)
++#  include <dos64.h>
++#  include <dos64/stdio.h>
++#  define SET_BINARY_MODE(file) dos64_set_binary(file, 1)
++#  define unlink(path) remove(path)
++#elif defined(_WIN32) || defined(__CYGWIN__)
+ #  include <fcntl.h>
+ #  include <io.h>
+ #  define SET_BINARY_MODE(file) setmode(fileno(file), O_BINARY)
+@@ -41,7 +46,10 @@
+ #  define snprintf _snprintf
+ #endif
+ 
+-#if !defined(Z_HAVE_UNISTD_H) && !defined(_LARGEFILE64_SOURCE)
++#ifdef __DOS64__
++/* The gz functions take DOS64's handles. */
++#  define fileno(stream) dos64_fileno(stream)
++#elif !defined(Z_HAVE_UNISTD_H) && !defined(_LARGEFILE64_SOURCE)
+ #ifndef _WIN32 /* unlink already in stdio.h for Win32 */
+ extern int unlink (const char *);
+ #endif
+@@ -278,6 +286,14 @@
+     char *strategy = "";
+     char *level = "6";
+     char *type = "b";
++
++#ifdef __DOS64__
++    argc = dos64_expand_arguments(argc, argv, "-", &argv);
++    if (argc < 0) {
++        fputs("minigzip: out of memory\n", stderr);
++        return 1;
++    }
++#endif
+ 
+     prog = argv[i];
+     bname = strrchr(argv[i], '/');
+--- a/test/minideflate.c
++++ b/test/minideflate.c
+@@ -11,7 +11,13 @@
+ 
+ #include "zutil.h"
+ 
+-#if defined(_WIN32) || defined(__CYGWIN__)
++#if defined(__DOS64__)
++#  include <dos64.h>
++#  include <dos64/stdio.h>
++#  define SET_BINARY_MODE(file) dos64_set_binary(file, 1)
++#  define unlink(path) remove(path)
++#  define strcasecmp(a, b) dos64_stricmp(a, b)
++#elif defined(_WIN32) || defined(__CYGWIN__)
+ #  include <fcntl.h>
+ #  include <io.h>
+ #  define SET_BINARY_MODE(file) setmode(fileno(file), O_BINARY)
+@@ -22,7 +28,7 @@
+ #ifdef _MSC_VER
+ #  include <string.h>
+ #  define strcasecmp _stricmp
+-#else
++#elif !defined(__DOS64__)
+ #  include <strings.h>
+ #endif
+ 
+@@ -248,6 +254,14 @@
+     FILE *fin = stdin;
+     FILE *fout = stdout;
+ 
++
++#ifdef __DOS64__
++    argc = dos64_expand_arguments(argc, argv, "-", &argv);
++    if (argc < 0) {
++        fputs("minideflate: out of memory\n", stderr);
++        return 1;
++    }
++#endif
+ 
+     if (argc == 1) {
+         show_help();

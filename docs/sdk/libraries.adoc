@@ -123,6 +123,9 @@ Version:: 2.3.3
 Licence:: the zlib licence
 Headers:: `<zlib-ng.h>`.
 Linking:: `-lz-ng`; in CMake, `find_package(zlib-ng)` and its `zlib-ng::zlib` target.
+Programs:: `MINIGZIP.EXE` and `MINIDEFLATE.EXE`, in `\DEV\BIN`, the small programs zlib-ng tests itself with:
+`MINIGZIP` compresses and expands `.gz` files, and `MINIDEFLATE` raw, zlib and gzip streams, with zlib-ng's settings.
+For everyday use there is `GZIP.EXE`, in `\DOS64`.
 Manual:: The header's comments, and https://github.com/zlib-ng/zlib-ng/blob/develop/PORTING.md for programs written for
 zlib.
 On DOS64:: It compresses and expands zlib's formats faster than zlib, with the vector instructions, up to AVX-512, that

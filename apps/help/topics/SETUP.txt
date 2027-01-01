@@ -67,7 +67,7 @@ PKG does, and records so that PKG can upgrade and remove them:
   LIBBZ2         bzip2's library for the SDK and BZIP2RECOVER, in \DEV. The
                  SDK's libraries are optional: the SDK does not need them.
   ZLIB-NG        zlib-ng, a faster zlib with an API of its own, another of
-                 the SDK's libraries, in \DEV.
+                 the SDK's libraries, and MINIGZIP and MINIDEFLATE, in \DEV.
   LIBLZMA        XZ Utils' library for the SDK, in \DEV.
   LIBLZ4         LZ4's library for the SDK, in \DEV.
   LIBLZO         LZO's library for the SDK, in \DEV.

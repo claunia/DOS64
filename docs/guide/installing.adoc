@@ -287,7 +287,8 @@ indexterm:[SDK,libraries]
 bzip2's library, one of the SDK's optional libraries, each a component of its own, in `\DEV`, for the programs that you
 build with the SDK, and `BZIP2RECOVER.EXE`. The SDK works without them.
 zlib-ng::
-Another of the SDK's optional libraries, a faster zlib with an API of its own, in `\DEV`.
+Another of the SDK's optional libraries, a faster zlib with an API of its own, in `\DEV`, with its test programs
+`MINIGZIP.EXE` and `MINIDEFLATE.EXE`.
 liblzma::
 XZ Utils' library, for `.xz` and `.lzma` data, in `\DEV`.
 liblz4::

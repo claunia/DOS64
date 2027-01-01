@@ -56,7 +56,8 @@ the group "SDK libraries". The SDK does not need them: install only those that y
 
 |ZLIB-NG
 |`\DEV`
-|zlib-ng, a faster zlib with an API of its own, another of the SDK's libraries.
+|zlib-ng, a faster zlib with an API of its own, another of the SDK's libraries, and its test programs `MINIGZIP.EXE`
+and `MINIDEFLATE.EXE`.
 
 |LIBLZMA
 |`\DEV`
