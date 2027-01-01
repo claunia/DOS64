@@ -526,6 +526,8 @@ Headers:: `<mz_zip_rw.h>`, `<mz_zip.h>`, `<mz_strm.h>` and the others, and `<zip
 minizip API; all are in `INCLUDE\minizip`, which the compiler is told of with `-I`.
 Linking:: `-lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz`; in CMake, `find_package(minizip)` and its `MINIZIP::minizip`
 target, or pkg-config's `minizip`, which give the headers' directory too.
+Programs:: `MINIZIP.EXE`, which makes, lists and extracts ZIP archives, with any of the library's methods and with
+passwords, in `\DEV\BIN`. Its options come before the archive's name, and the names of what it adds may have wildcards.
 Manual:: https://github.com/zlib-ng/minizip-ng/tree/develop/doc
 On DOS64:: It reads and writes ZIP archives, with ZIP64's sizes, stored or compressed by Deflate, bzip2, LZMA,
 XZ and Zstandard, and encrypted with WinZip's AES or PKZIP's old encryption, which is weak. PPMd is not built in, nor

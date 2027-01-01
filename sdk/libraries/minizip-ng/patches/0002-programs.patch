@@ -1,0 +1,19 @@
+SPDX-License-Identifier: Zlib
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of minizip-ng's own license, zlib's, as what it changes: see its LICENSE.
+
+Of minizip-ng's programs, DOS64 builds minizip. Its minigzip has the name of zlib-ng's, which the SDK has.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -821,7 +821,8 @@
+ 
+ # Build test executables
+ if(MZ_BUILD_TESTS)
+-    if(MZ_ZLIB AND NOT MZ_LIBCOMP)
++    # zlib-ng, which the SDK has too, installs a minigzip of the same name.
++    if(MZ_ZLIB AND NOT MZ_LIBCOMP AND NOT CMAKE_SYSTEM_NAME STREQUAL "DOS64")
+         add_executable(minigzip_cli minigzip.c)
+         set_target_properties(minigzip_cli PROPERTIES OUTPUT_NAME minigzip)
+         target_compile_definitions(minigzip_cli PRIVATE ${STDLIB_DEF} ${MINIZIP_DEF})

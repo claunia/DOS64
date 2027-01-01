@@ -339,6 +339,14 @@ want zlib-ng && host+=('C:\TESTS\ZNGTEST > AUX'
     'C:\DEV\BIN\MINIDEFLATE -c -w 31 -9 < C:\TESTS\ZNGTEST.EXE > D.GZ' 'C:\DEV\BIN\MINIDEFLATE -c -d -w 31 < D.GZ > D.OUT'
     'FC /B D.OUT C:\TESTS\ZNGTEST.EXE > NUL && ECHO and minideflate does so too > AUX') &&
     clang+=('CLANG -o ZNG.EXE ZNGTEST.C -lz-ng -lz >& AUX' 'ZNG > AUX') && built+=('B\ZNG > AUX')
+# minizip-ng's program: a directory archived with deflate, listed and extracted, and a wildcard's files with AES.
+want minizip && host+=('MD ZT ZT\SUB' 'COPY C:\COMMAND.COM ZT\A.BIN > NUL' 'COPY C:\COMMAND.COM ZT\SUB\B.BIN > NUL'
+    'C:\DEV\BIN\MINIZIP -o -9 Z.ZIP ZT >& AUX' 'C:\DEV\BIN\MINIZIP -l Z.ZIP >& AUX'
+    'C:\DEV\BIN\MINIZIP -x -o -d ZX Z.ZIP >& AUX'
+    'FC /B ZX\SUB\B.BIN C:\COMMAND.COM > NUL && ECHO minizip extracts what it archived > AUX'
+    'C:\DEV\BIN\MINIZIP -o -s -p secret W.ZIP ZT\*.BIN >& AUX'
+    'C:\DEV\BIN\MINIZIP -x -o -p secret -d WX W.ZIP >& AUX'
+    'FC /B WX\A.BIN C:\COMMAND.COM > NUL && ECHO and with AES > AUX')
 want minizip && host+=('C:\TESTS\MZTEST KEEP > AUX') &&
     clang+=('MD MZ'
         'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz >& AUX'
@@ -893,6 +901,8 @@ if want libxml2; then
 fi
 
 want minizip && check "and minizip-ng's" LIB-HOST LIB-LIST '^mztest: ok'
+want minizip && check "MINIZIP.EXE extracts what it archived" LIB-HOST LIB-LIST '^minizip extracts what it archived'
+want minizip && check "and with AES a wildcard's files" LIB-HOST LIB-LIST '^and with AES'
 want zlib-ng && check "zlib-ng's package is installed" LIB-LIST LIB-CLANG '^ *ZLIB-NG '
 want liblzma && check "and liblzma's" LIB-LIST LIB-CLANG '^ *LIBLZMA '
 want liblz4 && check "and liblz4's" LIB-LIST LIB-CLANG '^ *LIBLZ4 '
@@ -1129,6 +1139,7 @@ want libjpeg && expect "and CJPEG.EXE" has with DEV/BIN/CJPEG.EXE
 want libxml2 && expect "and libxml2" has with DEV/LIB/libxml2.a
 want libxml2 && expect "and XMLLINT.EXE" has with DEV/BIN/XMLLINT.EXE
 want minizip && expect "and minizip-ng" has with DEV/LIB/libminizip.a
+want minizip && expect "and MINIZIP.EXE" has with DEV/BIN/MINIZIP.EXE
 want libsqlite && expect "and SQLite" has with DEV/LIB/libsqlite3.a
 want libsqlite && expect "and its shell" has with APPS/BIN/SQLITE3.EXE
 want libsqlite && expect "which is there without the SDK" has without APPS/BIN/SQLITE3.EXE

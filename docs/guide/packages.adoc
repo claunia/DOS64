@@ -163,7 +163,7 @@ HEIC and AVIF ones, with `HEIF-ENC.EXE`, `HEIF-DEC.EXE` and its other programs. 
 
 |MINIZIP
 |`\DEV`
-|minizip-ng, the SDK's library that reads and writes ZIP archives. It needs LIBBZ2 and LIBLZMA.
+|minizip-ng, the SDK's library that reads and writes ZIP archives, and `MINIZIP.EXE`. It needs LIBBZ2 and LIBLZMA.
 
 |SQLITE
 |`\APPS\BIN`

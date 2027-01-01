@@ -347,7 +347,7 @@ SQLite's library, for SQL databases, in `\DEV`.
 libxml2::
 libxml2's library, which reads and writes XML and HTML, and its programs, `XMLLINT` and `XMLCATALOG`, in `\DEV`.
 minizip-ng::
-A library that reads and writes ZIP archives, in `\DEV`. It needs libbz2 and liblzma.
+A library that reads and writes ZIP archives, and its program, `MINIZIP`, in `\DEV`. It needs libbz2 and liblzma.
 SQLite::
 SQLite's shell, `SQLITE3`, for SQL databases, in `\APPS\BIN`.
 XZ Utils::

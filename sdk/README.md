@@ -143,7 +143,7 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   libxml2 2.15.4, for XML and HTML, in `LIBXML2` (D545): link `xml2`, with `include/libxml2` in the include path;
   with its programs, `XMLLINT` and `XMLCATALOG` (D566).
   minizip-ng 4.2.2, for ZIP archives, in `MINIZIP`, which needs `LIBBZ2` and `LIBLZMA` (D536): link
-  `minizip bz2 lzma zstd mbedcrypto z`.
+  `minizip bz2 lzma zstd mbedcrypto z`; with its program, `MINIZIP` (D566).
 - **`long`** is 32 bits wide, as on Windows; `wchar_t` is 32 bits wide, as on Unix.
 
 ## Programs in assembly

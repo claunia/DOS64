@@ -25,6 +25,7 @@ What it expects:
    full path of a file that `BZIP2` compressed, saves its block to a file that expands to it. `\TESTS\ZNGTEST` says
    `zngtest: ok`: every level of zlib-ng and zlib is read by the other, their checksums are the same, and its gzip files
    do what zlib's do. zlib-ng's `MINIGZIP` and `MINIDEFLATE` compress and expand redirected data as it is.
+   `MINIZIP` archives a directory and a wildcard's files, with AES too, and extracts what it archived.
    `\TESTS\MZTEST` says `mztest: ok`: minizip-ng archives files with each method, encrypted both ways
    and not, and extracts them with their names, dates and attributes; names in code page 437, the old minizip API and
    published vectors of its cryptography are right. The host's 7-Zip, when it is there, reads the archives too.

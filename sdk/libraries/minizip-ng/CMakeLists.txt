@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #
 # This file is part of DOS64.
-# Copyright (c) 2026 Natalia Portillo.
+# Copyright (c) 2026-2027 Natalia Portillo.
 #
 # Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
 # <https://llvm.org/LICENSE.txt> for the license and its exceptions.
 #
-# minizip-ng 4.2.2, from third_party/minizip-ng, with DOS64's patch and DOS64's sources beside this file, built by its
-# own CMake as "minizip", its name for the build that has zlib's old minizip API too.
+# minizip-ng 4.2.2, from third_party/minizip-ng, with DOS64's patches and DOS64's sources beside this file, built by its
+# own CMake as "minizip", its name for the build that has zlib's old minizip API too, with its program, minizip.
 
 cmake_minimum_required(VERSION 3.25)
 project(dos64_minizip_ng LANGUAGES C)
@@ -39,6 +39,8 @@ set(MZ_PKCRYPT ON)
 set(MZ_WZAES ON)
 set(MZ_OPENSSL OFF)
 set(MZ_FETCH_LIBS OFF)
+# Its program, minizip, which its build makes with its tests.
+set(MZ_BUILD_TESTS ON)
 find_package(BZip2 REQUIRED)
 find_package(LibLZMA REQUIRED)
 find_package(zstd CONFIG REQUIRED)
