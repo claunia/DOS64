@@ -1,0 +1,44 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+fputc(), putc() and putchar() returned 0 for a character they wrote. ISO C has them return the character, as an
+unsigned char converted to int, which programs compare with what they gave.
+
+--- a/src/stdio/generic/fputc.cpp
++++ b/src/stdio/generic/fputc.cpp
+@@ -28,7 +28,8 @@
+     // The stream should be in an error state in this case.
+     return EOF;
+   }
+-  return 0;
++  // DOS64: ISO C returns the character written.
++  return uc;
+ }
+ 
+ } // namespace LIBC_NAMESPACE_DECL
+--- a/src/stdio/generic/putc.cpp
++++ b/src/stdio/generic/putc.cpp
+@@ -28,7 +28,8 @@
+     // The stream should be in an error state in this case.
+     return EOF;
+   }
+-  return 0;
++  // DOS64: ISO C returns the character written.
++  return uc;
+ }
+ 
+ } // namespace LIBC_NAMESPACE_DECL
+--- a/src/stdio/generic/putchar.cpp
++++ b/src/stdio/generic/putchar.cpp
+@@ -30,7 +30,8 @@
+     // The stream should be in an error state in this case.
+     return EOF;
+   }
+-  return 0;
++  // DOS64: ISO C returns the character written.
++  return uc;
+ }
+ 
+ } // namespace LIBC_NAMESPACE_DECL

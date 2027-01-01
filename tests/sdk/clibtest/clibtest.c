@@ -478,6 +478,13 @@ int main(int argc, char **argv)
 
     if(argc > 1) return leave_unflushed();
 
+    // A character written comes back as an unsigned char, whatever its sign.
+    file = fopen("PUT.TMP", "wb");
+    check("fputc and putc return the character written", file && fputc('A', file) == 'A' && putc(-56, file) == 200);
+    if(file) fclose(file);
+    remove("PUT.TMP");
+    check("putchar returns the character written", putchar('\n') == '\n');
+
     // COMMAND.COM redirects the child's standard output to a file.
     snprintf(command, sizeof(command), "/C %s EXIT > PRINTED.TXT", argv[0]);
     check("exit writes what stdout holds",
