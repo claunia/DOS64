@@ -180,8 +180,22 @@ endforeach()
 
 string(TOLOWER "${NAME}" directory)
 
+file(MAKE_DIRECTORY "${SYSROOT}/share/licenses/${directory}")
+
+# One of the same name as another is that of a library bundled in this one, and takes its directory's name first.
+set(named "")
+
 foreach(license IN LISTS LICENSES)
-    file(COPY "${license}" DESTINATION "${SYSROOT}/share/licenses/${directory}")
+    get_filename_component(file "${license}" NAME)
+
+    if(file IN_LIST named)
+        get_filename_component(bundled "${license}" DIRECTORY)
+        get_filename_component(bundled "${bundled}" NAME)
+        set(file "${bundled}-${file}")
+    endif()
+
+    list(APPEND named "${file}")
+    file(COPY_FILE "${license}" "${SYSROOT}/share/licenses/${directory}/${file}" ONLY_IF_DIFFERENT)
 endforeach()
 
 if(changed OR NOT EXISTS "${STAMP}")
