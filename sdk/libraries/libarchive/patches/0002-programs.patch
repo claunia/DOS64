@@ -1,0 +1,1081 @@
+SPDX-License-Identifier: BSD-2-Clause
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the 2-clause BSD license, as libarchive is; see COPYING.
+
+libarchive's programs on DOS64, bsdtar, bsdcpio, bsdcat and bsdunzip: DOS64 sections beside the Unix and Windows ones,
+calling DOS64's API. DOS64 has no owners, links nor devices. Passwords are read from the console without echo.
+
+--- a/libarchive_fe/passphrase.c
++++ b/libarchive_fe/passphrase.c
+@@ -314,6 +314,38 @@
+ 		errno = save_errno;
+ 	return(nr == -1 ? NULL : buf);
+ }
++#elif defined(__DOS64__)
++#include <dos64.h>
++#include <stdio.h>
++
++/* A line typed at the console, which does not show it. */
++static char *
++readpassphrase(const char *prompt, char *buf, size_t bufsiz, int flags)
++{
++	size_t length = 0;
++	int64_t c;
++
++	(void)flags; /* UNUSED */
++	fputs(prompt, stderr);
++	fflush(stderr);
++	for (;;) {
++		c = dos64_console_read(0);
++		if (c < 0 || c == 26) {
++			errno = EIO;
++			return (NULL);
++		}
++		if (c == '\r' || c == '\n')
++			break;
++		if (c == '\b') {
++			while (length > 0 && (buf[--length] & 0xc0) == 0x80)
++				;
++		} else if (length + 1 < bufsiz)
++			buf[length++] = (char)c;
++	}
++	buf[length] = '\0';
++	fputs("\n", stderr);
++	return (buf);
++}
+ #else
+ static char *
+ readpassphrase(const char *prompt, char *buf, size_t bufsiz, int flags)
+--- a/unzip/bsdunzip_platform.h
++++ b/unzip/bsdunzip_platform.h
+@@ -36,6 +36,17 @@
+ #include "archive_entry.h"
+ #endif
+ 
++#ifdef __DOS64__
++#include <dos64.h>
++#include <dos64/stdio.h>
++/* The standard handles, and what libarchive's modes say a file is. */
++#define STDIN_FILENO 0
++#define STDOUT_FILENO 1
++#define S_ISDIR(mode) (((mode) & AE_IFMT) == AE_IFDIR)
++#define S_ISREG(mode) (((mode) & AE_IFMT) == AE_IFREG)
++#define S_ISLNK(mode) (((mode) & AE_IFMT) == AE_IFLNK)
++#endif
++
+ /* How to mark functions that don't return. */
+ /* This facilitates use of some newer static code analysis tools. */
+ #undef __LA_NORETURN
+--- a/unzip/bsdunzip.c
++++ b/unzip/bsdunzip.c
+@@ -349,6 +349,14 @@
+ #if defined(_WIN32) && !defined(__CYGWIN__)
+ 	(void)mode; /* UNUSED */
+ 	return _mkdir(pathname);
++#elif defined(__DOS64__)
++	int64_t result = dos64_mkdir(pathname);
++
++	(void)mode; /* UNUSED */
++	if (result >= 0)
++		return 0;
++	errno = dos64_to_errno(result);
++	return -1;
+ #else
+ 	return mkdir(pathname, mode);
+ #endif
+@@ -361,6 +369,10 @@
+ 		/* Windows treats directory symbolic links specially. */
+ 		rmdir(pathname);
+ 	}
++#elif defined(__DOS64__)
++	/* A read-only file is not deleted. */
++	dos64_set_attributes(pathname, 0);
++	(void)dos64_delete(pathname);
+ #else
+ 	(void)unlink(pathname);
+ #endif
+@@ -373,10 +385,17 @@
+ static void
+ make_dir(const char *path, int mode)
+ {
++#ifdef __DOS64__
++	dos64_file_info sb;
++
++	if (dos64_get_info(path, &sb) >= 0) {
++		if (sb.attributes & DOS64_ATTR_DIRECTORY)
++#else
+ 	struct stat sb;
+ 
+ 	if (lstat(path, &sb) == 0) {
+ 		if (S_ISDIR(sb.st_mode))
++#endif
+ 			return;
+ 		/*
+ 		 * Normally, we should either ask the user about removing
+@@ -401,7 +420,11 @@
+ static void
+ make_parent(char *path)
+ {
++#ifdef __DOS64__
++	dos64_file_info sb;
++#else
+ 	struct stat sb;
++#endif
+ 	char *sep;
+ 	size_t len;
+ 
+@@ -414,8 +437,13 @@
+ 	/* Find deepest already existing directory. */
+ 	do {
+ 		*sep = '\0';
++#ifdef __DOS64__
++		if (dos64_get_info(path, &sb) >= 0) {
++			if (sb.attributes & DOS64_ATTR_DIRECTORY) {
++#else
+ 		if (lstat(path, &sb) == 0) {
+ 			if (S_ISDIR(sb.st_mode)) {
++#endif
+ 				*sep = '/';
+ 				break;
+ 			}
+@@ -564,6 +592,20 @@
+ 	return rv;
+ }
+ 
++/* Writes to a file descriptor, which on DOS64 is a handle. */
++static ssize_t
++write_out(int fd, const void *data, size_t length)
++{
++#ifdef __DOS64__
++	/* What was printed comes before it. */
++	if (fd == STDOUT_FILENO)
++		fflush(stdout);
++	return (ssize_t)dos64_write(fd, data, length);
++#else
++	return write(fd, data, length);
++#endif
++}
++
+ /*
+  * Extract to a file descriptor
+  */
+@@ -592,7 +634,7 @@
+ 		/* left over CR from previous buffer */
+ 		if (a_opt && cr) {
+ 			if (len == 0 || buffer[0] != '\n')
+-				if (write(fd, "\r", 1) != 1)
++				if (write_out(fd, "\r", 1) != 1)
+ 					error("write('%s')", pathname);
+ 			cr = 0;
+ 		}
+@@ -619,7 +661,7 @@
+ 
+ 		/* simple case */
+ 		if (!a_opt || !text) {
+-			if (write(fd, buffer, len) != len)
++			if (write_out(fd, buffer, len) != len)
+ 				error("write('%s')", pathname);
+ 			continue;
+ 		}
+@@ -642,7 +684,7 @@
+ 				if (q[1] == '\n')
+ 					break;
+ 			}
+-			if (write(fd, p, q - p) != q - p)
++			if (write_out(fd, p, q - p) != q - p)
+ 				error("write('%s')", pathname);
+ 		}
+ 	}
+@@ -650,6 +692,115 @@
+ 	return text;
+ }
+ 
++#ifdef __DOS64__
++/* Whether the file @p info describes, dated in local time, is no older than @p time. */
++static int
++is_current(const dos64_time *info, time_t time)
++{
++	struct tm *tm = localtime(&time);
++	int pairs[6][2], i;
++
++	if (tm == NULL)
++		return 0;
++	pairs[0][0] = info->year, pairs[0][1] = tm->tm_year + 1900;
++	pairs[1][0] = info->month, pairs[1][1] = tm->tm_mon + 1;
++	pairs[2][0] = info->day, pairs[2][1] = tm->tm_mday;
++	pairs[3][0] = info->hour, pairs[3][1] = tm->tm_hour;
++	pairs[4][0] = info->minute, pairs[4][1] = tm->tm_min;
++	pairs[5][0] = info->second, pairs[5][1] = tm->tm_sec;
++	for (i = 0; i < 6; i++)
++		if (pairs[i][0] != pairs[i][1])
++			return pairs[i][0] > pairs[i][1];
++	return 1;
++}
++
++/*
++ * Extract a regular file.
++ */
++static void
++extract_file(struct archive *a, struct archive_entry *e, char **path)
++{
++	int mode, fd, check, text;
++	time_t mtime;
++	dos64_file_info sb;
++	dos64_time modified;
++	struct tm *tm;
++	int64_t handle;
++
++	mode = archive_entry_mode(e) & 0777;
++	if (mode == 0)
++		mode = 0644;
++	mtime = archive_entry_mtime(e);
++
++	/* look for existing file of same name */
++recheck:
++	if (dos64_get_info(*path, &sb) >= 0) {
++		if (u_opt || f_opt) {
++			/* check if up-to-date */
++			if (!(sb.attributes & DOS64_ATTR_DIRECTORY) && is_current(&sb.modified, mtime))
++				return;
++			system_unlink(*path);
++		} else if (o_opt) {
++			/* overwrite */
++			system_unlink(*path);
++		} else if (n_opt) {
++			/* do not overwrite */
++			return;
++		} else {
++			check = handle_existing_file(path);
++			if (check == 0)
++				goto recheck;
++			if (check == -1)
++				return; /* do not overwrite */
++		}
++	} else {
++		if (f_opt)
++			return;
++	}
++
++	if (archive_entry_symlink(e) != NULL) {
++		warningx("skipping '%s': DOS64 has no symbolic links", *path);
++		return;
++	}
++
++	handle = dos64_open(*path, DOS64_OPEN_WRITE | DOS64_OPEN_CREATE | DOS64_OPEN_TRUNCATE, 0);
++	if (handle < 0) {
++		errno = dos64_to_errno(handle);
++		error("open('%s')", *path);
++	}
++	fd = (int)handle;
++
++	info(" extracting: %s", *path);
++
++	text = extract2fd(a, *path, fd);
++
++	if (tty)
++		info("  \b\b");
++	if (text)
++		info(" (text)");
++	info("\n");
++
++	if (dos64_close(fd) < 0) {
++		errno = EIO;
++		error("close('%s')", *path);
++	}
++
++	/* Times are set once the file is closed, as closing sets them. */
++	tm = localtime(&mtime);
++	if (tm != NULL && tm->tm_year >= 80) {
++		memset(&modified, 0, sizeof(modified));
++		modified.year = tm->tm_year + 1900;
++		modified.month = tm->tm_mon + 1;
++		modified.day = tm->tm_mday;
++		modified.hour = tm->tm_hour;
++		modified.minute = tm->tm_min;
++		modified.second = tm->tm_sec;
++		dos64_set_times(*path, NULL, &modified, NULL);
++	}
++	if (!(mode & 0200))
++		dos64_set_attributes(*path, DOS64_ATTR_READ_ONLY);
++}
++#else
+ /*
+  * Extract a regular file.
+  */
+@@ -782,6 +933,8 @@
+ 		error("close('%s')", *path);
+ }
+ 
++#endif
++
+ static int
+ pathname_is_insecure(const char* pathname)
+ {
+@@ -1077,6 +1230,27 @@
+ 	use_stdin = strcmp(fn, "-") == 0;
+ 
+ 	buf = NULL;
++#ifdef __DOS64__
++	/* libarchive opens the file, or standard input for a name that is not there. */
++	{
++		dos64_file_info sb;
++
++		(void)fd; /* UNUSED */
++		if (!use_stdin && dos64_get_info(fn, &sb) < 0) {
++			size_t s = strlen(fn) + 5;
++
++			buf = malloc(s);
++			if (buf == NULL)
++				error("Failed to construct filename");
++			if (snprintf(buf, s, "%s.zip", fn) < 0)
++				errorx("Failed to construct filename");
++			if (dos64_get_info(buf, &sb) >= 0)
++				fn = buf;
++		}
++		if (archive_read_open_filename(a, use_stdin ? NULL : fn, 64 * 1024) != ARCHIVE_OK)
++			errorx("Failed to open '%s'", fn);
++	}
++#else
+ 	if (use_stdin) {
+ 		fd = STDIN_FILENO;
+ #if defined(_WIN32) && !defined(__CYGWIN__)
+@@ -1106,6 +1280,7 @@
+ 	if (fd == -1)
+ 		errorx("Failed to open '%s'", fn);
+ 	ac(archive_read_open_fd(a, fd, 64 * 1024));
++#endif
+ 
+ 	if (!zipinfo_mode) {
+ 		if (!p_opt && !q_opt)
+@@ -1176,8 +1351,10 @@
+ 		}
+ 	}
+ 
++#ifndef __DOS64__
+ 	if (!use_stdin)
+ 		close(fd);
++#endif
+ 	free(buf);
+ }
+ 
+@@ -1340,7 +1517,11 @@
+ 		lafe_warnc(0, "Failed to set default locale");
+ #endif
+ 
++#ifdef __DOS64__
++	if (dos64_is_console(STDOUT_FILENO))
++#else
+ 	if (isatty(STDOUT_FILENO))
++#endif
+ 		tty = 1;
+ 
+ 	if (getenv("UNZIP_DEBUG") != NULL)
+--- a/cpio/cpio_platform.h
++++ b/cpio/cpio_platform.h
+@@ -36,6 +36,11 @@
+ #include "archive_entry.h"
+ #endif
+ 
++#ifdef __DOS64__
++#include <dos64.h>
++#include <dos64/stdio.h>
++#endif
++
+ /* How to mark functions that don't return. */
+ #if defined(__GNUC__) && (__GNUC__ > 2 || \
+                           (__GNUC__ == 2 && __GNUC_MINOR__ >= 5))
+--- a/cpio/cmdline.c
++++ b/cpio/cmdline.c
+@@ -332,13 +332,17 @@
+ 	if (u != NULL) {
+ 		/* Look up user: ue is first char after end of user. */
+ 		char *user;
++#ifndef __DOS64__
+ 		struct passwd *pwent;
++#endif
+ 
+ 		user = malloc(ue - u + 1);
+ 		if (user == NULL)
+ 			goto alloc_error;
+ 		memcpy(user, u, ue - u);
+ 		user[ue - u] = '\0';
++#ifndef __DOS64__
++		/* DOS64 has no users: only a number names one. */
+ 		if ((pwent = getpwnam(user)) != NULL) {
+ 			owner->uid = pwent->pw_uid;
+ 			owner->uname = strdup(pwent->pw_name);
+@@ -348,7 +352,9 @@
+ 			}
+ 			if (*ue != '\0')
+ 				owner->gid = pwent->pw_gid;
+-		} else {
++		} else
++#endif
++		{
+ 			char *end;
+ 			unsigned long val;
+ 			errno = 0;
+@@ -367,7 +373,10 @@
+ 	}
+ 
+ 	if (*g != '\0') {
++#ifndef __DOS64__
+ 		struct group *grp;
++#endif
++#ifndef __DOS64__
+ 		if ((grp = getgrnam(g)) != NULL) {
+ 			owner->gid = grp->gr_gid;
+ 			owner->gname = strdup(grp->gr_name);
+@@ -376,7 +385,9 @@
+ 				owner->uname = NULL;
+ 				goto alloc_error;
+ 			}
+-		} else {
++		} else
++#endif
++		{
+ 			char *end;
+ 			unsigned long val;
+ 			errno = 0;
+--- a/cpio/cpio.c
++++ b/cpio/cpio.c
+@@ -10,7 +10,9 @@
+ 
+ #include "lafe_getline.h"
+ 
++#ifndef __DOS64__
+ #include <sys/types.h>
++#endif
+ #include <archive.h>
+ #include <archive_entry.h>
+ 
+@@ -75,6 +77,23 @@
+ 
+ #ifndef O_BINARY
+ #define O_BINARY 0
++#endif
++
++#ifdef __DOS64__
++/* Archives name paths with '/', which DOS64 takes as well. The line is the reader's to change. */
++static const char *
++archive_name(char *path)
++{
++	char *p;
++
++	for (p = path; *p != '\0'; p++)
++		if (*p == '\\')
++			*p = '/';
++	return path;
++}
++#define	ARCHIVE_NAME(p)	archive_name((char *)(p))
++#else
++#define	ARCHIVE_NAME(p)	(p)
+ #endif
+ 
+ struct name_cache {
+@@ -167,7 +186,7 @@
+ 	cpio->extract_flags |= ARCHIVE_EXTRACT_PERM;
+ 	cpio->extract_flags |= ARCHIVE_EXTRACT_FFLAGS;
+ 	cpio->extract_flags |= ARCHIVE_EXTRACT_ACL;
+-#if !defined(_WIN32) && !defined(__CYGWIN__)
++#if !defined(_WIN32) && !defined(__CYGWIN__) && !defined(__DOS64__)
+ 	if (geteuid() == 0)
+ 		cpio->extract_flags |= ARCHIVE_EXTRACT_OWNER;
+ #endif
+@@ -624,7 +643,7 @@
+ 		lafe_errc(1, 0, "%s", archive_error_string(cpio->archive));
+ 	lr = lafe_line_reader("-", cpio->option_null);
+ 	while ((p = lafe_line_reader_next(lr)) != NULL)
+-		file_to_archive(cpio, p);
++		file_to_archive(cpio, ARCHIVE_NAME(p));
+ 	lafe_line_reader_free(lr);
+ 
+ 	/*
+@@ -865,7 +884,15 @@
+ 	 */
+ 	if (archive_entry_filetype(entry) == AE_IFREG) {
+ 		if (archive_entry_size(entry) > 0) {
++#ifdef __DOS64__
++			int64_t handle = dos64_open(srcpath, DOS64_OPEN_READ, 0);
++
++			fd = (int)handle;
++			if (handle < 0)
++				errno = dos64_to_errno(handle);
++#else
+ 			fd = open(srcpath, O_RDONLY | O_BINARY);
++#endif
+ 			if (fd < 0) {
+ 				lafe_warnc(errno,
+ 				    "%s: could not open file", srcpath);
+@@ -893,7 +920,11 @@
+ 		static char buff[16384];
+ 		ssize_t bytes_read;
+ 
++#ifdef __DOS64__
++		bytes_read = (ssize_t)dos64_read(fd, buff, sizeof(buff));
++#else
+ 		bytes_read = read(fd, buff, sizeof(buff));
++#endif
+ 		while (bytes_read > 0) {
+ 			ssize_t bytes_write;
+ 			bytes_write = archive_write_data(cpio->archive,
+@@ -906,9 +937,16 @@
+ 				    "Truncated write; file may have "
+ 				    "grown while being archived");
+ 			}
++#ifdef __DOS64__
++			bytes_read = (ssize_t)dos64_read(fd, buff, sizeof(buff));
++#else
+ 			bytes_read = read(fd, buff, sizeof(buff));
++#endif
+ 		}
+ 		if (bytes_read < 0) {
++#ifdef __DOS64__
++			errno = dos64_to_errno(bytes_read);
++#endif
+ 			lafe_warnc(errno, "%s: read error", srcpath);
+ 			cpio->return_value = 1;
+ 		}
+@@ -920,7 +958,11 @@
+ 	if (cpio->verbose)
+ 		fprintf(stderr,"\n");
+ 	if (fd >= 0)
++#ifdef __DOS64__
++		dos64_close(fd);
++#else
+ 		close(fd);
++#endif
+ 	return (0);
+ }
+ 
+@@ -928,7 +970,31 @@
+ restore_time(struct cpio *cpio, struct archive_entry *entry,
+     const char *name, int fd)
+ {
+-#ifndef HAVE_UTIMES
++#ifdef __DOS64__
++	dos64_time accessed = { 0 };
++	struct tm tm;
++	time_t seconds;
++	int64_t result;
++
++	if (!cpio->option_atime_restore)
++		return (fd);
++	/* Closing may set the time of access: it is set afterwards, by name. */
++	if (fd >= 0)
++		dos64_close(fd);
++	seconds = archive_entry_atime(entry);
++	if (localtime_r(&seconds, &tm) == NULL)
++		return (-1);
++	accessed.year = tm.tm_year + 1900;
++	accessed.month = tm.tm_mon + 1;
++	accessed.day = tm.tm_mday;
++	accessed.hour = tm.tm_hour;
++	accessed.minute = tm.tm_min;
++	accessed.second = tm.tm_sec;
++	result = dos64_set_times(name, NULL, NULL, &accessed);
++	if (result < 0)
++		lafe_warnc(dos64_to_errno(result), "Can't update time for %s", name);
++	return (-1);
++#elif !defined(HAVE_UTIMES)
+ 	static int warned = 0;
+ 
+ 	(void)cpio; /* UNUSED */
+@@ -1273,7 +1339,13 @@
+ 	cpio->destdir_len = strlen(destdir);
+ 	cpio->destdir = malloc(cpio->destdir_len + 8);
+ 	memcpy(cpio->destdir, destdir, cpio->destdir_len);
++#ifdef __DOS64__
++	if (cpio->destdir_len == 0 || (destdir[cpio->destdir_len - 1] != '/' &&
++	    destdir[cpio->destdir_len - 1] != '\\' &&
++	    destdir[cpio->destdir_len - 1] != ':'))
++#else
+ 	if (cpio->destdir_len == 0 || destdir[cpio->destdir_len - 1] != '/')
++#endif
+ 		cpio->destdir[cpio->destdir_len++] = '/';
+ 	cpio->destdir[cpio->destdir_len] = '\0';
+ 
+@@ -1297,7 +1369,7 @@
+ 
+ 	lr = lafe_line_reader("-", cpio->option_null);
+ 	while ((p = lafe_line_reader_next(lr)) != NULL)
+-		file_to_archive(cpio, p);
++		file_to_archive(cpio, ARCHIVE_NAME(p));
+ 	lafe_line_reader_free(lr);
+ 
+ 	archive_entry_linkresolver_free(cpio->linkresolver);
+@@ -1346,6 +1418,16 @@
+ 	}
+ 	fprintf(to, "%s (Enter/./(new name))? ", archive_entry_pathname(entry));
+ 	fclose(to);
++#elif defined(__DOS64__)
++	/* The console, and not the standard handles, which may be redirected. */
++	t = fopen("CON", "w");
++	if (t == NULL)
++		return;
++	fprintf(t, "%s (Enter/./(new name))? ", archive_entry_pathname(entry));
++	fclose(t);
++	t = fopen("CON", "r");
++	if (t == NULL)
++		return;
+ #else
+ 	t = fopen("/dev/tty", "r+");
+ 	if (t == NULL)
+@@ -1354,7 +1436,15 @@
+ 	fflush(t);
+ #endif
+ 
++#ifdef __DOS64__
++	(void)n; /* UNUSED */
++	buff = malloc(1024);
++	if (buff == NULL)
++		lafe_errc(1, ENOMEM, "Out of memory");
++	r = fgets(buff, 1024, t) == NULL ? -1 : (ssize_t)strlen(buff);
++#else
+ 	r = getline(&buff, &n, t);
++#endif
+ 	fclose(t);
+ 	if (r < 1)
+ 		/* End-of-file is a blank line. */
+@@ -1455,10 +1545,17 @@
+ static int
+ lookup_uname_helper(struct cpio *cpio, const char **name, id_t id)
+ {
++#ifndef __DOS64__
+ 	struct passwd	*pwent;
++#endif
+ 
+ 	(void)cpio; /* UNUSED */
+ 
++#ifdef __DOS64__
++	(void)name; /* UNUSED */
++	(void)id; /* UNUSED */
++	return 1; /* DOS64 has no users: the number is shown. */
++#else
+ 	errno = 0;
+ 	pwent = getpwuid((uid_t)id);
+ 	if (pwent == NULL) {
+@@ -1470,6 +1567,7 @@
+ 
+ 	*name = pwent->pw_name;
+ 	return 0;
++#endif
+ }
+ 
+ static const char *
+@@ -1482,10 +1580,17 @@
+ static int
+ lookup_gname_helper(struct cpio *cpio, const char **name, id_t id)
+ {
++#ifndef __DOS64__
+ 	struct group	*grent;
++#endif
+ 
+ 	(void)cpio; /* UNUSED */
+ 
++#ifdef __DOS64__
++	(void)name; /* UNUSED */
++	(void)id; /* UNUSED */
++	return 1;
++#else
+ 	errno = 0;
+ 	grent = getgrgid((gid_t)id);
+ 	if (grent == NULL) {
+@@ -1497,6 +1602,7 @@
+ 
+ 	*name = grent->gr_name;
+ 	return 0;
++#endif
+ }
+ 
+ #define PPBUFF_SIZE 1024
+--- a/tar/creation_set.c
++++ b/tar/creation_set.c
+@@ -76,7 +76,12 @@
+ 	size_t i;
+ 
+ 	for (i = 0; table[i].suffix != NULL; i++) {
++		#ifdef __DOS64__
++		/* DOS's names have no case, and are often typed in capitals. */
++		if (dos64_stricmp(table[i].suffix, suffix) == 0) {
++#else
+ 		if (strcmp(table[i].suffix, suffix) == 0) {
++#endif
+ 			*format = table[i].format;
+ 			*filter = table[i].filter;
+ 			return (ARCHIVE_OK);
+--- a/libarchive_fe/lafe_setmode.c
++++ b/libarchive_fe/lafe_setmode.c
+@@ -41,8 +41,28 @@
+ #include "archive_platform.h"
+ #undef	__LIBARCHIVE_BUILD
+ 
++#ifndef __DOS64__
+ #include <sys/types.h>
+ #include <sys/stat.h>
++#else
++/* The bits of a mode as archives keep them; DOS64 has no file of its own. */
++#define S_ISUID 04000
++#define S_ISGID 02000
++#define S_ISVTX 01000
++#define S_IRWXU 0700
++#define S_IRUSR 0400
++#define S_IWUSR 0200
++#define S_IXUSR 0100
++#define S_IRWXG 070
++#define S_IRGRP 040
++#define S_IWGRP 020
++#define S_IXGRP 010
++#define S_IRWXO 07
++#define S_IROTH 04
++#define S_IWOTH 02
++#define S_IXOTH 01
++#define S_IFDIR 040000
++#endif
+ #ifdef HAVE_SYS_SYSCTL_H
+ #include <sys/sysctl.h>
+ #endif
+@@ -193,7 +213,11 @@
+ 	 * Get a copy of the mask for the permissions that are mask relative.
+ 	 * Flip the bits, we want what's not set.
+ 	 */
++#ifdef __DOS64__
++	mask = 0; /* DOS64 takes no permissions away from what it creates. */
++#else
+ 	umask(mask = umask(0));
++#endif
+ 	mask = ~mask;
+ 
+ 	setlen = SET_LEN + 2;
+--- a/tar/bsdtar_platform.h
++++ b/tar/bsdtar_platform.h
+@@ -89,6 +89,12 @@
+ #define	ARCHIVE_STAT_MTIME_NANOS(st)	(0)
+ #endif
+ 
++#ifdef __DOS64__
++#include <dos64.h>
++#include <dos64/stdio.h>
++#include <signal.h> /* uid_t */
++#endif
++
+ /* How to mark functions that don't return. */
+ /* This facilitates use of some newer static code analysis tools. */
+ #undef __LA_NORETURN
+--- a/tar/bsdtar.c
++++ b/tar/bsdtar.c
+@@ -205,11 +205,15 @@
+ 	possible_help_request = 0;
+ 
+ 	/* Look up uid of current user for future reference */
++#ifdef __DOS64__
++	bsdtar->user_uid = (uid_t)-1; /* DOS64 has no users, and so no superuser. */
++#else
+ 	bsdtar->user_uid = geteuid();
++#endif
+ 
+ 	/* Default: open tape drive. */
+ 	bsdtar->filename = getenv("TAPE");
+-#if defined(_PATH_DEFTAPE)
++#if defined(_PATH_DEFTAPE) && !defined(__DOS64__)
+ 	if (bsdtar->filename == NULL) {
+ #if defined(_WIN32) && !defined(__CYGWIN__)
+ 		int tapeExists = !_access(_PATH_DEFTAPE, 0);
+--- a/tar/util.c
++++ b/tar/util.c
+@@ -187,7 +187,20 @@
+ 	}
+ #endif
+ 
++#ifdef __DOS64__
++	/* The console: the standard input may be the archive. */
++	{
++		int64_t console = dos64_open("CON", DOS64_OPEN_READ, 0);
++
++		l = console < 0 ? -1 :
++		    (ssize_t)dos64_read(console, buff, sizeof(buff) - 1);
++		if (console >= 0)
++			dos64_close(console);
++	}
++	(void)read_fd; /* UNUSED */
++#else
+ 	l = read(read_fd, buff, sizeof(buff) - 1);
++#endif
+ 
+ #if defined(_WIN32) && !defined(__CYGWIN__)
+ 	_close(read_fd);
+@@ -244,6 +257,10 @@
+ 	    (((newdir[0] >= 'a' && newdir[0] <= 'z') ||
+ 	      (newdir[0] >= 'A' && newdir[0] <= 'Z')) &&
+ 	    newdir[1] == ':' && (newdir[2] == '/' || newdir[2] == '\\'))) {
++#elif defined(__DOS64__)
++	/* A root, or a drive: what came before says nothing about it. */
++	if (newdir[0] == '/' || newdir[0] == '\\' ||
++	    (newdir[0] != '\0' && newdir[1] == ':')) {
+ #else
+ 	if (newdir[0] == '/') {
+ #endif
+@@ -263,6 +280,11 @@
+ 		if (old_len > SIZE_MAX - newdir_len - 2)
+ 		    lafe_errc(1, errno, "Path too long");
+ 		bsdtar->pending_chdir = malloc(new_len);
++#ifdef __DOS64__
++		if (old_pending[old_len - 1] == '\\')
++			old_pending[old_len - 1] = '\0';
++		else
++#endif
+ 		if (old_pending[old_len - 1] == '/')
+ 			old_pending[old_len - 1] = '\0';
+ 		if (bsdtar->pending_chdir != NULL)
+@@ -274,13 +296,61 @@
+ 		lafe_errc(1, errno, "No memory");
+ }
+ 
++#ifdef __DOS64__
++/* A current directory outlives the program that changed it, so -C's are put back as they were. */
++static char *saved_dirs[26];
++static int saved_drive = -1;
++
++static void
++restore_dirs(void)
++{
++	int drive;
++
++	for (drive = 0; drive < 26; drive++)
++		if (saved_dirs[drive] != NULL)
++			dos64_chdir(saved_dirs[drive]);
++	dos64_set_drive(saved_drive);
++}
++
++/* Remembers where the drive of @p dir is, before its directory changes. */
++static void
++save_dir(const char *dir)
++{
++	char buffer[1024];
++	int drive;
++
++	if (saved_drive < 0) {
++		saved_drive = (int)dos64_get_drive();
++		atexit(restore_dirs);
++	}
++	drive = dir[0] != '\0' && dir[1] == ':' ?
++	    toupper((unsigned char)dir[0]) - 'A' : (int)dos64_get_drive();
++	if (drive >= 0 && drive < 26 && saved_dirs[drive] == NULL &&
++	    dos64_getcwd(drive + 1, buffer, sizeof(buffer)) >= 0)
++		saved_dirs[drive] = strdup(buffer);
++}
++#endif
++
+ void
+ do_chdir(struct bsdtar *bsdtar)
+ {
+ 	if (bsdtar->pending_chdir == NULL)
+ 		return;
+ 
++#ifdef __DOS64__
++	/* DOS keeps a directory per drive, and changing it leaves the drive. */
++	const char *dir = bsdtar->pending_chdir;
++	int64_t result;
++
++	save_dir(dir);
++	result = dos64_chdir(dir);
++
++	if (result >= 0 && dir[0] != '\0' && dir[1] == ':')
++		result = dos64_set_drive(toupper((unsigned char)dir[0]) - 'A');
++	if (result < 0) {
++#else
+ 	if (chdir(bsdtar->pending_chdir) != 0) {
++#endif
+ 		lafe_errc(1, 0, "could not chdir to '%s'",
+ 		    bsdtar->pending_chdir);
+ 	}
+@@ -295,8 +365,8 @@
+ 	while (elements > 0) {
+ 		switch (*p++) {
+ 		case '/':
+-#if defined(_WIN32) && !defined(__CYGWIN__)
+-		case '\\': /* Support \ path sep on Windows ONLY. */
++#if (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__DOS64__)
++		case '\\': /* Support \ path sep on Windows and DOS64. */
+ #endif
+ 			elements--;
+ 			break;
+@@ -314,8 +384,8 @@
+ 	for (;;) {
+ 		switch (*p) {
+ 		case '/':
+-#if defined(_WIN32) && !defined(__CYGWIN__)
+-		case '\\': /* Support \ path sep on Windows ONLY. */
++#if (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__DOS64__)
++		case '\\': /* Support \ path sep on Windows and DOS64. */
+ #endif
+ 			++p;
+ 			break;
+--- a/tar/write.c
++++ b/tar/write.c
+@@ -88,6 +88,14 @@
+ 			     struct archive_entry *);
+ static void		 write_file(struct bsdtar *, struct archive *,
+ 			     struct archive_entry *);
++#ifdef __DOS64__
++static int	open_to_append(const char *path, unsigned flags);
++#define	CLOSE_ARCHIVE(fd)	dos64_close(fd)
++#define	SEEK_ARCHIVE(fd, offset) dos64_seek(fd, offset, DOS64_SEEK_SET)
++#else
++#define	CLOSE_ARCHIVE(fd)	close(fd)
++#define	SEEK_ARCHIVE(fd, offset) lseek(fd, offset, SEEK_SET)
++#endif
+ static void		 write_hierarchy(struct bsdtar *, struct archive *,
+ 			     const char *);
+ 
+@@ -200,6 +208,20 @@
+ 			lafe_errc(1, 0, "%s", archive_error_string(a));
+ }
+ 
++#ifdef __DOS64__
++/* Opens an archive to add to it: its handle, or -1 with errno set. */
++static int
++open_to_append(const char *path, unsigned flags)
++{
++	int64_t handle = dos64_open(path, DOS64_OPEN_READ_WRITE | flags, 0);
++
++	if (handle >= 0)
++		return (int)handle;
++	errno = dos64_to_errno(handle);
++	return -1;
++}
++#endif
++
+ void
+ tar_mode_c(struct bsdtar *bsdtar)
+ {
+@@ -267,7 +289,9 @@
+ 
+ 	format = ARCHIVE_FORMAT_TAR_PAX_RESTRICTED;
+ 
+-#if defined(__BORLANDC__)
++#if defined(__DOS64__)
++	bsdtar->fd = open_to_append(bsdtar->filename, DOS64_OPEN_CREATE);
++#elif defined(__BORLANDC__)
+ 	bsdtar->fd = open(bsdtar->filename, O_RDWR | O_CREAT | O_BINARY);
+ #else
+ 	bsdtar->fd = open(bsdtar->filename, O_RDWR | O_CREAT | O_BINARY, 0666);
+@@ -289,7 +313,7 @@
+ 		    archive_error_string(a));
+ 	if (archive_filter_code(a, 0) != ARCHIVE_FILTER_NONE) {
+ 		archive_read_free(a);
+-		close(bsdtar->fd);
++		CLOSE_ARCHIVE(bsdtar->fd);
+ 		lafe_errc(1, 0, "Cannot append to compressed archive");
+ 	}
+ 	while (0 == archive_read_next_header(a, &entry)) {
+@@ -331,7 +355,7 @@
+ 			format = ARCHIVE_FORMAT_TAR_PAX_RESTRICTED;
+ 		archive_write_set_format(a, format);
+ 	}
+-	if (lseek(bsdtar->fd, end_offset, SEEK_SET) < 0)
++	if (SEEK_ARCHIVE(bsdtar->fd, end_offset) < 0)
+ 		lafe_errc(1, errno, "Could not seek to archive end");
+ 	set_writer_options(bsdtar, a);
+ 	if (ARCHIVE_OK != archive_write_open_fd(a, bsdtar->fd))
+@@ -339,7 +363,7 @@
+ 
+ 	write_archive(a, bsdtar); /* XXX check return val XXX */
+ 
+-	close(bsdtar->fd);
++	CLOSE_ARCHIVE(bsdtar->fd);
+ 	bsdtar->fd = -1;
+ }
+ 
+@@ -356,7 +380,11 @@
+ 	/* Sanity-test some arguments and the file. */
+ 	test_for_append(bsdtar);
+ 
++#ifdef __DOS64__
++	bsdtar->fd = open_to_append(bsdtar->filename, 0);
++#else
+ 	bsdtar->fd = open(bsdtar->filename, O_RDWR | O_BINARY);
++#endif
+ 	if (bsdtar->fd < 0)
+ 		lafe_errc(1, errno,
+ 		    "Cannot open %s", bsdtar->filename);
+@@ -377,7 +405,7 @@
+ 	while (0 == archive_read_next_header(a, &entry)) {
+ 		if (archive_filter_code(a, 0) != ARCHIVE_FILTER_NONE) {
+ 			archive_read_free(a);
+-			close(bsdtar->fd);
++			CLOSE_ARCHIVE(bsdtar->fd);
+ 			lafe_errc(1, 0,
+ 			    "Cannot append to compressed archive");
+ 		}
+@@ -403,7 +431,7 @@
+ 	archive_write_set_bytes_per_block(a, bsdtar->bytes_per_block);
+ 	archive_write_set_bytes_in_last_block(a, bsdtar->bytes_in_last_block);
+ 
+-	if (lseek(bsdtar->fd, end_offset, SEEK_SET) < 0)
++	if (SEEK_ARCHIVE(bsdtar->fd, end_offset) < 0)
+ 		lafe_errc(1, errno, "Could not seek to archive end");
+ 	set_writer_options(bsdtar, a);
+ 	if (ARCHIVE_OK != archive_write_open_fd(a, bsdtar->fd))
+@@ -411,7 +439,7 @@
+ 
+ 	write_archive(a, bsdtar);
+ 
+-	close(bsdtar->fd);
++	CLOSE_ARCHIVE(bsdtar->fd);
+ 	bsdtar->fd = -1;
+ }
+ 
+@@ -908,8 +936,22 @@
+ 	struct archive *disk = bsdtar->diskreader;
+ 	struct archive_entry *entry = NULL, *spare_entry = NULL;
+ 	int r;
++#ifdef __DOS64__
++	/* Archives name paths with '/', which DOS64 takes as well. */
++	char *slashed = strdup(path);
++	char *p;
++
++	if (slashed == NULL)
++		lafe_errc(1, ENOMEM, "Out of memory");
++	for (p = slashed; *p != '\0'; p++)
++		if (*p == '\\')
++			*p = '/';
++	r = archive_read_disk_open(disk, slashed);
++	free(slashed);
++#else
+ 
+ 	r = archive_read_disk_open(disk, path);
++#endif
+ 	if (r != ARCHIVE_OK) {
+ 		lafe_warnc(archive_errno(disk),
+ 		    "%s", archive_error_string(disk));
+@@ -1062,17 +1104,28 @@
+ static void
+ test_for_append(struct bsdtar *bsdtar)
+ {
++#ifdef __DOS64__
++	dos64_file_info s;
++#else
+ 	struct stat s;
++#endif
+ 
+ 	if (*bsdtar->argv == NULL && bsdtar->names_from_file == NULL)
+ 		lafe_errc(1, 0, "no files or directories specified");
+ 	if (bsdtar->filename == NULL)
+ 		lafe_errc(1, 0, "Cannot append to stdout");
+ 
++#ifdef __DOS64__
++	if (dos64_get_info(bsdtar->filename, &s) < 0)
++		return;
++
++	if (s.attributes & DOS64_ATTR_DIRECTORY)
++#else
+ 	if (stat(bsdtar->filename, &s) != 0)
+ 		return;
+ 
+ 	if (!S_ISREG(s.st_mode) && !S_ISBLK(s.st_mode))
++#endif
+ 		lafe_errc(1, 0,
+ 		    "Cannot append to %s: not a regular file",
+ 		    bsdtar->filename);

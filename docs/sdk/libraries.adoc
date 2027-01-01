@@ -210,6 +210,9 @@ Headers:: `<archive.h>` and `<archive_entry.h>`
 Linking:: `-larchive -lz -lbz2 -llzma -llz4 -lzstd -lmbedcrypto -lexpat`; in CMake, `find_package(LibArchive CONFIG)`
 and its `LibArchive::LibArchive` target; or pkg-config's `libarchive`. Without `CONFIG`, CMake's own module finds the
 library but does not link the others it needs.
+Programs:: `BSDTAR`, `BSDCPIO`, `BSDCAT` and `BSDUNZIP`, in `\DEV\BIN`. They take a password from the keyboard
+without showing it. `BSDTAR` knows an archive's format by its name in any case, and after `-C` leaves the current drive
+and directory as they were. It has no `-s`, and `BSDCPIO`'s `-R` takes only numbers, as DOS64 has no users.
 Manual:: https://github.com/libarchive/libarchive/wiki
 On DOS64:: It reads and writes tar, cpio, ZIP, 7z, ISO 9660, xar, ar, shar, WARC and mtree, and reads RAR, CAB and LHA
 too, through gzip, bzip2, xz, LZMA, lzip, LZ4, Zstandard and `compress`. ZIP archives can be encrypted. lzop's

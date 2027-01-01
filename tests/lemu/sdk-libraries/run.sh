@@ -385,6 +385,30 @@ want brotli && host+=('C:\TESTS\BRTEST KEEP > AUX'
     'FC /B H.OUT C:\TESTS\BRTEST.EXE > NUL && ECHO brotli reads and writes redirected data > AUX') &&
     clang+=('CLANG -o BR.EXE BRTEST.C -lbrotlienc -lbrotlidec -lbrotlicommon >& AUX' 'BR KEEP > AUX') &&
     built+=('B\BR KEEP > AUX')
+# libarchive's programs: bsdtar archives a directory and a wildcard, appends, extracts in another directory and pipes,
+# bsdcpio takes names from redirected input and copies them, bsdcat expands, and bsdunzip takes bsdtar's ZIP and password.
+want libarchive && host+=('MD AT AT\SUB AX AU AC AP' 'COPY C:\COMMAND.COM AT\A.BIN > NUL'
+    'COPY C:\COMMAND.COM AT\SUB\B.BIN > NUL' 'C:\DEV\BIN\BSDTAR -czf AT.TGZ AT >& AUX'
+    'C:\DEV\BIN\BSDTAR -tvf AT.TGZ >& AUX' 'C:\DEV\BIN\BSDTAR -xf AT.TGZ -C C:\BZ\AX >& AUX'
+    'FC /B AX\AT\SUB\B.BIN C:\COMMAND.COM > NUL && ECHO bsdtar extracts what it archived > AUX'
+    'IF EXIST AT.TGZ ECHO bsdtar leaves the current directory as it was > AUX'
+    'C:\DEV\BIN\BSDTAR -cf AW.TAR AT\*.BIN >& AUX' 'C:\DEV\BIN\BSDTAR -rf AW.TAR AT\SUB\B.BIN >& AUX'
+    'C:\DEV\BIN\BSDTAR -uf AW.TAR AT\A.BIN >& AUX' 'ECHO TAR-APPENDED > AUX' 'C:\DEV\BIN\BSDTAR -tf AW.TAR >& AUX'
+    'C:\DEV\BIN\BSDTAR -xOf AW.TAR AT/SUB/B.BIN > AO.BIN'
+    'FC /B AO.BIN C:\COMMAND.COM > NUL && ECHO bsdtar writes a file to redirected output > AUX'
+    'ECHO TAR-PIPED > AUX' 'C:\DEV\BIN\BSDTAR -cJf - AT\SUB | C:\DEV\BIN\BSDTAR -tf - >& AUX'
+    'C:\DEV\BIN\BSDCAT AT.TGZ > AT.TAR' 'ECHO CAT-EXPANDED > AUX' 'C:\DEV\BIN\BSDTAR -tf AT.TAR >& AUX'
+    'ECHO AT\A.BIN> NAMES.LST' 'ECHO AT\SUB\B.BIN>> NAMES.LST'
+    'C:\DEV\BIN\BSDCPIO -o -H newc < NAMES.LST > AT.CPIO' 'ECHO CPIO-LIST > AUX'
+    'C:\DEV\BIN\BSDCPIO -itv < AT.CPIO >& AUX' 'CD AC' 'C:\DEV\BIN\BSDCPIO -id < C:\BZ\AT.CPIO >& AUX' 'CD C:\BZ'
+    'FC /B AC\AT\SUB\B.BIN C:\COMMAND.COM > NUL && ECHO bsdcpio extracts what it archived > AUX'
+    'C:\DEV\BIN\BSDCPIO -pd AP < NAMES.LST >& AUX'
+    'FC /B AP\AT\SUB\B.BIN C:\COMMAND.COM > NUL && ECHO bsdcpio copies a list of files > AUX'
+    'C:\DEV\BIN\BSDTAR -a -cf AT.ZIP --options zip:encryption=aes256 --passphrase secret AT >& AUX'
+    'C:\DEV\BIN\BSDUNZIP -P secret -d AU AT.ZIP >& AUX'
+    'FC /B AU\AT\SUB\B.BIN C:\COMMAND.COM > NUL && ECHO bsdunzip extracts an encrypted ZIP > AUX'
+    'ECHO secret| C:\DEV\BIN\BSDTAR -xOf AT.ZIP AT/A.BIN > AQ.BIN'
+    'FC /B AQ.BIN C:\COMMAND.COM > NUL && ECHO bsdtar asks for a password > AUX')
 want libarchive && host+=('C:\TESTS\ARCTEST > AUX') &&
     clang+=('CLANG -o AR.EXE ARCTEST.C -larchive -lz -lbz2 -llzma -llz4 -lzstd -lmbedcrypto -lexpat >& AUX'
         'AR > AUX') && built+=('B\AR KEEP > AUX')
@@ -710,6 +734,17 @@ want brotli && check "and Brotli's" LIB-HOST LIB-LIST '^brtest: ok'
 want brotli && check "BROTLI.EXE takes wildcards" LIB-HOST LIB-LIST '^brotli takes wildcards'
 want brotli && check "and redirected data" LIB-HOST LIB-LIST '^brotli reads and writes redirected data'
 want libarchive && check "and libarchive's" LIB-HOST LIB-LIST '^arctest: ok'
+want libarchive && check "BSDTAR.EXE extracts what it archived" LIB-HOST LIB-LIST '^bsdtar extracts what it archived'
+want libarchive && check "and -C leaves the current directory" LIB-HOST LIB-LIST '^bsdtar leaves the current directory'
+want libarchive && check "appends a file" TAR-APPENDED TAR-PIPED '^AT/SUB/B\.BIN'
+want libarchive && check "writes one to redirected output" TAR-APPENDED TAR-PIPED '^bsdtar writes a file to redirected'
+want libarchive && check "and reads a piped archive" TAR-PIPED CAT-EXPANDED '^AT/SUB/B\.BIN'
+want libarchive && check "BSDCAT.EXE expands one" CAT-EXPANDED CPIO-LIST '^AT/A\.BIN'
+want libarchive && check "BSDCPIO.EXE lists names with '/'" LIB-HOST LIB-LIST '1086464 .* AT/SUB/B\.BIN'
+want libarchive && check "extracts them" LIB-HOST LIB-LIST '^bsdcpio extracts what it archived'
+want libarchive && check "and copies a list of files" LIB-HOST LIB-LIST '^bsdcpio copies a list of files'
+want libarchive && check "BSDUNZIP.EXE takes a password" LIB-HOST LIB-LIST '^bsdunzip extracts an encrypted ZIP'
+want libarchive && check "and BSDTAR.EXE asks for one" LIB-HOST LIB-LIST '^bsdtar asks for a password'
 want pcre2 && check "and PCRE2's" LIB-HOST LIB-LIST '^pcretest: ok'
 want pcre2 && check "PCRE2GREP.EXE searches a directory" LIB-HOST LIB-LIST '^PG\\A\.TXT:alpha'
 want pcre2 && check "counts the matches of a wildcard's files" LIB-HOST LIB-LIST '^PG\\A\.TXT:1'
@@ -1051,6 +1086,7 @@ want liblzo && expect "and liblzo2" has with DEV/LIB/liblzo2.a
 want brotli && expect "and Brotli" has with DEV/LIB/libbrotlienc.a
 want brotli && expect "and BROTLI.EXE" has with DEV/BIN/BROTLI.EXE
 want libarchive && expect "and libarchive" has with DEV/LIB/libarchive.a
+want libarchive && expect "and BSDTAR.EXE" has with DEV/BIN/BSDTAR.EXE
 want pcre2 && expect "and PCRE2" has with DEV/LIB/libpcre2-8.a
 want pcre2 && expect "and PCRE2GREP.EXE" has with DEV/BIN/PCRE2GREP.EXE
 want expat && expect "and Expat" has with DEV/LIB/libexpat.a

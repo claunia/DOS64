@@ -15789,7 +15789,8 @@ package.
   that nothing could read. A compressed block's end was lost when the output buffer was full just as its input ended,
   and the end of a file longer than the buffer was, when the writer went back for the file's header. CMake's copy, which
   makes no such archives, is left as it is.
-- **Its programs are not built**, bsdtar and the others, nor its manual pages, which are for `man`, installed.
+- **Its programs**, bsdtar and the others, came later (D566). Its manual pages, which are for `man`, are not
+  installed as such, but are among its documents.
 
 ### D543: PCRE2 is in the SDK with its just-in-time compiler, and without `regcomp()`
 
@@ -16071,3 +16072,8 @@ PDCurses have none. A name upstream makes a link to a program, such as `unlz4`, 
 exceptions. XZ Utils' programs are a package of their own, `XZ`, in `\APPS\BIN`, as SQLite's shell is (D550), as
 `.xz` files are for any user and not only for programmers. `BZIP2.EXE` is already in `\DOS64`, so `LIBBZ2` has only
 `bzip2recover`. minizip-ng's `minigzip` is not installed, as zlib-ng's has the same name.
+
+- **A program that changes the current directory puts it back**, as `bsdtar -C` does: DOS has one for the system, not
+  one per process.
+- **`bsdtar -a` takes a suffix in any case**, as DOS's names have none.
+- **`bsdtar` and `bsdcpio` store `/`** for the `\` of the names they are given.

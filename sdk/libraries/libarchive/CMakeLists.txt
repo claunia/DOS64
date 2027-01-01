@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #
 # This file is part of DOS64.
-# Copyright (c) 2026 Natalia Portillo.
+# Copyright (c) 2026-2027 Natalia Portillo.
 #
 # Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
 # <https://llvm.org/LICENSE.txt> for the license and its exceptions.
 #
-# libarchive 3.8.12, from third_party/libarchive, with DOS64's patch and DOS64's sources beside this file, which CMake's
-# copy of libarchive is built with too (apps/cmake/patches), built by its own CMake, without its programs.
+# libarchive 3.8.12, from third_party/libarchive, with DOS64's patches and DOS64's sources beside this file, which CMake's
+# copy of libarchive is built with too (apps/cmake/patches), built by its own CMake, with its programs: bsdtar, bsdcpio,
+# bsdcat and bsdunzip.
 
 cmake_minimum_required(VERSION 3.25)
 project(dos64_libarchive LANGUAGES C)
@@ -37,11 +38,20 @@ set(ENABLE_MBEDTLS ON)
 set(ENABLE_EXPAT ON)
 
 foreach(option LZO LIBB2 LIBXML2 BSDXML WIN32_XMLLITE PCREPOSIX PCRE2POSIX LIBGCC CNG OPENSSL NETTLE ICONV
-               XATTR ACL TAR CPIO CAT UNZIP TEST WERROR)
+               XATTR ACL TEST WERROR)
     set(ENABLE_${option} OFF)
 endforeach()
 
-# Its tar program's, which is not built.
+# ON by name: a build directory's cache may hold them OFF.
+foreach(option TAR CPIO CAT UNZIP)
+    set(ENABLE_${option} ON CACHE BOOL "" FORCE)
+    set(ENABLE_${option} ON)
+endforeach()
+
+# The programs take DOS64's parts of libarchive_fe, which include its header.
+include_directories("${LIBARCHIVE_DOS64}")
+
+# Its tar program's -s, which is left out.
 set(POSIX_REGEX_LIB NONE CACHE STRING "" FORCE)
 add_subdirectory("${DESTINATION}" libarchive)
 

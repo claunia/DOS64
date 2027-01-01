@@ -46,7 +46,9 @@ What it expects:
    with its names, data, dates and attributes; dates in UTC do not depend on the zone, which is one with summer time, an
    mtree specification reads its files from the disk, a hole is zeros, a xar archive of 3000 files has names that XML
    must escape, what is damaged, not there or has another password is refused, and no temporary file stays. The host's
-   7-Zip, bsdtar and xar, when they are there, read the archives too.
+   7-Zip, bsdtar and xar, when they are there, read the archives too. `BSDTAR` archives, lists, extracts elsewhere
+   without moving the current directory, appends and pipes; `BSDCAT` expands; `BSDCPIO` archives and copies the files a
+   list names; and `BSDUNZIP` and `BSDTAR` extract an encrypted ZIP, with the password given or asked for.
    `\TESTS\PCRETEST` says `pcretest: ok`: PCRE2's 8-bit and 32-bit libraries match, replace, convert and refuse as their
    manual says, interpreted and compiled; the compiled code keeps its callers' registers, works on a stack of its own
    and gives its memory back. `\TESTS\PCREJIT`, PCRE2's own test of its compiler, passes its regression tests, and those

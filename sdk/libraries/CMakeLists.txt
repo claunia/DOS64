@@ -447,7 +447,8 @@ set(docs_libarchive
     libarchive/archive_write_format.3 libarchive/archive_write_free.3 libarchive/archive_write_header.3
     libarchive/archive_write_new.3 libarchive/archive_write_open.3 libarchive/archive_write_set_options.3
     libarchive/archive_write_set_passphrase.3 libarchive/cpio.5 libarchive/libarchive-formats.5 libarchive/libarchive.3
-    libarchive/libarchive_changes.3 libarchive/libarchive_internals.3 libarchive/mtree.5 libarchive/tar.5)
+    libarchive/libarchive_changes.3 libarchive/libarchive_internals.3 libarchive/mtree.5 libarchive/tar.5 tar/bsdtar.1
+    cpio/bsdcpio.1 cat/bsdcat.1 unzip/bsdunzip.1)
 list(TRANSFORM docs_libarchive PREPEND "${PROJECT_SOURCE_DIR}/third_party/libarchive/")
 
 # libarchive, for archives of many formats, on the SDK's zlib, Zstandard and mbedTLS, and on libbz2, liblzma, liblz4 and

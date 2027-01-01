@@ -3730,7 +3730,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
 - [x] libavif (BSD-2-Clause), for AVIF images, on dav1d and libaom, with `AVIFENC.EXE` and `AVIFDEC.EXE` (D564)
 - [x] libheif with dav1d, libaom and kvazaar: AVIF, and writing HEIC (D565)
 - [x] libjpeg-turbo's programs: `cjpeg`, `djpeg`, `jpegtran`, `rdjpgcom`, `wrjpgcom` and `tjbench`
-- [ ] The programs of the libraries added before D559, those upstream's builds can install (D566)
+- [x] The programs of the libraries added before D559, those upstream's builds can install (D566)
   - [x] `bzip2recover`, in `LIBBZ2`
   - [x] zlib-ng's `minigzip` and `minideflate`, in `ZLIB-NG`
   - [x] XZ Utils' `xz`, `xzdec`, `lzmadec` and `lzmainfo`, in a package of their own, `XZ`, in `\APPS\BIN`
@@ -3745,7 +3745,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
   - [x] `dec265`, in `LIBDE265`
   - [x] libheif's `heif-enc`, `heif-dec`, `heif-info` and `heif-thumbnailer`, in `LIBHEIF`
   - [x] `minizip`, in `MINIZIP`
-  - [ ] libarchive's `bsdtar`, `bsdcpio`, `bsdcat` and `bsdunzip`, in `LIBARCHIVE`
+  - [x] libarchive's `bsdtar`, `bsdcpio`, `bsdcat` and `bsdunzip`, in `LIBARCHIVE`
 - [ ] The stb headers (MIT or public domain), `stb_image`, `stb_image_write`,
       `stb_vorbis`, for programs that want one header
 - [ ] FreeType (FreeType License) and HarfBuzz (MIT): hinted fonts and text shaping for the programs and ports that
