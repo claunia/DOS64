@@ -330,6 +330,10 @@ libde265, which decodes HEVC video, in `\DEV`.
 kvazaar::
 kvazaar, which encodes HEVC video, in `\DEV`, with its program `KVAZAAR.EXE`.
 
+libavif::
+libavif, which reads and writes AVIF images, in `\DEV`, with its programs `AVIFENC.EXE`, `AVIFDEC.EXE` and
+`AVIFGAINMAPUTIL.EXE`. It needs dav1d, libaom, libwebp, libjpeg-turbo, libpng and libxml2.
+
 libheif::
 libheif, which reads and writes HEIF images, such as HEIC ones, in `\DEV`. It needs libde265,
 libjpeg-turbo and libwebp.

@@ -458,6 +458,33 @@ dos64_add_sdk_library(LIBXML2 "${CMAKE_CURRENT_SOURCE_DIR}/libxml2"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/libxml2/Copyright"
                       DOCS ${docs_libxml2})
 
+# libavif, for AVIF images, decoded by dav1d and encoded by libaom, with its programs, AVIFENC.EXE, AVIFDEC.EXE and
+# AVIFGAINMAPUTIL.EXE, on a copy of the release with DOS64's patch. The last one's options are read by libargparse, which
+# upstream's build would download. pkg-config would find the host's libraries.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/libavif")
+set(DIRECTORIES CMakeLists.txt cmake include src apps contrib third_party libavif.pc.cmake LICENSE)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/libavif/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/libavif/source")
+file(GLOB avif_patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${avif_patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+set(avif_options -DAVIF_BUILD_APPS=ON -DAVIF_CODEC_DAV1D=SYSTEM -DAVIF_CODEC_AOM=SYSTEM -DAVIF_LIBYUV=OFF
+    -DAVIF_ZLIBPNG=SYSTEM -DAVIF_JPEG=SYSTEM -DAVIF_LIBXML2=SYSTEM -DAVIF_LIBSHARPYUV=SYSTEM
+    "-DLIBSHARPYUV_INCLUDE_DIR=${DOS64_SYSROOT}/include/webp" -DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON
+    -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+    "-DFETCHCONTENT_SOURCE_DIR_LIBARGPARSE=${PROJECT_SOURCE_DIR}/third_party/libargparse")
+
+set(docs_libavif
+    README.md CHANGELOG.md doc/README.md doc/avifenc.1.md doc/avifdec.1.md)
+list(TRANSFORM docs_libavif PREPEND "${PROJECT_SOURCE_DIR}/third_party/libavif/")
+
+dos64_add_sdk_library(LIBAVIF "${DESTINATION}"
+                      LICENSES "${SOURCE}/LICENSE" "${PROJECT_SOURCE_DIR}/third_party/libargparse/LICENSE.md"
+                      LIBRARIES LIBDAV1D LIBAOM LIBWEBP LIBJPEG LIBPNG LIBXML2
+                      CMAKE_ARGS ${avif_options}
+                      DOCS ${docs_libavif})
+
 set(docs_minizip
     README.md doc/README.md doc/mz_compress_level.md doc/mz_compress_method.md doc/mz_encoding.md doc/mz_error.md
     doc/mz_extrafield.md doc/mz_hash.md doc/mz_host_system.md doc/mz_open_mode.md doc/mz_os.md doc/mz_seek.md

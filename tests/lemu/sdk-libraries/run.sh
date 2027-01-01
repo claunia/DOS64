@@ -21,7 +21,7 @@
 # with PKG, programs built with it on DOS64 by clang and by CMake, its debug package showing its source's lines in
 # DEBUG, and SETUP installing it, or leaving it out with the SDK; and ZLIB-NG, LIBLZMA,
 # LIBLZ4, LIBLZO, BROTLI, PCRE2, EXPAT, CJSON, INIH, PDCURSES,
-# LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDAV1D, LIBAOM, LIBDE265, LIBKVAZAAR, LIBHEIF, LIBSQLITE, LIBXML2, LIBARCHIVE and MINIZIP, which need
+# LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDAV1D, LIBAOM, LIBDE265, LIBKVAZAAR, LIBAVIF, LIBHEIF, LIBSQLITE, LIBXML2, LIBARCHIVE and MINIZIP, which need
 # LIBBZ2, used by programs built the same ways. libpng's, libjpeg-turbo's, libxml2's, cJSON's and inih's own tests are run on their
 # documents, SQLite's speedtest1 checks its results, and its shell, the SQLITE package's, is used on files.
 # CMake's own libarchive, which has DOS64's sources of the SDK's, makes and extracts archives too, with "cmake -E tar"
@@ -54,7 +54,7 @@ vars="$state/$name-vars.fd"
 log="$state/$name.log"
 libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cjson inih
     pdcurses libpng giflib libwebp libjpeg
-    libdav1d libaom libde265 libkvazaar libheif libsqlite libxml2 minizip)
+    libdav1d libaom libde265 libkvazaar libavif libheif libsqlite libxml2 minizip)
 selected=()
 
 for argument in "$@"; do
@@ -134,7 +134,7 @@ if want libdav1d || want libaom; then
 fi
 
 # What AOMENC.EXE and KVAZAAR.EXE encode, and the MD5 sum of its samples.
-if want libaom || want libkvazaar; then
+if want libaom || want libkvazaar || want libavif; then
     mmd -D s -i "$boot@@1M" ::/AV1 2>/dev/null
     ffmpeg -v error -y -f lavfi -i testsrc2=size=176x144:rate=25 -frames:v 10 -pix_fmt yuv420p \
         "$state/$name-e.y4m" || exit 1
@@ -143,6 +143,20 @@ if want libaom || want libkvazaar; then
     mcopy -o -Q -i "$boot@@1M" "$state/$name-e.y4m" ::/AV1/E.Y4M || exit 1
     mcopy -o -Q -i "$boot@@1M" "$state/$name-e.yuv" ::/AV1/E.YUV || exit 1
     rm -f "$state/$name-e.y4m" "$state/$name-e.yuv"
+fi
+
+# The PNG images that AVIFENC.EXE encodes, and the MD5 sum of the first one's samples.
+if want libavif; then
+    for image in 1 2; do
+        filter=null
+        [ "$image" = 2 ] && filter=eq=brightness=-0.2
+        ffmpeg -v error -y -f lavfi -i testsrc2=size=176x144:rate=1 -frames:v 1 -vf "$filter" -pix_fmt rgb24 \
+            "$state/$name-$image.png" || exit 1
+        mcopy -o -Q -i "$boot@@1M" "$state/$name-$image.png" "::/AV1/I$image.PNG" || exit 1
+    done
+
+    rgb_sum="$(ffmpeg -v error -i "$state/$name-1.png" -pix_fmt rgb24 -f rawvideo - | md5sum | cut -c1-32)"
+    rm -f "$state/$name-1.png" "$state/$name-2.png"
 fi
 
 # The samples and test data of libde265 and libheif.
@@ -229,6 +243,8 @@ want libde265 && cmake+=('find_package(libde265 CONFIG REQUIRED)' 'add_executabl
 want libkvazaar && cmake+=('find_package(kvazaar CONFIG REQUIRED)' 'add_executable(kv kvzcheck.c)'
     'find_package(libde265 CONFIG REQUIRED)' 'target_link_libraries(kv kvazaar::kvazaar de265)'
     'set_target_properties(kv PROPERTIES LINKER_LANGUAGE CXX)')
+want libavif && cmake+=('find_package(libavif CONFIG REQUIRED)' 'add_executable(av avifcheck.c)'
+    'target_link_libraries(av avif)')
 want libheif && cmake+=('find_package(libheif CONFIG REQUIRED)' 'add_executable(hf heifcheck.cpp)'
     'target_link_libraries(hf heif)')
 want libpng && cmake+=('find_package(PNG REQUIRED)' 'add_executable(pg pngcheck.c)'
@@ -388,6 +404,15 @@ want libkvazaar && host+=('CD C:\\AV1' 'C:\\TESTS\\KVZCHECK >& AUX'
     'C:\\DEV\\BIN\\KVAZAAR --lossless --input-res 176x144 -i - -o - < E.YUV > P.HVC' 'CD C:\\BZ') &&
     clang+=('CLANG -c -DKVZ_STATIC_LIB KVZCHECK.C >& AUX' 'CALL CLANG++ -o KV.EXE KVZCHECK.OBJ -lkvazaar -lde265 >& AUX'
         'KV > AUX') && built+=('B\\KV > AUX')
+want libavif && host+=('CD C:\\AV1' 'C:\\TESTS\\AVIFCHCK >& AUX'
+    'C:\\DEV\\BIN\\AVIFENC --lossless --jobs 4 I1.PNG I.AVIF >& AUX'
+    'C:\\DEV\\BIN\\AVIFDEC --jobs 4 I.AVIF O.PNG >& AUX'
+    'C:\\DEV\\BIN\\AVIFENC --lossless --stdin S.AVIF < E.Y4M >& AUX'
+    'C:\\DEV\\BIN\\AVIFDEC --codec aom S.AVIF S.Y4M >& AUX'
+    'C:\\DEV\\BIN\\AVIFGAINMAPUTIL combine I1.PNG I2.PNG G.AVIF >& AUX'
+    'C:\\DEV\\BIN\\AVIFGAINMAPUTIL extractgainmap G.AVIF GM.PNG >& AUX' 'CD C:\\BZ') &&
+    clang+=('CALL CLANG++ -o AF.EXE -x c AVIFCHECK.C -x none -lavif -ldav1d -laom -lsharpyuv -lm >& AUX' 'AF > AUX') &&
+    built+=('B\\AF > AUX')
 want libheif && host+=('CD C:\\HEIF' 'C:\\TESTS\\HEIFCHEK >& AUX' 'C:\\TESTS\\HEIFSUIT --colour-mode none >& AUX'
     'ECHO heif tests two > AUX' 'C:\\TESTS\\HEIFSUI2 --colour-mode none >& AUX' 'CD C:\\BZ') &&
     clang+=('CALL CLANG++ -o HF.EXE HEIFCHECK.CPP -lheif -lde265 -ljpeg -lsharpyuv -lz >& AUX' 'CD C:\\HEIF'
@@ -482,6 +507,7 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/webpcheck/webpcheck.c" ::/BZ/webpcheck.
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/dav1dcheck/dav1dcheck.c" ::/BZ/dav1dcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/aomcheck/aomcheck.c" ::/BZ/aomcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/kvzcheck/kvzcheck.c" ::/BZ/kvzcheck.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/avifcheck/avifcheck.c" ::/BZ/avifcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/de265check/de265check.cpp" ::/BZ/de265check.cpp
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/heifcheck/heifcheck.cpp" ::/BZ/heifcheck.cpp
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/jpegcheck/jpegcheck.c" ::/BZ/jpegcheck.c
@@ -628,6 +654,7 @@ same_md5() # <what> <file of \AV1> <MD5 sum>
 
 want libdav1d && check "and dav1d's" LIB-HOST LIB-LIST '^dav1dcheck: ok'
 want libaom && check "and libaom's" LIB-HOST LIB-LIST '^aomcheck: ok'
+want libavif && check "and libavif's" LIB-HOST LIB-LIST '^avifcheck: ok'
 want libkvazaar && check "and kvazaar's" LIB-HOST LIB-LIST '^kvzcheck: ok'
 want libde265 && check "and libde265's" LIB-HOST LIB-LIST '^de265check: ok'
 want libde265 && same_planes libde265 DE265.YUV b81538fa33a67278e5263e231e43ca98
@@ -705,6 +732,7 @@ want giflib && check "and giflib's" LIB-LIST LIB-CLANG '^ *GIFLIB '
 want libwebp && check "and libwebp's" LIB-LIST LIB-CLANG '^ *LIBWEBP '
 want libdav1d && check "and dav1d's" LIB-LIST LIB-CLANG '^ *LIBDAV1D '
 want libaom && check "and libaom's" LIB-LIST LIB-CLANG '^ *LIBAOM '
+want libavif && check "and libavif's" LIB-LIST LIB-CLANG '^ *LIBAVIF '
 want libkvazaar && check "and kvazaar's" LIB-LIST LIB-CLANG '^ *LIBKVAZAAR '
 want libde265 && check "and libde265's" LIB-LIST LIB-CLANG '^ *LIBDE265 '
 want libheif && check "and libheif's" LIB-LIST LIB-CLANG '^ *LIBHEIF '
@@ -734,6 +762,7 @@ want giflib && check "and giflib" LIB-CLANG LIB-CMAKE '^gifcheck: ok'
 want libwebp && check "and libwebp" LIB-CLANG LIB-CMAKE '^webpcheck: ok'
 want libdav1d && check "and dav1d" LIB-CLANG LIB-CMAKE '^dav1dcheck: ok'
 want libaom && check "and libaom" LIB-CLANG LIB-CMAKE '^aomcheck: ok'
+want libavif && check "and libavif" LIB-CLANG LIB-CMAKE '^avifcheck: ok'
 want libkvazaar && check "and kvazaar" LIB-CLANG LIB-CMAKE '^kvzcheck: ok'
 want libde265 && check "and libde265" LIB-CLANG LIB-CMAKE '^de265check: ok'
 want libheif && check "and libheif" LIB-CLANG LIB-CMAKE '^heifcheck: ok'
@@ -759,6 +788,7 @@ want giflib && check "and giflib, as FindGIF finds it" LIB-CMAKE LIB-TAR '^gifch
 want libwebp && check "and libwebp" LIB-CMAKE LIB-TAR '^webpcheck: ok'
 want libdav1d && check "and dav1d" LIB-CMAKE LIB-TAR '^dav1dcheck: ok'
 want libaom && check "and libaom" LIB-CMAKE LIB-TAR '^aomcheck: ok'
+want libavif && check "and libavif" LIB-CMAKE LIB-TAR '^avifcheck: ok'
 want libkvazaar && check "and kvazaar" LIB-CMAKE LIB-TAR '^kvzcheck: ok'
 want libde265 && check "and libde265" LIB-CMAKE LIB-TAR '^de265check: ok'
 want libheif && check "and libheif" LIB-CMAKE LIB-TAR '^heifcheck: ok'
@@ -872,6 +902,28 @@ fi
 
 want libkvazaar && expect "and kvazaar" has with DEV/LIB/libkvazaar.a
 want libkvazaar && expect "and KVAZAAR.EXE" has with DEV/BIN/KVAZAAR.EXE
+if want libavif; then
+    for file in O.PNG S.Y4M S.AVIF GM.PNG; do
+        mcopy -n -Q -i "$boot@@1M" "::/AV1/$file" "$state/$name-$file" 2>/dev/null
+    done
+
+    expect "AVIFDEC.EXE gets back what AVIFENC.EXE encoded without loss" \
+        [ "$(ffmpeg -v error -i "$state/$name-O.PNG" -pix_fmt rgb24 -f rawvideo - 2>/dev/null |
+            md5sum | cut -c1-32)" = "$rgb_sum" ]
+    expect "also what it read from its redirected input" \
+        [ "$(ffmpeg -v error -i "$state/$name-S.Y4M" -f rawvideo - 2>/dev/null | md5sum | cut -c1-32)" = "$source_sum" ]
+    expect "and the host reads it the same" \
+        [ "$(ffmpeg -v error -i "$state/$name-S.AVIF" -pix_fmt yuv420p -f rawvideo - 2>/dev/null |
+            md5sum | cut -c1-32)" = "$source_sum" ]
+    expect "AVIFGAINMAPUTIL.EXE makes a gain map and gets it out" [ -s "$state/$name-GM.PNG" ]
+
+    for file in O.PNG S.Y4M S.AVIF GM.PNG; do
+        rm -f "$state/$name-$file"
+    done
+fi
+
+want libavif && expect "and libavif" has with DEV/LIB/libavif.a
+want libavif && expect "and AVIFENC.EXE" has with DEV/BIN/AVIFENC.EXE
 want libdav1d && expect "and dav1d" has with DEV/LIB/libdav1d.a
 want libdav1d && expect "and DAV1D.EXE" has with DEV/BIN/DAV1D.EXE
 want libde265 && expect "and libde265" has with DEV/LIB/libde265.a

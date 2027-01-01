@@ -1,0 +1,150 @@
+SPDX-License-Identifier: BSD-2-Clause
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of the license of what it changes: see its LICENSE.
+
+libavif on DOS64: the threads that convert to RGB are ISO C's, there is one processor for them, files are sought with
+fseek(), of up to 2 GiB, and avifenc reads redirected standard input as it is. Upstream installs a CMake package only
+for shared libraries: DOS64 has one, which finds the packages of the codecs and of libsharpyuv.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -807,6 +807,31 @@
+         LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+     )
+ 
++    if(CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++        install(EXPORT ${PROJECT_NAME}-config DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}
++                FILE ${PROJECT_NAME}-targets.cmake
++        )
++        file(
++            WRITE ${CMAKE_CURRENT_BINARY_DIR}/dos64/${PROJECT_NAME}-config.cmake
++            [=[include(CMakeFindDependencyMacro)
++find_dependency(dav1d CONFIG)
++find_dependency(AOM CONFIG)
++find_dependency(WebP CONFIG)
++include("${CMAKE_CURRENT_LIST_DIR}/libavif-targets.cmake")
++# The export of upstream's static library names none of what it links.
++set_target_properties(avif PROPERTIES INTERFACE_LINK_LIBRARIES "dav1d::dav1d;AOM::aom;WebP::sharpyuv;m")
++]=]
++        )
++        include(CMakePackageConfigHelpers)
++        write_basic_package_version_file(
++            ${PROJECT_NAME}-config-version.cmake VERSION ${PROJECT_VERSION} COMPATIBILITY SameMajorVersion
++        )
++        install(FILES ${CMAKE_CURRENT_BINARY_DIR}/dos64/${PROJECT_NAME}-config.cmake
++                      ${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}-config-version.cmake
++                DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}
++        )
++    endif()
++
+     # Enable CMake configs in VCPKG mode
+     if(BUILD_SHARED_LIBS OR VCPKG_TARGET_TRIPLET)
+         install(EXPORT ${PROJECT_NAME}-config DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME})
+--- a/apps/avifenc.c
++++ b/apps/avifenc.c
+@@ -19,6 +19,8 @@
+ // for setmode()
+ #include <fcntl.h>
+ #include <io.h>
++#elif defined(__DOS64__)
++#include <dos64/stdio.h>
+ #endif
+ 
+ #define NEXTARG()                                                     \
+@@ -2118,6 +2120,10 @@
+     if (input.files[0].filename == AVIF_FILENAME_STDIN) {
+         setmode(fileno(stdin), O_BINARY);
+     }
++#elif defined(__DOS64__)
++    if (input.files[0].filename == AVIF_FILENAME_STDIN) {
++        dos64_set_binary(stdin, 1);
++    }
+ #endif
+ 
+     if (memcmp(&pendingSettings, &emptySettingsReference, sizeof(avifInputFileSettings)) != 0) {
+--- a/apps/shared/avifutil.c
++++ b/apps/shared/avifutil.c
+@@ -431,6 +431,15 @@
+     return numCPU;
+ }
+ 
++#elif defined(__DOS64__)
++
++// DOS64
++
++int avifQueryCPUCount(void)
++{
++    return 1;
++}
++
+ #elif defined(__APPLE__)
+ 
+ // Apple
+--- a/src/io.c
++++ b/src/io.c
+@@ -34,7 +34,9 @@
+ }
+ #else
+ 
++#if !defined(__DOS64__)
+ #include <unistd.h>
++#endif
+ 
+ #if defined(__ANDROID__)
+ #include <android/api-level.h>
+--- a/src/reformat.c
++++ b/src/reformat.c
+@@ -10,6 +10,8 @@
+ #if defined(_WIN32)
+ #include <process.h>
+ #include <windows.h>
++#elif defined(__DOS64__)
++#include <threads.h>
+ #else
+ #include <pthread.h>
+ #endif
+@@ -1594,6 +1596,8 @@
+ {
+ #if defined(_WIN32)
+     HANDLE thread;
++#elif defined(__DOS64__)
++    thrd_t thread;
+ #else
+     pthread_t thread;
+ #endif
+@@ -1607,13 +1611,15 @@
+ 
+ #if defined(_WIN32)
+ static unsigned int __stdcall avifImageYUVToRGBThreadWorker(void * arg)
++#elif defined(__DOS64__)
++static int avifImageYUVToRGBThreadWorker(void * arg)
+ #else
+ static void * avifImageYUVToRGBThreadWorker(void * arg)
+ #endif
+ {
+     YUVToRGBThreadData * data = (YUVToRGBThreadData *)arg;
+     data->result = avifImageYUVToRGBImpl(&data->image, &data->rgb, data->state, data->alphaMultiplyMode);
+-#if defined(_WIN32)
++#if defined(_WIN32) || defined(__DOS64__)
+     return 0;
+ #else
+     return NULL;
+@@ -1630,6 +1636,8 @@
+                                            /*initflag=*/0,
+                                            /*thrdaddr=*/NULL);
+     return tdata->thread != NULL;
++#elif defined(__DOS64__)
++    return thrd_create(&tdata->thread, &avifImageYUVToRGBThreadWorker, tdata) == thrd_success;
+ #else
+     return pthread_create(&tdata->thread, NULL, &avifImageYUVToRGBThreadWorker, tdata) == 0;
+ #endif
+@@ -1639,6 +1647,8 @@
+ {
+ #if defined(_WIN32)
+     return WaitForSingleObject(tdata->thread, INFINITE) == WAIT_OBJECT_0 && CloseHandle(tdata->thread) != 0;
++#elif defined(__DOS64__)
++    return thrd_join(tdata->thread, NULL) == thrd_success;
+ #else
+     return pthread_join(tdata->thread, NULL) == 0;
+ #endif

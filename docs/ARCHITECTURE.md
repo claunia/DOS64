@@ -16042,3 +16042,13 @@ POSIX threads.
 **Decision:** The SDK builds kvazaar 2.3.2 with a CMake project of DOS64's, on a copy of the release with DOS64's
 patch, in the package `LIBKVAZAAR`, with its program `KVAZAAR.EXE`. The patch gives it ISO C's threads, and the program
 the getopt that kvazaar carries for Windows.
+
+### D564: libavif is in the SDK, with dav1d and libaom
+
+**Context:** libavif reads and writes AVIF images with the AV1 codecs it is built with. It comes with three programs,
+one of which reads its options with libargparse, which libavif's build downloads.
+
+**Decision:** The SDK builds libavif 1.4.2 with upstream's CMake project, on a copy of the release with DOS64's patch,
+in the package `LIBAVIF`, with dav1d and libaom, libsharpyuv, and libjpeg-turbo, libpng and libxml2 for its programs,
+`AVIFENC.EXE`, `AVIFDEC.EXE` and `AVIFGAINMAPUTIL.EXE`. libargparse is a submodule at the commit libavif pins. The
+patch adds a CMake package, which upstream installs only for shared libraries.

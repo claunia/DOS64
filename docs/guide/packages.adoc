@@ -127,6 +127,11 @@ LIBLZMA, LIBLZ4 and EXPAT.
 |`\DEV`
 |kvazaar, another of the SDK's libraries, for programs that encode HEVC video, and `KVAZAAR.EXE`.
 
+|LIBAVIF
+|`\DEV`
+|libavif, another of the SDK's libraries, for programs that read and write AVIF images, `AVIFENC.EXE`, `AVIFDEC.EXE`
+and `AVIFGAINMAPUTIL.EXE`. It needs `LIBDAV1D`, `LIBAOM`, `LIBWEBP`, `LIBJPEG`, `LIBPNG` and `LIBXML2`.
+
 |LIBHEIF
 |`\DEV`
 |libheif, another of the SDK's libraries, for programs that read and write HEIF images, such as

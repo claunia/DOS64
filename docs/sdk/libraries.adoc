@@ -395,6 +395,22 @@ On DOS64:: It encodes HEVC (H.265) video with its SSE4.1 and AVX2 code, which it
 threads take turns on one processor, so more of them do not make it faster. +
 HEVC is covered by patents in some countries.
 
+=== libavif
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBAVIF
+Version:: 1.4.2
+Licence:: BSD 2-Clause
+Headers:: `<avif/avif.h>`, and `<avif/avif_cxx.h>` for {cpp}
+Linking:: In CMake, `find_package(libavif CONFIG REQUIRED)` and its `avif` target. With `CLANG`, `-lavif -ldav1d -laom
+-lsharpyuv -lm`. pkg-config has it too.
+Programs:: `AVIFENC.EXE` encodes JPEG, PNG and Y4M images to AVIF, `AVIFDEC.EXE` decodes them to the same formats, and
+`AVIFGAINMAPUTIL.EXE` works with the gain maps of HDR images. They are in `\DEV\BIN`.
+Manual:: https://github.com/AOMediaCodec/libavif
+On DOS64:: It reads and writes still and animated AVIF images of 8, 10 and 12 bits, decoding with dav1d or libaom and
+encoding with libaom. It does not use libyuv. +
+Its programs read and write files of up to 2 GiB.
+
 === libheif
 
 [horizontal.entry,labelwidth=18]

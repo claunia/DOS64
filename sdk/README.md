@@ -128,6 +128,8 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   dav1d 1.6.0, for AV1 decoding, in `LIBDAV1D` (D560): link `dav1d`. `DAV1D.EXE` comes with it.
   libaom 3.15.3, for AV1 encoding and decoding, in `LIBAOM` (D562): link `aom`. `AOMENC.EXE` and `AOMDEC.EXE` come
   with it.
+  libavif 1.4.2, for AVIF images, in `LIBAVIF` (D564): link `avif dav1d aom sharpyuv m` with `clang++`, or use its
+  CMake package. `AVIFENC.EXE`, `AVIFDEC.EXE` and `AVIFGAINMAPUTIL.EXE` come with it.
   kvazaar 2.3.2, for HEVC encoding, in `LIBKVAZAAR` (D563): link `kvazaar` and `m`, with `KVZ_STATIC_LIB` defined.
   `KVAZAAR.EXE` comes with it.
   libde265 1.1.3, for HEVC decoding, in `LIBDE265`, and libheif 1.23.7, for HEIF and HEIC images, in `LIBHEIF`
