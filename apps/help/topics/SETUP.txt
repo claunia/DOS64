@@ -75,7 +75,7 @@ PKG does, and records so that PKG can upgrade and remove them:
   LIBARCHIVE     libarchive, the SDK's library for archives of many formats,
                  in \DEV. It needs LIBBZ2, LIBLZMA, LIBLZ4 and EXPAT.
   PCRE2          PCRE2's libraries for regular expressions, in \DEV.
-  EXPAT          Expat's library for reading XML, in \DEV.
+  EXPAT          Expat's library for reading XML and XMLWF, in \DEV.
   CJSON          cJSON's libraries for JSON, in \DEV.
   INIH           inih's libraries for INI files, in \DEV.
   PDCURSES       PDCurses, the SDK's curses library, in \DEV.

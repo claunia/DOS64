@@ -382,7 +382,11 @@ want libarchive && host+=('C:\TESTS\ARCTEST > AUX') &&
         'AR > AUX') && built+=('B\AR KEEP > AUX')
 want pcre2 && host+=('C:\TESTS\PCRETEST > AUX' 'C:\TESTS\PCREJIT > AUX') &&
     clang+=('CLANG -o PC.EXE PCRETEST.C -lpcre2-8 -lpcre2-32 >& AUX' 'PC > AUX') && built+=('B\PC > AUX')
-want expat && host+=('SET EXPAT_ENTROPY_DEBUG=1' 'C:\TESTS\EXPTEST >& AUX' 'SET EXPAT_ENTROPY_DEBUG='
+# Expat's program: wildcards, an external entity named beside its document, canonical output and a refused one.
+want expat && host+=('MD XO' 'C:\DEV\BIN\XMLWF -x -d C:\BZ\XO C:\BZ\G?.XML >& AUX'
+    'FC /B XO\G1.XML G1.CAN > NUL && IF EXIST XO\G2.XML ECHO xmlwf writes the canonical form > AUX'
+    'C:\DEV\BIN\XMLWF < BAD.XML >& AUX') &&
+    host+=('SET EXPAT_ENTROPY_DEBUG=1' 'C:\TESTS\EXPTEST >& AUX' 'SET EXPAT_ENTROPY_DEBUG='
     'C:\TESTS\EXPSUITE >& AUX') &&
     clang+=('CLANG -o EX.EXE EXPTEST.C -lexpat >& AUX' 'EX > AUX') && built+=('B\EX > AUX')
 want cjson && host+=('C:\TESTS\CJSONTEST >& AUX' 'CD C:\CJSON' "${cjson_run[@]}" 'CD C:\BZ') &&
@@ -535,6 +539,16 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/brtest/brtest.c" ::/BZ/brtest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/arctest/arctest.c" ::/BZ/arctest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/pcretest/pcretest.c" ::/BZ/pcretest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/exptest/exptest.c" ::/BZ/exptest.c
+# What XMLWF reads: a document with an external entity, another one, one that is not well-formed, and the canonical form
+# of the first.
+printf '<!DOCTYPE a [<!ENTITY e SYSTEM "E.ENT">]>\n<a z="2" b="1">&e;</a>\n' >"$state/$name-g1.xml"
+printf '<b>text</b>' >"$state/$name-e.ent"
+printf '<c/>\n' >"$state/$name-g2.xml"
+printf '<a><b></a>\n' >"$state/$name-bad.xml"
+printf '<a b="1" z="2"><b>text</b></a>' >"$state/$name-g1.canon"
+for file in g1.xml:G1.XML g2.xml:G2.XML e.ent:E.ENT bad.xml:BAD.XML g1.canon:G1.CAN; do
+    mcopy -o -i "$boot@@1M" "$state/$name-${file%:*}" "::/BZ/${file#*:}"
+done
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/cjsontest/cjsontest.c" ::/BZ/cjsontest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/initest/initest.c" ::/BZ/initest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/initest/inirtest.cpp" ::/BZ/inirtest.cpp
@@ -610,6 +624,8 @@ want pcre2 && check "with wrong UTF-8" \
 want pcre2 && check "and wrong UTF-32" \
     LIB-HOST LIB-LIST '^All invalid UTF32 JIT regression tests are successfully passed'
 want expat && check "and Expat's" LIB-HOST LIB-LIST '^exptest: ok'
+want expat && check "XMLWF.EXE writes the canonical form" LIB-HOST LIB-LIST '^xmlwf writes the canonical form'
+want expat && check "and refuses what is not well-formed" LIB-HOST LIB-LIST '^STDIN:1:[0-9]+: mismatched tag'
 want expat && check "whose salt is DOS64's random numbers" LIB-HOST LIB-LIST '^expat: Entropy: RANDOM\$'
 want expat && check "Expat's own tests" LIB-HOST LIB-LIST '^100%: Checks: [0-9]+, Failed: 0'
 want cjson && check "and cJSON's" LIB-HOST LIB-LIST '^cjsontest: ok'
@@ -919,6 +935,7 @@ want brotli && expect "and BROTLI.EXE" has with DEV/BIN/BROTLI.EXE
 want libarchive && expect "and libarchive" has with DEV/LIB/libarchive.a
 want pcre2 && expect "and PCRE2" has with DEV/LIB/libpcre2-8.a
 want expat && expect "and Expat" has with DEV/LIB/libexpat.a
+want expat && expect "and XMLWF.EXE" has with DEV/BIN/XMLWF.EXE
 want cjson && expect "and cJSON" has with DEV/LIB/libcjson.a
 want inih && expect "and inih" has with DEV/LIB/libinih.a
 want pdcurses && expect "and PDCurses" has with DEV/LIB/libpdcurses.a

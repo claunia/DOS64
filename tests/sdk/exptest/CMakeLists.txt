@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # This file is part of DOS64.
-# Copyright (c) 2026 Natalia Portillo.
+# Copyright (c) 2026-2027 Natalia Portillo.
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -33,7 +33,7 @@ set_target_properties(exptest PROPERTIES OUTPUT_NAME EXPTEST SUFFIX ".EXE" C_STA
 get_filename_component(DOS64_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
 
 set(SOURCE "${DOS64_ROOT}/third_party/expat/expat")
-set(DIRECTORIES CMakeLists.txt ConfigureChecks.cmake cmake expat.pc.cmake expat_config.h.cmake lib run.sh.in tests)
+set(DIRECTORIES CMakeLists.txt ConfigureChecks.cmake cmake expat.pc.cmake expat_config.h.cmake gennmtab lib run.sh.in tests xmlwf)
 set(PATCHES "${DOS64_ROOT}/sdk/libraries/expat/patches")
 set(DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/source")
 include("${DOS64_ROOT}/cmake/PrepareImportedSource.cmake")

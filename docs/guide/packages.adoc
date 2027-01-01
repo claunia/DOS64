@@ -88,7 +88,8 @@ LIBLZMA, LIBLZ4 and EXPAT.
 
 |EXPAT
 |`\DEV`
-|Expat's library, another of the SDK's, for programs that read XML.
+|Expat's library, another of the SDK's, for programs that read XML, and `XMLWF.EXE`, which checks that documents are
+well-formed.
 
 |CJSON
 |`\DEV`

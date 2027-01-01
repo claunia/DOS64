@@ -52,7 +52,8 @@ What it expects:
    with invalid UTF-8 and UTF-32.
    `\TESTS\EXPTEST` says `exptest: ok`: Expat reads documents whole and in pieces, their namespaces, entities and
    encodings, stops and goes on, and refuses what is wrong, at its place, and what grows without end; its hash tables'
-   salt is from `RANDOM$`. `\TESTS\EXPSUITE`, Expat's own tests, has none that failed.
+   salt is from `RANDOM$`. `XMLWF` writes documents' canonical form and refuses one that is not well-formed.
+   `\TESTS\EXPSUITE`, Expat's own tests, has none that failed.
    `\TESTS\CURSESTEST` says `cursestest: ok`: what PDCurses draws, in windows, panels and pads, with colours, line
    characters and UTF-8, is on the screen in its code page; the cursor, colours, screen sizes and `endwin` work.
    `\TESTS\PNGCHECK` says `pngcheck: ok`: libpng writes images of each kind, in memory and in a file, reads them back

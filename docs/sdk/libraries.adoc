@@ -250,6 +250,8 @@ Licence:: MIT
 Headers:: `<expat.h>`
 Linking:: `-lexpat`; in CMake, `find_package(EXPAT)` and its `EXPAT::EXPAT` target, or `find_package(expat CONFIG)` and
 its `expat::expat`; or pkg-config's `expat`.
+Programs:: `XMLWF.EXE`, in `\DEV\BIN`, says whether documents are well-formed, and with `-d` writes them in canonical
+form into another directory. `XMLWF -h` lists its switches, which begin with `-`.
 Manual:: https://libexpat.github.io/doc/
 On DOS64:: It reads XML, and calls the program's functions for each part of the document as it comes; it does not keep
 the document, nor write one. `XML_Char` is `char`, and names and text are UTF-8 whatever the document's encoding. Expat

@@ -3736,7 +3736,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
   - [x] XZ Utils' `xz`, `xzdec`, `lzmadec` and `lzmainfo`, in a package of their own, `XZ`, in `\APPS\BIN`
   - [x] `lz4`, in `LIBLZ4`
   - [x] `brotli`, in `BROTLI`
-  - [ ] `xmlwf`, in `EXPAT`
+  - [x] `xmlwf`, in `EXPAT`
   - [ ] `xmllint` and `xmlcatalog`, in `LIBXML2`
   - [ ] `pcre2grep` and `pcre2test`, in `PCRE2`
   - [ ] `pngfix` and `png-fix-itxt`, in `LIBPNG`

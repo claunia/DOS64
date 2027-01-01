@@ -303,7 +303,7 @@ liblzma, liblz4 and Expat.
 PCRE2::
 PCRE2's libraries, for regular expressions, in `\DEV`.
 Expat::
-Expat's library, which reads XML, in `\DEV`.
+Expat's library, which reads XML, and its program, `XMLWF`, in `\DEV`.
 cJSON::
 cJSON's libraries, which read and write JSON, in `\DEV`.
 inih::

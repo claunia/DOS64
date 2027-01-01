@@ -116,7 +116,7 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   and `EXPAT` (D542, D546): link `archive z bz2 lzma lz4 zstd mbedcrypto expat`.
   PCRE2 10.50, for regular expressions, with its just-in-time compiler and without `regcomp()`, in `PCRE2` (D543):
   link `pcre2-8` or `pcre2-32`.
-  Expat 2.11.0, for XML, in `EXPAT` (D544): link `expat`.
+  Expat 2.11.0, for XML, in `EXPAT` (D544): link `expat`; with its program, `XMLWF` (D566).
   cJSON 1.7.19, for JSON, with cJSON_Utils, in `CJSON` (D547): link `cjson` and `m`, with `cjson_utils` before them,
   and `include/cjson` in the include path.
   inih r63, for INI files, in `INIH` (D548): link `inih`, with `INIReader` before it for C++.
