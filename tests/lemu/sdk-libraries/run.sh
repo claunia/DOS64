@@ -21,8 +21,8 @@
 # with PKG, programs built with it on DOS64 by clang and by CMake, its debug package showing its source's lines in
 # DEBUG, and SETUP installing it, or leaving it out with the SDK; and ZLIB-NG, LIBLZMA,
 # LIBLZ4, LIBLZO, BROTLI, PCRE2, EXPAT, CJSON, INIH, PDCURSES,
-# LIBPNG, LIBSQLITE, LIBXML2, LIBARCHIVE and MINIZIP, which need
-# LIBBZ2, used by programs built the same ways. libpng's, libxml2's, cJSON's and inih's own tests are run on their
+# LIBPNG, LIBJPEG, LIBSQLITE, LIBXML2, LIBARCHIVE and MINIZIP, which need
+# LIBBZ2, used by programs built the same ways. libpng's, libjpeg-turbo's, libxml2's, cJSON's and inih's own tests are run on their
 # documents, SQLite's speedtest1 checks its results, and its shell, the SQLITE package's, is used on files.
 # CMake's own libarchive, which has DOS64's sources of the SDK's, makes and extracts archives too, with "cmake -E tar"
 # and CPack.
@@ -65,6 +65,12 @@ mcopy -s -o -Q -i "$boot@@1M" "$root/third_party/libxml2/test" "$root/third_part
 mmd -i "$boot@@1M" ::/PNG
 mcopy -s -o -Q -i "$boot@@1M" "$root/third_party/libpng/contrib/pngsuite" "$root/third_party/libpng/contrib/testpngs" \
     "$root/third_party/libpng/pngtest.png" ::/PNG || exit 1
+# libjpeg-turbo's tests of its tools, as the build of the tools lists them, and the MD5 sums of what they write.
+mmd -i "$boot@@1M" ::/JPEG ::/JPEG/IMAGES
+mcopy -o -Q -i "$boot@@1M" "$root"/third_party/libjpeg-turbo/testimages/* ::/JPEG/IMAGES || exit 1
+python3 -I "$root/tests/lemu/sdk-libraries/jpeg-tests.py" "$root/build/$preset/sdk/programs/jpegsuite" \
+    "$state/$name-jpeg.bat" "$state/$name-jpeg.sums" || exit 1
+mcopy -o -Q -i "$boot@@1M" "$state/$name-jpeg.bat" ::/JPEG/JT.BAT || exit 1
 mmd -i "$boot@@1M" ::/CJSON
 mcopy -s -o -Q -i "$boot@@1M" "$root/third_party/cjson/tests/inputs" "$root/third_party/cjson/tests/json-patch-tests" \
     ::/CJSON || exit 1
@@ -108,6 +114,8 @@ printf '%s\r\n' 'cmake_minimum_required(VERSION 3.25)' 'project(bz C CXX)' 'find
     'find_package(Curses REQUIRED)' 'add_executable(cu cursestest.c)' \
     'target_include_directories(cu PRIVATE ${CURSES_INCLUDE_DIRS})' 'target_link_libraries(cu ${CURSES_LIBRARIES})' \
     'find_package(PNG REQUIRED)' 'add_executable(pg pngcheck.c)' 'target_link_libraries(pg PNG::PNG)' \
+    'find_package(JPEG REQUIRED)' 'find_package(libjpeg-turbo CONFIG REQUIRED)' 'add_executable(jp jpegcheck.c)' \
+    'target_link_libraries(jp JPEG::JPEG libjpeg-turbo::turbojpeg-static)' \
     'find_package(libxml2 CONFIG REQUIRED)' 'add_executable(xm xml2test.c)' \
     'target_link_libraries(xm LibXml2::LibXml2)' \
     'find_package(SQLite3 CONFIG REQUIRED)' 'add_executable(sq sqlitetest.c)' \
@@ -184,6 +192,7 @@ printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD
     'C:\TESTS\INITEST >& AUX' 'C:\TESTS\INIRTEST >& AUX' "${inih_run[@]}" 'CD C:\BZ' \
     'C:\TESTS\CURSESTEST >& AUX' \
     'C:\TESTS\PNGCHECK >& AUX' "${png_run[@]}" 'CD C:\BZ' \
+    'C:\TESTS\JPEGCHEK >& AUX' 'CD C:\JPEG' 'CALL JT.BAT' 'ECHO jpeg tests run > AUX' 'CD C:\BZ' \
     'C:\TESTS\SQLITETEST >& AUX' \
     'C:\TESTS\SPEEDTST --verify --size 5 SPEED.DB >& AUX && ECHO speedtest1 passed > AUX' \
     'C:\APPS\BIN\SQLITE3 SHELL.DB < SH.SQL >& AUX' 'CD C:\BZ' \
@@ -196,7 +205,7 @@ printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD
     'PKG OWNER C:\DEV\INCLUDE\BZLIB.H C:\DEV\LIB\LIBBZ2.A C:\DEV\LIB\LIBZ.A > AUX' \
     'PKG VERIFY SDK LIBBZ2 ZLIB-NG LIBLZMA LIBLZ4 LIBLZO BROTLI LIBARCHIVE PCRE2 > AUX' \
     'PKG VERIFY EXPAT CJSON INIH LIBXML2 MINIZIP > AUX' \
-    'PKG VERIFY LIBSQLITE SQLITE PDCURSES LIBPNG > AUX' \
+    'PKG VERIFY LIBSQLITE SQLITE PDCURSES LIBPNG LIBJPEG > AUX' \
     'ECHO LIB-CLANG > AUX' 'CLANG -o BZ.EXE BZ2TEST.C -lbz2 >& AUX' 'BZ > AUX' 'DEL BZ.EXE' \
     'CLANG -o ZNG.EXE ZNGTEST.C -lz-ng -lz >& AUX' 'ZNG > AUX' 'MD MZ' \
     'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz >& AUX' \
@@ -212,12 +221,13 @@ printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD
     'CALL CLANG++ -o INIR.EXE INIRTEST.CPP -lINIReader -linih >& AUX' 'INIR > AUX' \
     'CLANG -o CU.EXE CURSESTEST.C -lpdcurses >& AUX' 'CU > AUX' \
     'CLANG -o PG.EXE PNGCHECK.C -lpng -lz -lm >& AUX' 'PG > AUX' \
+    'CLANG -o JP.EXE JPEGCHECK.C -lturbojpeg -ljpeg -lz >& AUX' 'JP > AUX' \
     'CLANG -o SQ.EXE SQLITETEST.C -lsqlite3 -lm >& AUX' 'SQ >& AUX' \
     'CLANG -o XM.EXE XML2TEST.C -IC:\DEV\INCLUDE\LIBXML2 -lxml2 >& AUX' 'XM > AUX' \
     'ECHO LIB-CMAKE > AUX' 'CMAKE -G Ninja -B B >& AUX' 'NINJA -C B >& AUX' 'B\BZ > AUX' 'B\ZNG > AUX' \
     'CD MZ' '..\B\MZ > AUX' 'CD ..' 'B\LZ > AUX' \
     'B\L4 KEEP > AUX' 'B\LO > AUX' 'B\BR KEEP > AUX' \
-    'B\AR KEEP > AUX' 'B\PC > AUX' 'B\EX > AUX' 'B\CJ > AUX' 'B\INI > AUX' 'B\INIR > AUX' 'B\CU > AUX' 'B\PG > AUX' \
+    'B\AR KEEP > AUX' 'B\PC > AUX' 'B\EX > AUX' 'B\CJ > AUX' 'B\INI > AUX' 'B\INIR > AUX' 'B\CU > AUX' 'B\PG > AUX' 'B\JP > AUX' \
     'B\SQ >& AUX' 'B\XM > AUX' \
     'ECHO LIB-TAR > AUX' 'CMAKE -E tar tf ARCTEST.DIR\SRC.TZS >& AUX' 'CD ARCTEST.DIR' \
     'CMAKE -E tar cf ..\CM.ZIP --format=zip SRC >& AUX' 'CMAKE -E tar cf ..\CM.7Z --format=7zip SRC >& AUX' \
@@ -262,6 +272,7 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/initest/initest.c" ::/BZ/initest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/initest/inirtest.cpp" ::/BZ/inirtest.cpp
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/cursestest/cursestest.c" ::/BZ/cursestest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/pngcheck/pngcheck.c" ::/BZ/pngcheck.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/jpegcheck/jpegcheck.c" ::/BZ/jpegcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/xml2test/xml2test.c" ::/BZ/xml2test.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sqlitetest/sqlitetest.c" ::/BZ/sqlitetest.c
 mcopy -o -i "$boot@@1M" "$state/$name-shell.sql" ::/BZ/SH.SQL
@@ -337,6 +348,28 @@ else
     failures=$((failures + 1))
 fi
 
+check "and libjpeg-turbo's" LIB-HOST LIB-LIST '^jpegcheck: ok'
+check "libjpeg-turbo's own tests of its tools run" LIB-HOST LIB-LIST '^jpeg tests run'
+rm -rf "$state/$name-jpeg"
+mkdir "$state/$name-jpeg"
+mcopy -n -Q -i "$boot@@1M" '::/JPEG/R/*' "$state/$name-jpeg" 2>/dev/null
+wrong=0
+
+while read -r sum number what || [ -n "$sum" ]; do
+    if [ "$(md5sum "$state/$name-jpeg/$number" 2>/dev/null | cut -d' ' -f1)" != "$sum" ]; then
+        echo "     wrong output: $what"
+        wrong=$((wrong + 1))
+    fi
+done <"$state/$name-jpeg.sums"
+
+if [ "$wrong" -eq 0 ] && [ -s "$state/$name-jpeg.sums" ]; then
+    echo "ok   and write what they write everywhere"
+else
+    echo "FAIL and write what they write everywhere"
+    failures=$((failures + 1))
+fi
+
+rm -rf "$state/$name-jpeg"
 check "and SQLite's" LIB-HOST LIB-LIST '^sqlitetest: ok'
 check "SQLite's speedtest1, verifying" LIB-HOST LIB-LIST '^speedtest1 passed'
 check "its shell asks a database" LIB-HOST LIB-LIST '^shell\|3\|one,two'
@@ -369,6 +402,7 @@ check "and inih's" LIB-LIST LIB-CLANG '^ *INIH '
 check "and libxml2's" LIB-LIST LIB-CLANG '^ *LIBXML2 '
 check "and PDCurses'" LIB-LIST LIB-CLANG '^ *PDCURSES '
 check "and libpng's" LIB-LIST LIB-CLANG '^ *LIBPNG '
+check "and libjpeg-turbo's" LIB-LIST LIB-CLANG '^ *LIBJPEG '
 check "and SQLite's" LIB-LIST LIB-CLANG '^ *LIBSQLITE '
 check "and SQLite's shell" LIB-LIST LIB-CLANG '^ *SQLITE '
 check "and minizip-ng's" LIB-LIST LIB-CLANG '^ *MINIZIP '
@@ -390,6 +424,7 @@ check "and INIReader" LIB-CLANG LIB-CMAKE '^inirtest: ok'
 check "and libxml2" LIB-CLANG LIB-CMAKE '^xml2test: ok'
 check "and PDCurses" LIB-CLANG LIB-CMAKE '^cursestest: ok'
 check "and libpng" LIB-CLANG LIB-CMAKE '^pngcheck: ok'
+check "and libjpeg-turbo" LIB-CLANG LIB-CMAKE '^jpegcheck: ok'
 check "and SQLite" LIB-CLANG LIB-CMAKE '^sqlitetest: ok'
 check "and minizip-ng" LIB-CLANG LIB-CMAKE '^mztest: ok'
 check "CMake finds it" LIB-CMAKE LIB-TAR '^bz2test: ok'
@@ -407,6 +442,7 @@ check "and INIReader" LIB-CMAKE LIB-TAR '^inirtest: ok'
 check "and libxml2" LIB-CMAKE LIB-TAR '^xml2test: ok'
 check "and PDCurses, as FindCurses finds it" LIB-CMAKE LIB-TAR '^cursestest: ok'
 check "and libpng, as FindPNG finds it" LIB-CMAKE LIB-TAR '^pngcheck: ok'
+check "and libjpeg-turbo" LIB-CMAKE LIB-TAR '^jpegcheck: ok'
 check "and SQLite" LIB-CMAKE LIB-TAR '^sqlitetest: ok'
 check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-TAR '^mztest: ok'
 check "CMake lists libarchive's archive" LIB-TAR LIB-DEBUG '^SRC/READONLY\.TXT'
@@ -477,6 +513,7 @@ expect "and cJSON" has with DEV/LIB/libcjson.a
 expect "and inih" has with DEV/LIB/libinih.a
 expect "and PDCurses" has with DEV/LIB/libpdcurses.a
 expect "and libpng" has with DEV/LIB/libpng16.a
+expect "and libjpeg-turbo" has with DEV/LIB/libturbojpeg.a
 expect "and libxml2" has with DEV/LIB/libxml2.a
 expect "and minizip-ng" has with DEV/LIB/libminizip.a
 expect "and SQLite" has with DEV/LIB/libsqlite3.a
@@ -583,5 +620,5 @@ fi
 
 rm -f "$boot" "$vars" "$state/$name-with.img" "$state/$name-without.img" "$state/$name-autoexec.bat" \
     "$state/$name-cmake.txt" "$state/$name-debug.txt" "$state/$name-config.sys" \
-    "$state/$name-shell.sql"
+    "$state/$name-shell.sql" "$state/$name-jpeg.bat" "$state/$name-jpeg.sums"
 echo "PASS"

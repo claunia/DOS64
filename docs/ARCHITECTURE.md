@@ -15958,3 +15958,12 @@ programs and manual pages beside the library; the project installs what upstream
 `libpng.a`, the headers, its `PNGConfig.cmake` and the pkg-config files, so that CMake's `FindPNG` works too. Its own
 tests run on DOS64; `pngvalid` goes without its signal handlers and `pngstest` without `tmpfile()`, which DOS64's C
 library does not have, by a patch of the copies they are built from.
+
+### D555: libjpeg-turbo is in the SDK, built by its own CMake, with its SIMD code
+
+libjpeg-turbo 3.2.2 is built by its own CMake, which refuses to be part of another, on a copy with DOS64's patches, in
+the `LIBJPEG` package, with its libjpeg API and TurboJPEG, on the SDK's zlib. Only the headers' and libraries' parts of
+its install are taken. The SIMD assembly is built as for Windows, whose calling convention and object format DOS64 has,
+by the host's NASM. `NO_PUTENV`, upstream's own switch, takes out the one use of `setenv()`, which the C library does
+not have: TurboJPEG's old flags that force older SIMD. Upstream's tests of `cjpeg`, `djpeg` and `jpegtran` run on DOS64,
+and their outputs have the same MD5 sums as everywhere.

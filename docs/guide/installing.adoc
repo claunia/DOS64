@@ -311,6 +311,8 @@ PDCurses::
 PDCurses, the curses library that programs draw text-mode screens with, in `\DEV`.
 libpng::
 libpng, which reads and writes PNG images, in `\DEV`.
+libjpeg-turbo::
+libjpeg-turbo, which reads and writes JPEG images, in `\DEV`.
 SQLite's library::
 SQLite's library, for SQL databases, in `\DEV`.
 libxml2::

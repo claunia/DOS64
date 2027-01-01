@@ -23,15 +23,17 @@ find_program(DOS64_LLVM_OBJCOPY NAMES llvm-objcopy REQUIRED)
 # Builds an optional library of the SDK with the SDK, installs it in the sysroot, and lists its files for its package.
 #
 # The project in <directory> installs its headers in include, and its static library, CMake package and pkg-config file
-# in lib, and nothing else. LICENSES are its license texts, CMAKE_ARGS configure it further, and LIBRARIES are the
+# in lib, and nothing else, or, when it also installs other things, INSTALL_COMPONENTS names the parts of its install
+# that are those. LICENSES are its license texts, CMAKE_ARGS configure it further, and LIBRARIES are the
 # optional libraries it is built with, by name, which its package must depend on.
 #
 # It is built optimized and with debugging information, which its debug package, NAME-DBG, has: its archives as they
 # were built go in \DEV\LIB\DEBUG, and those of the sysroot and of NAME have the same code without it.
 #
-#   dos64_add_sdk_library(<NAME> <directory> LICENSES <file>... [CMAKE_ARGS <argument>...] [LIBRARIES <NAME>...])
+#   dos64_add_sdk_library(<NAME> <directory> LICENSES <file>... [CMAKE_ARGS <argument>...] [LIBRARIES <NAME>...]
+#                         [INSTALL_COMPONENTS <component>...])
 function(dos64_add_sdk_library name directory)
-    cmake_parse_arguments(PARSE_ARGV 2 library "" "" "LICENSES;CMAKE_ARGS;LIBRARIES")
+    cmake_parse_arguments(PARSE_ARGV 2 library "" "" "LICENSES;CMAKE_ARGS;LIBRARIES;INSTALL_COMPONENTS")
 
     if(library_UNPARSED_ARGUMENTS OR NOT library_LICENSES)
         message(FATAL_ERROR "dos64_add_sdk_library(${name}) needs LICENSES, and takes no ${library_UNPARSED_ARGUMENTS}")
@@ -88,6 +90,16 @@ function(dos64_add_sdk_library name directory)
         list(APPEND debug "-DCMAKE_${lang}_FLAGS_RELEASE=-O3 -DNDEBUG -g -ffile-prefix-map=${PROJECT_SOURCE_DIR}/=/")
     endforeach()
 
+    set(install COMMAND "${CMAKE_COMMAND}" --install <BINARY_DIR>)
+
+    if(library_INSTALL_COMPONENTS)
+        set(install "")
+
+        foreach(component IN LISTS library_INSTALL_COMPONENTS)
+            list(APPEND install COMMAND "${CMAKE_COMMAND}" --install <BINARY_DIR> --component ${component})
+        endforeach()
+    endif()
+
     # Built as a user of the SDK builds a library, with what it checks for tried against the whole SDK.
     ExternalProject_Add(sdk-library-${lower}
         SOURCE_DIR "${directory}"
@@ -99,7 +111,7 @@ function(dos64_add_sdk_library name directory)
                    "-DCMAKE_INSTALL_PREFIX=${root}" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release
                    -DBUILD_SHARED_LIBS=OFF ${debug} ${library_CMAKE_ARGS}
         INSTALL_COMMAND "${CMAKE_COMMAND}" -E rm -rf "${root}"
-                COMMAND "${CMAKE_COMMAND}" --install <BINARY_DIR>
+                ${install}
                 COMMAND "${CMAKE_COMMAND}" "-DNAME=${name}" "-DROOT=${root}" "-DSYSROOT=${DOS64_SYSROOT}"
                         "-DLISTS=${library_lists}" "-DDEBUG=${library_debug}/${name}"
                         "-DOBJCOPY=${DOS64_LLVM_OBJCOPY}" "-DSTAMP=${stamp}" "-DLICENSES=${licenses}"
@@ -157,6 +169,26 @@ dos64_add_sdk_library(PDCURSES "${CMAKE_CURRENT_SOURCE_DIR}/pdcurses"
 # libpng, for PNG images, on the SDK's zlib.
 dos64_add_sdk_library(LIBPNG "${CMAKE_CURRENT_SOURCE_DIR}/libpng"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/libpng/LICENSE")
+
+# libjpeg-turbo's libraries, the libjpeg API and TurboJPEG's, for JPEG images, its SIMD assembled with the host's NASM.
+# Its build refuses to be part of another, and so is used as it is, on a copy of the release with DOS64's patches.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/libjpeg-turbo")
+# sharedlib, test and testimages are for its own tools and tests (tests/programs).
+set(DIRECTORIES CMakeLists.txt cmakescripts src simd release doc sharedlib test testimages README.md README.ijg
+    LICENSE.md)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/libjpeg/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/libjpeg/source")
+file(GLOB jpeg_patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${jpeg_patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+# NO_PUTENV: the C library has no setenv(), which only TurboJPEG's old flags that force older SIMD would use.
+dos64_add_sdk_library(LIBJPEG "${DESTINATION}"
+                      LICENSES "${SOURCE}/LICENSE.md" "${SOURCE}/README.ijg" "${SOURCE}/src/spng/LICENSE"
+                      INSTALL_COMPONENTS include lib
+                      CMAKE_ARGS -DENABLE_SHARED=OFF -DWITH_TOOLS=OFF -DWITH_TESTS=OFF -DREQUIRE_SIMD=ON
+                                 -DWITH_SYSTEM_ZLIB=ON "-DDOS64_SDK_NASM=${host_nasm}" -DCMAKE_C_FLAGS=-DNO_PUTENV)
+add_dependencies(sdk-library-libjpeg sdk-host-nasm)
 
 # SQLite's library.
 dos64_add_sdk_library(LIBSQLITE "${CMAKE_CURRENT_SOURCE_DIR}/libsqlite"

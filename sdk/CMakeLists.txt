@@ -549,12 +549,6 @@ function(dos64_add_sdk_program name directory output)
     set_property(GLOBAL APPEND PROPERTY DOS64_PROGRAM_TARGETS sdk-program-${name})
 endfunction()
 
-# The optional libraries, each in a package of its own (D533).
-add_subdirectory(libraries)
-get_property(library_targets GLOBAL PROPERTY DOS64_SDK_LIBRARY_TARGETS)
-get_property(library_lists GLOBAL PROPERTY DOS64_SDK_LIBRARY_LISTS)
-get_property(library_stamps GLOBAL PROPERTY DOS64_SDK_LIBRARY_STAMPS)
-
 # NASM for the host (D265), which assembles programs written in assembly for DOS64 as the SDK's clang compiles C: NASM's
 # own build, configured out of third_party/nasm's tree, without DOS64's patches, which are for NASM on DOS64. NASM's
 # Makefile runs autogen.sh again when configure is older than configure.ac, and its Perl scripts again when a table is
@@ -582,6 +576,12 @@ ExternalProject_Add(sdk-host-nasm
     BUILD_COMMAND make nasm
     INSTALL_COMMAND ""
     BUILD_BYPRODUCTS "${host_nasm}")
+
+# The optional libraries, each in a package of its own (D533).
+add_subdirectory(libraries)
+get_property(library_targets GLOBAL PROPERTY DOS64_SDK_LIBRARY_TARGETS)
+get_property(library_lists GLOBAL PROPERTY DOS64_SDK_LIBRARY_LISTS)
+get_property(library_stamps GLOBAL PROPERTY DOS64_SDK_LIBRARY_STAMPS)
 
 # The SDK's samples (D303): sdk/samples built at once, as a user of the SDK builds them, each in its directory. They go
 # to \DEV\SAMPLES with their sources, each beside its own, and the makefile and build.ninja that build them all there.

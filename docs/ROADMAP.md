@@ -3725,7 +3725,8 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
 - [x] PDCurses (public domain) with a DOS64 platform of its own beside its DOS, OS/2 and Windows ones, on DOS64's
       console, key events and mouse: text-mode user interfaces, and the curses programs that are ported (D553)
 - [x] libpng (libpng license) for PNG images, on the SDK's zlib (D554)
-- [ ] libjpeg-turbo (IJG and BSD-3-Clause, its SIMD with the SDK's NASM), giflib (MIT) and
+- [x] libjpeg-turbo (IJG and BSD-3-Clause), its SIMD assembled with NASM, for JPEG images (D555)
+- [ ] giflib (MIT) and
       libwebp (BSD-3-Clause); and the stb headers (MIT or public domain), `stb_image`, `stb_image_write`,
       `stb_vorbis`, for programs that want one header
 - [ ] FreeType (FreeType License) and HarfBuzz (MIT): hinted fonts and text shaping for the programs and ports that

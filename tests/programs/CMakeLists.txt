@@ -209,6 +209,27 @@ if(DOS64_BUILD_SDK)
                          DEPENDS sdk-program-pngsuite)
     endforeach()
 
+    dos64_add_sdk_program(jpegcheck "${PROJECT_SOURCE_DIR}/tests/sdk/jpegcheck" JPEGCHEK.EXE LIBRARIES LIBJPEG)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/jpegcheck/JPEGCHEK.EXE" DESTINATION TESTS/JPEGCHEK.EXE
+                     DEPENDS sdk-program-jpegcheck)
+
+    # libjpeg-turbo's own tools, for its tests of what they write, built as its library is, from the same copy.
+    set(jpeg_tools cjpeg djpeg jpegtran)
+    set(jpeg_outputs ${jpeg_tools})
+    set(jpeg_targets ${jpeg_tools})
+    list(TRANSFORM jpeg_outputs APPEND -static.exe)
+    list(TRANSFORM jpeg_targets APPEND -static)
+    dos64_add_sdk_program(jpegsuite "${DOS64_SDK_DIR}/libraries/libjpeg/source" ${jpeg_outputs}
+                          TARGETS ${jpeg_targets} DEPENDS sdk-library-libjpeg
+                          CMAKE_ARGS -DENABLE_SHARED=OFF -DREQUIRE_SIMD=ON -DWITH_SYSTEM_ZLIB=ON
+                                     "-DDOS64_SDK_NASM=${DOS64_SDK_DIR}/host-nasm/nasm" -DCMAKE_C_FLAGS=-DNO_PUTENV)
+
+    foreach(tool IN LISTS jpeg_tools)
+        string(TOUPPER "${tool}" name)
+        dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/jpegsuite/${tool}-static.exe"
+                         DESTINATION TESTS/JPEG/${name}.EXE DEPENDS sdk-program-jpegsuite)
+    endforeach()
+
     # cJSON's own tests.
     set(cjson_suite parse_examples parse_number parse_hex4 parse_string parse_array parse_object parse_value
         print_string print_number print_array print_object print_value misc_tests parse_with_opts compare_tests

@@ -1,0 +1,32 @@
+DOS64 in libjpeg-turbo:
+
+- Its SIMD assembly is built as for Windows, whose calling convention and object format DOS64 has.
+- The C library has no strcasecmp(), whose place DOS64's own dos64_stricmp() takes.
+
+--- a/simd/CMakeLists.txt
++++ b/simd/CMakeLists.txt
+@@ -68,7 +68,8 @@
+   set(CMAKE_ASM_NASM_DEBUG_FORMAT "dwarf2")
+ endif()
+ if(CPU_TYPE STREQUAL "x86_64")
+-  if(WIN32 OR CYGWIN)
++  # DOS64 has the calling convention and the object format of Windows.
++  if(WIN32 OR CYGWIN OR CMAKE_SYSTEM_NAME STREQUAL "DOS64")
+     set(CMAKE_ASM_NASM_FLAGS "${CMAKE_ASM_NASM_FLAGS} -DWIN64")
+   endif()
+   set(CMAKE_ASM_NASM_FLAGS "${CMAKE_ASM_NASM_FLAGS} -D__x86_64__")
+--- a/src/tjutil.h
++++ b/src/tjutil.h
+@@ -26,6 +26,12 @@
+  * POSSIBILITY OF SUCH DAMAGE.
+  */
+ 
++#ifdef __DOS64__
++#include <dos64.h>
++#define strcasecmp  dos64_stricmp
++#define strncasecmp  dos64_strnicmp
++#endif
++
+ #ifdef _WIN32
+ #ifndef strcasecmp
+ #define strcasecmp  stricmp

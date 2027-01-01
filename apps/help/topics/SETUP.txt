@@ -80,6 +80,7 @@ PKG does, and records so that PKG can upgrade and remove them:
   INIH           inih's libraries for INI files, in \DEV.
   PDCURSES       PDCurses, the SDK's curses library, in \DEV.
   LIBPNG         libpng, the SDK's library for PNG images, in \DEV.
+  LIBJPEG        libjpeg-turbo, the SDK's library for JPEG images, in \DEV.
   LIBSQLITE      SQLite's library for SQL databases, in \DEV.
   LIBXML2        libxml2's library for XML and HTML, in \DEV.
   MINIZIP        minizip-ng, the SDK's library for ZIP archives, in \DEV.

@@ -306,6 +306,23 @@ On DOS64:: It reads and writes PNG images, with the simplified API or the classi
 library's files, with its SSE2 filters. +
 The C library has no `tmpfile`, so a program that wants a temporary file gives it a name itself.
 
+=== libjpeg-turbo
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBJPEG
+Version:: 3.2.2
+Licence:: IJG and 3-clause BSD; libspng, in TurboJPEG, 2-clause BSD
+Headers:: `<jpeglib.h>` with `<jerror.h>`, after `<stdio.h>`, for the libjpeg API; `<turbojpeg.h>` for TurboJPEG's
+Linking:: `-ljpeg` for the libjpeg API, `-lturbojpeg -lz` for TurboJPEG's, which has both; in CMake,
+`find_package(JPEG)` and its `JPEG::JPEG` target, or `find_package(ZLIB)` and `find_package(libjpeg-turbo CONFIG)` and
+their `libjpeg-turbo::jpeg-static` and `libjpeg-turbo::turbojpeg-static`; or pkg-config's `libjpeg` and
+`libturbojpeg`.
+Manual:: https://libjpeg-turbo.org/Documentation/Documentation
+On DOS64:: It is as on 64-bit Windows and Linux, the libjpeg API of version 6b, with its SSE2 and AVX2 code, which
+it chooses by the processor. +
+The environment variables that choose the SIMD code, as `JSIMD_FORCENONE`, work when set before the program starts;
+TurboJPEG's old flags that force older instructions do nothing.
+
 === SQLite
 
 [horizontal.entry,labelwidth=18]
