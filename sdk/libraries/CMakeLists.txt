@@ -154,6 +154,10 @@ dos64_add_sdk_library(INIH "${CMAKE_CURRENT_SOURCE_DIR}/inih"
 dos64_add_sdk_library(PDCURSES "${CMAKE_CURRENT_SOURCE_DIR}/pdcurses"
                       LICENSES "${CMAKE_CURRENT_SOURCE_DIR}/pdcurses/LICENSE")
 
+# libpng, for PNG images, on the SDK's zlib.
+dos64_add_sdk_library(LIBPNG "${CMAKE_CURRENT_SOURCE_DIR}/libpng"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/libpng/LICENSE")
+
 # SQLite's library.
 dos64_add_sdk_library(LIBSQLITE "${CMAKE_CURRENT_SOURCE_DIR}/libsqlite"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/sqlite/LICENSE.md")

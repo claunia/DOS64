@@ -15949,3 +15949,12 @@ The platform, in `sdk/libraries/pdcurses/dos64`, public domain as PDCurses' DOS 
 - Keys are key events (D252), in effect from `initscr()` to `endwin()`, so that the C library and child programs read
   the keyboard as usual after it. Ctrl+C outside raw mode is typed again for DOS64 to take as a break.
 - The mouse is DOS64's mouse calls.
+
+### D554: libpng is in the SDK, built by DOS64's own CMake project
+
+libpng 1.6.59, unmodified, with its prebuilt configuration and its SSE2 filters, is built on the SDK's zlib, in the
+`LIBPNG` package. Upstream's build is not used, as its install writes absolute paths into the pkg-config files and puts
+programs and manual pages beside the library; the project installs what upstream's does of the rest: `libpng16.a` and
+`libpng.a`, the headers, its `PNGConfig.cmake` and the pkg-config files, so that CMake's `FindPNG` works too. Its own
+tests run on DOS64; `pngvalid` goes without its signal handlers and `pngstest` without `tmpfile()`, which DOS64's C
+library does not have, by a patch of the copies they are built from.

@@ -1,0 +1,36 @@
+DOS64 has neither signals nor tmpfile(): pngvalid goes without its handlers, and pngstest writes its temporary
+image in the current directory, which the next one replaces.
+
+--- a/contrib/libtests/pngvalid.c	2027-01-01 04:05:44.236573339 +0000
++++ b/contrib/libtests/pngvalid.c	2027-01-01 04:05:44.248355977 +0000
+@@ -11582,12 +11582,16 @@
+    gnu_volatile(touch)
+ 
+    /* Add appropriate signal handlers, just the ANSI specified ones: */
++#ifndef __DOS64__ /* DOS64 has no signals */
+    signal(SIGABRT, signal_handler);
+    signal(SIGFPE, signal_handler);
+    signal(SIGILL, signal_handler);
+    signal(SIGINT, signal_handler);
+    signal(SIGSEGV, signal_handler);
+    signal(SIGTERM, signal_handler);
++#else
++   (void)signal_handler;
++#endif
+ 
+ #ifdef HAVE_FEENABLEEXCEPT
+    /* Only required to enable FP exceptions on platforms where they start off
+--- a/contrib/libtests/pngstest.c	2027-01-01 04:05:44.236719798 +0000
++++ b/contrib/libtests/pngstest.c	2027-01-01 04:05:44.248729074 +0000
+@@ -3181,7 +3181,11 @@
+    {
+ #ifdef PNG_SIMPLIFIED_WRITE_STDIO_SUPPORTED
+ #ifndef __COVERITY__
++#ifdef __DOS64__ /* DOS64 has no tmpfile() */
++      FILE *f = fopen("pngstest.tmp", "w+b");
++#else
+       FILE *f = tmpfile();
++#endif
+ #else
+       /* Experimental. Coverity says tmpfile() is insecure because it
+        * generates predictable names.

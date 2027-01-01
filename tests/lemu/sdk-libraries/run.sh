@@ -21,8 +21,8 @@
 # with PKG, programs built with it on DOS64 by clang and by CMake, its debug package showing its source's lines in
 # DEBUG, and SETUP installing it, or leaving it out with the SDK; and ZLIB-NG, LIBLZMA,
 # LIBLZ4, LIBLZO, BROTLI, PCRE2, EXPAT, CJSON, INIH, PDCURSES,
-# LIBSQLITE, LIBXML2, LIBARCHIVE and MINIZIP, which need
-# LIBBZ2, used by programs built the same ways. libxml2's, cJSON's and inih's own tests are run on their
+# LIBPNG, LIBSQLITE, LIBXML2, LIBARCHIVE and MINIZIP, which need
+# LIBBZ2, used by programs built the same ways. libpng's, libxml2's, cJSON's and inih's own tests are run on their
 # documents, SQLite's speedtest1 checks its results, and its shell, the SQLITE package's, is used on files.
 # CMake's own libarchive, which has DOS64's sources of the SDK's, makes and extracts archives too, with "cmake -E tar"
 # and CPack.
@@ -62,6 +62,9 @@ mcopy -s -o -Q -i "$boot@@1M" "$root/build/$preset/stage-repository" ::/PACKAGES
 mcopy -s -o -Q -i "$boot@@1M" "$root/build/$preset/packages-debug" ::/DBGPKG || exit 1
 mmd -i "$boot@@1M" ::/XML2
 mcopy -s -o -Q -i "$boot@@1M" "$root/third_party/libxml2/test" "$root/third_party/libxml2/result" ::/XML2 || exit 1
+mmd -i "$boot@@1M" ::/PNG
+mcopy -s -o -Q -i "$boot@@1M" "$root/third_party/libpng/contrib/pngsuite" "$root/third_party/libpng/contrib/testpngs" \
+    "$root/third_party/libpng/pngtest.png" ::/PNG || exit 1
 mmd -i "$boot@@1M" ::/CJSON
 mcopy -s -o -Q -i "$boot@@1M" "$root/third_party/cjson/tests/inputs" "$root/third_party/cjson/tests/json-patch-tests" \
     ::/CJSON || exit 1
@@ -104,6 +107,7 @@ printf '%s\r\n' 'cmake_minimum_required(VERSION 3.25)' 'project(bz C CXX)' 'find
     'add_executable(inir inirtest.cpp)' 'target_link_libraries(inir inih::INIReader)' \
     'find_package(Curses REQUIRED)' 'add_executable(cu cursestest.c)' \
     'target_include_directories(cu PRIVATE ${CURSES_INCLUDE_DIRS})' 'target_link_libraries(cu ${CURSES_LIBRARIES})' \
+    'find_package(PNG REQUIRED)' 'add_executable(pg pngcheck.c)' 'target_link_libraries(pg PNG::PNG)' \
     'find_package(libxml2 CONFIG REQUIRED)' 'add_executable(xm xml2test.c)' \
     'target_link_libraries(xm LibXml2::LibXml2)' \
     'find_package(SQLite3 CONFIG REQUIRED)' 'add_executable(sq sqlitetest.c)' \
@@ -130,6 +134,26 @@ cjson_run=()
 for test in "${cjson_suite[@]}"; do
     cjson_run+=("C:\\TESTS\\CJSON\\$test >& AUX && ECHO cjson $test passed > AUX")
 done
+
+# libpng's own tests, run where their images are.
+png_run=('CD C:\PNG' 'C:\TESTS\PNG\pngtest --strict pngtest.png >& AUX && ECHO png pngtest passed > AUX'
+    'C:\TESTS\PNG\pnggetset >& NUL && ECHO png pnggetset passed > AUX')
+
+for handling in discard save; do
+    png_run+=("C:\\TESTS\\PNG\\pngunknown --strict default=$handling pngtest.png >& AUX && ECHO png $handling passed > AUX")
+done
+
+png_valid=(standard:--standard 'progressive:--standard --progressive-read --interlace' size:--size
+    transform:--transform threshold:--gamma-threshold)
+
+for test in "${png_valid[@]}"; do
+    png_run+=("C:\\TESTS\\PNG\\pngvalid ${test#*:} >& AUX && ECHO png ${test%%:*} passed > AUX")
+done
+
+png_run+=('CD testpngs' 'FOR %%F IN (*.png) DO C:\TESTS\PNG\pngstest --log %%F >& ..\OUT.TXT || ECHO png failed %%F > AUX'
+    'CD ..\pngsuite'
+    'FOR %%F IN (*.png) DO C:\TESTS\PNG\pngimage --list-combos --log %%F >& ..\OUT.TXT || ECHO png failed %%F > AUX'
+    'ECHO png images read > AUX')
 
 # inih's own tests: each program, and the baseline that has what it writes.
 inih_tests=(multi multi_max_line single disallow_inline_comments stop_on_first_error handler_lineno string heap
@@ -159,6 +183,7 @@ printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD
     'C:\TESTS\CJSONTEST >& AUX' 'CD C:\CJSON' "${cjson_run[@]}" 'CD C:\BZ' \
     'C:\TESTS\INITEST >& AUX' 'C:\TESTS\INIRTEST >& AUX' "${inih_run[@]}" 'CD C:\BZ' \
     'C:\TESTS\CURSESTEST >& AUX' \
+    'C:\TESTS\PNGCHECK >& AUX' "${png_run[@]}" 'CD C:\BZ' \
     'C:\TESTS\SQLITETEST >& AUX' \
     'C:\TESTS\SPEEDTST --verify --size 5 SPEED.DB >& AUX && ECHO speedtest1 passed > AUX' \
     'C:\APPS\BIN\SQLITE3 SHELL.DB < SH.SQL >& AUX' 'CD C:\BZ' \
@@ -171,7 +196,7 @@ printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD
     'PKG OWNER C:\DEV\INCLUDE\BZLIB.H C:\DEV\LIB\LIBBZ2.A C:\DEV\LIB\LIBZ.A > AUX' \
     'PKG VERIFY SDK LIBBZ2 ZLIB-NG LIBLZMA LIBLZ4 LIBLZO BROTLI LIBARCHIVE PCRE2 > AUX' \
     'PKG VERIFY EXPAT CJSON INIH LIBXML2 MINIZIP > AUX' \
-    'PKG VERIFY LIBSQLITE SQLITE PDCURSES > AUX' \
+    'PKG VERIFY LIBSQLITE SQLITE PDCURSES LIBPNG > AUX' \
     'ECHO LIB-CLANG > AUX' 'CLANG -o BZ.EXE BZ2TEST.C -lbz2 >& AUX' 'BZ > AUX' 'DEL BZ.EXE' \
     'CLANG -o ZNG.EXE ZNGTEST.C -lz-ng -lz >& AUX' 'ZNG > AUX' 'MD MZ' \
     'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz >& AUX' \
@@ -186,12 +211,13 @@ printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD
     'CLANG -o INI.EXE INITEST.C -linih >& AUX' 'INI > AUX' \
     'CALL CLANG++ -o INIR.EXE INIRTEST.CPP -lINIReader -linih >& AUX' 'INIR > AUX' \
     'CLANG -o CU.EXE CURSESTEST.C -lpdcurses >& AUX' 'CU > AUX' \
+    'CLANG -o PG.EXE PNGCHECK.C -lpng -lz -lm >& AUX' 'PG > AUX' \
     'CLANG -o SQ.EXE SQLITETEST.C -lsqlite3 -lm >& AUX' 'SQ >& AUX' \
     'CLANG -o XM.EXE XML2TEST.C -IC:\DEV\INCLUDE\LIBXML2 -lxml2 >& AUX' 'XM > AUX' \
     'ECHO LIB-CMAKE > AUX' 'CMAKE -G Ninja -B B >& AUX' 'NINJA -C B >& AUX' 'B\BZ > AUX' 'B\ZNG > AUX' \
     'CD MZ' '..\B\MZ > AUX' 'CD ..' 'B\LZ > AUX' \
     'B\L4 KEEP > AUX' 'B\LO > AUX' 'B\BR KEEP > AUX' \
-    'B\AR KEEP > AUX' 'B\PC > AUX' 'B\EX > AUX' 'B\CJ > AUX' 'B\INI > AUX' 'B\INIR > AUX' 'B\CU > AUX' \
+    'B\AR KEEP > AUX' 'B\PC > AUX' 'B\EX > AUX' 'B\CJ > AUX' 'B\INI > AUX' 'B\INIR > AUX' 'B\CU > AUX' 'B\PG > AUX' \
     'B\SQ >& AUX' 'B\XM > AUX' \
     'ECHO LIB-TAR > AUX' 'CMAKE -E tar tf ARCTEST.DIR\SRC.TZS >& AUX' 'CD ARCTEST.DIR' \
     'CMAKE -E tar cf ..\CM.ZIP --format=zip SRC >& AUX' 'CMAKE -E tar cf ..\CM.7Z --format=7zip SRC >& AUX' \
@@ -235,6 +261,7 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/cjsontest/cjsontest.c" ::/BZ/cjsontest.
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/initest/initest.c" ::/BZ/initest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/initest/inirtest.cpp" ::/BZ/inirtest.cpp
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/cursestest/cursestest.c" ::/BZ/cursestest.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/pngcheck/pngcheck.c" ::/BZ/pngcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/xml2test/xml2test.c" ::/BZ/xml2test.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sqlitetest/sqlitetest.c" ::/BZ/sqlitetest.c
 mcopy -o -i "$boot@@1M" "$state/$name-shell.sql" ::/BZ/SH.SQL
@@ -294,6 +321,22 @@ for test in "${inih_tests[@]}" "${inih_examples[@]%:*}"; do
 done
 
 check "and PDCurses'" LIB-HOST LIB-LIST '^cursestest: ok'
+check "and libpng's" LIB-HOST LIB-LIST '^pngcheck: ok'
+
+for test in pngtest pnggetset discard save "${png_valid[@]%%:*}"; do
+    check "libpng's own $test" LIB-HOST LIB-LIST "^png $test passed"
+done
+
+check "its pngstest and pngimage read every image" LIB-HOST LIB-LIST '^png images read'
+expect_no_png_failure() { ! part LIB-HOST LIB-LIST | grep '^png failed' >/dev/null; }
+
+if expect_no_png_failure; then
+    echo "ok   with none refused"
+else
+    echo "FAIL with none refused"
+    failures=$((failures + 1))
+fi
+
 check "and SQLite's" LIB-HOST LIB-LIST '^sqlitetest: ok'
 check "SQLite's speedtest1, verifying" LIB-HOST LIB-LIST '^speedtest1 passed'
 check "its shell asks a database" LIB-HOST LIB-LIST '^shell\|3\|one,two'
@@ -325,6 +368,7 @@ check "and cJSON's" LIB-LIST LIB-CLANG '^ *CJSON '
 check "and inih's" LIB-LIST LIB-CLANG '^ *INIH '
 check "and libxml2's" LIB-LIST LIB-CLANG '^ *LIBXML2 '
 check "and PDCurses'" LIB-LIST LIB-CLANG '^ *PDCURSES '
+check "and libpng's" LIB-LIST LIB-CLANG '^ *LIBPNG '
 check "and SQLite's" LIB-LIST LIB-CLANG '^ *LIBSQLITE '
 check "and SQLite's shell" LIB-LIST LIB-CLANG '^ *SQLITE '
 check "and minizip-ng's" LIB-LIST LIB-CLANG '^ *MINIZIP '
@@ -345,6 +389,7 @@ check "and inih" LIB-CLANG LIB-CMAKE '^initest: ok'
 check "and INIReader" LIB-CLANG LIB-CMAKE '^inirtest: ok'
 check "and libxml2" LIB-CLANG LIB-CMAKE '^xml2test: ok'
 check "and PDCurses" LIB-CLANG LIB-CMAKE '^cursestest: ok'
+check "and libpng" LIB-CLANG LIB-CMAKE '^pngcheck: ok'
 check "and SQLite" LIB-CLANG LIB-CMAKE '^sqlitetest: ok'
 check "and minizip-ng" LIB-CLANG LIB-CMAKE '^mztest: ok'
 check "CMake finds it" LIB-CMAKE LIB-TAR '^bz2test: ok'
@@ -361,6 +406,7 @@ check "and inih" LIB-CMAKE LIB-TAR '^initest: ok'
 check "and INIReader" LIB-CMAKE LIB-TAR '^inirtest: ok'
 check "and libxml2" LIB-CMAKE LIB-TAR '^xml2test: ok'
 check "and PDCurses, as FindCurses finds it" LIB-CMAKE LIB-TAR '^cursestest: ok'
+check "and libpng, as FindPNG finds it" LIB-CMAKE LIB-TAR '^pngcheck: ok'
 check "and SQLite" LIB-CMAKE LIB-TAR '^sqlitetest: ok'
 check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-TAR '^mztest: ok'
 check "CMake lists libarchive's archive" LIB-TAR LIB-DEBUG '^SRC/READONLY\.TXT'
@@ -430,6 +476,7 @@ expect "and Expat" has with DEV/LIB/libexpat.a
 expect "and cJSON" has with DEV/LIB/libcjson.a
 expect "and inih" has with DEV/LIB/libinih.a
 expect "and PDCurses" has with DEV/LIB/libpdcurses.a
+expect "and libpng" has with DEV/LIB/libpng16.a
 expect "and libxml2" has with DEV/LIB/libxml2.a
 expect "and minizip-ng" has with DEV/LIB/libminizip.a
 expect "and SQLite" has with DEV/LIB/libsqlite3.a

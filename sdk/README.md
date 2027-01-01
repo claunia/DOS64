@@ -121,6 +121,7 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   inih r63, for INI files, in `INIH` (D548): link `inih`, with `INIReader` before it for C++.
   PDCurses 3.9, curses with its panels, public domain, in `PDCURSES` (D553): link `pdcurses`, or `curses`. It is wide,
   with UTF-8.
+  libpng 1.6.59, for PNG images, in `LIBPNG` (D554): link `png`, `z` and `m`.
   SQLite 3.55.0, for SQL databases, in `LIBSQLITE` (D550): link `sqlite3` and `m`.
   libxml2 2.15.4, for XML and HTML, in `LIBXML2` (D545): link `xml2`, with `include/libxml2` in the include path.
   minizip-ng 4.2.2, for ZIP archives, in `MINIZIP`, which needs `LIBBZ2` and `LIBLZMA` (D536): link

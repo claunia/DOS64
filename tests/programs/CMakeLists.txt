@@ -195,6 +195,20 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/cursestest/CURSESTEST.EXE"
                      DESTINATION TESTS/CURSESTEST.EXE DEPENDS sdk-program-cursestest)
 
+    dos64_add_sdk_program(pngcheck "${PROJECT_SOURCE_DIR}/tests/sdk/pngcheck" PNGCHECK.EXE LIBRARIES LIBPNG)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/pngcheck/PNGCHECK.EXE" DESTINATION TESTS/PNGCHECK.EXE
+                     DEPENDS sdk-program-pngcheck)
+
+    # libpng's own tests.
+    set(png_suite pngtest pnggetset pngvalid pngstest pngunknown pngimage)
+    list(TRANSFORM png_suite APPEND .EXE)
+    dos64_add_sdk_program(pngsuite "${PROJECT_SOURCE_DIR}/tests/sdk/pngsuite" ${png_suite})
+
+    foreach(test IN LISTS png_suite)
+        dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/pngsuite/${test}" DESTINATION TESTS/PNG/${test}
+                         DEPENDS sdk-program-pngsuite)
+    endforeach()
+
     # cJSON's own tests.
     set(cjson_suite parse_examples parse_number parse_hex4 parse_string parse_array parse_object parse_value
         print_string print_number print_array print_object print_value misc_tests parse_with_opts compare_tests

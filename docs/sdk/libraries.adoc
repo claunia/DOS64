@@ -293,6 +293,19 @@ shows the characters of its code page; others show the nearest one, or `?`. +
 Ctrl+C ends the program, or calls its handler, as elsewhere; after `raw()` it is a key. The screen has 25, 43 or 50
 rows, which `resize_term` sets. `PDC_RESTORE_SCREEN` in the environment makes `endwin` put back what was on the screen.
 
+=== libpng
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBPNG
+Version:: 1.6.59
+Licence:: PNG Reference Library License version 2
+Headers:: `<png.h>`
+Linking:: `-lpng -lz -lm`; in CMake, `find_package(PNG REQUIRED)` and its `PNG::PNG` target; or pkg-config's `libpng`.
+Manual:: http://www.libpng.org/pub/png/libpng-manual.txt
+On DOS64:: It reads and writes PNG images, with the simplified API or the classic one, in memory or through the C
+library's files, with its SSE2 filters. +
+The C library has no `tmpfile`, so a program that wants a temporary file gives it a name itself.
+
 === SQLite
 
 [horizontal.entry,labelwidth=18]
