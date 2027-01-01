@@ -79,7 +79,7 @@ for disk in with without; do
     truncate -s 2G "$state/$name-$disk.img"
 done
 
-printf '%s\r\n' 'cmake_minimum_required(VERSION 3.25)' 'project(bz C)' 'find_package(BZip2 REQUIRED)' \
+printf '%s\r\n' 'cmake_minimum_required(VERSION 3.25)' 'project(bz C CXX)' 'find_package(BZip2 REQUIRED)' \
     'add_executable(bz bz2test.c)' 'target_link_libraries(bz BZip2::BZip2)' \
     'find_package(zlib-ng REQUIRED)' 'find_package(ZLIB REQUIRED)' 'add_executable(zng zngtest.c)' \
     'target_link_libraries(zng zlib-ng::zlib ZLIB::ZLIB)' 'find_package(minizip REQUIRED)' \
@@ -99,6 +99,7 @@ printf '%s\r\n' 'cmake_minimum_required(VERSION 3.25)' 'project(bz C)' 'find_pac
     'find_package(cJSON CONFIG REQUIRED)' 'add_executable(cj cjsontest.c)' \
     'target_link_libraries(cj cjson_utils cjson)' \
     'find_package(inih CONFIG REQUIRED)' 'add_executable(ini initest.c)' 'target_link_libraries(ini inih::inih)' \
+    'add_executable(inir inirtest.cpp)' 'target_link_libraries(inir inih::INIReader)' \
     'find_package(libxml2 CONFIG REQUIRED)' 'add_executable(xm xml2test.c)' \
     'target_link_libraries(xm LibXml2::LibXml2)' \
     'set(CPACK_GENERATOR "ZIP;TGZ;TXZ;TZST;7Z")' 'include(CPack)' >"$state/$name-cmake.txt"
@@ -164,7 +165,7 @@ printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD
     'ECHO LIB-CMAKE > AUX' 'CMAKE -G Ninja -B B >& AUX' 'NINJA -C B >& AUX' 'B\BZ > AUX' 'B\ZNG > AUX' \
     'CD MZ' '..\B\MZ > AUX' 'CD ..' 'B\LZ > AUX' \
     'B\L4 KEEP > AUX' 'B\LO > AUX' 'B\BR KEEP > AUX' \
-    'B\AR KEEP > AUX' 'B\PC > AUX' 'B\EX > AUX' 'B\CJ > AUX' 'B\INI > AUX' 'B\XM > AUX' \
+    'B\AR KEEP > AUX' 'B\PC > AUX' 'B\EX > AUX' 'B\CJ > AUX' 'B\INI > AUX' 'B\INIR > AUX' 'B\XM > AUX' \
     'ECHO LIB-TAR > AUX' 'CMAKE -E tar tf ARCTEST.DIR\SRC.TZS >& AUX' 'CD ARCTEST.DIR' \
     'CMAKE -E tar cf ..\CM.ZIP --format=zip SRC >& AUX' 'CMAKE -E tar cf ..\CM.7Z --format=7zip SRC >& AUX' \
     'CMAKE -E tar cJf ..\CM.TXZ SRC >& AUX' 'CD ..' 'MD CM' 'CD CM' 'CMAKE -E tar xf ..\CM.TXZ >& AUX' \
@@ -310,6 +311,7 @@ check "and PCRE2" LIB-CMAKE LIB-TAR '^pcretest: ok'
 check "and Expat" LIB-CMAKE LIB-TAR '^exptest: ok'
 check "and cJSON" LIB-CMAKE LIB-TAR '^cjsontest: ok'
 check "and inih" LIB-CMAKE LIB-TAR '^initest: ok'
+check "and INIReader" LIB-CMAKE LIB-TAR '^inirtest: ok'
 check "and libxml2" LIB-CMAKE LIB-TAR '^xml2test: ok'
 check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-TAR '^mztest: ok'
 check "CMake lists libarchive's archive" LIB-TAR LIB-DEBUG '^SRC/READONLY\.TXT'

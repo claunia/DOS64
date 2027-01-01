@@ -60,8 +60,7 @@ What it expects:
    `find_package(LibArchive CONFIG)`, PCRETEST, with `-lpcre2-8 -lpcre2-32` and `find_package(PCRE2 CONFIG)`, EXPTEST,
    with `-lexpat` and `find_package(expat CONFIG)`, CJSONTEST, with `-IC:\DEV\INCLUDE\CJSON -lcjson_utils -lcjson -lm`
    and `find_package(cJSON CONFIG)`, INITEST and INIRTEST, with `-linih` and `-lINIReader -linih` and `find_package(inih
-   CONFIG)` for INITEST alone, as CMake on DOS64 has no C++ compiler, and XML2TEST, with `-IC:\DEV\INCLUDE\LIBXML2
-   -lxml2` and `find_package(libxml2 CONFIG)`.
+   CONFIG)`, and XML2TEST, with `-IC:\DEV\INCLUDE\LIBXML2 -lxml2` and `find_package(libxml2 CONFIG)`.
    CMake's own libarchive, which has the same DOS64 sources, lists an archive of ARCTEST's with `cmake -E tar`, makes a
    ZIP, a 7z and a `.tar.xz` one, which the host's 7-Zip reads, and extracts the last two; and CPack makes its packages.
 4. `PKG INSTALL /DEBUG LIBBZ2` installs LIBBZ2-DBG. With `-LC:\DEV\LIB\DEBUG`, DEBUG stops at `BZ2_bzopen`, in a line of
