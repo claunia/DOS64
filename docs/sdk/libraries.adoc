@@ -319,6 +319,22 @@ On DOS64:: It reads and writes GIF images, animated ones too. The handles that `
 `EGifOpenFileHandle` take are DOS64's, as `dos64_open` returns them, and closing the image closes them. +
 Its command-line programs are not part of the package.
 
+=== libwebp
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBWEBP
+Version:: 1.6.0
+Licence:: 3-clause BSD, with the WebM project's patent grant
+Headers:: `<webp/decode.h>`, `<webp/encode.h>`, `<webp/demux.h>`, `<webp/mux.h>` and `<webp/sharpyuv/sharpyuv.h>`
+Linking:: `-lwebp -lsharpyuv -lm`, with `-lwebpdemux` or `-lwebpmux` before them for animations and metadata; decoding
+alone, `-lwebpdecoder`. In CMake, `find_package(WebP CONFIG REQUIRED)` and its `WebP::webp`, `WebP::webpdemux` and
+`WebP::libwebpmux` targets. pkg-config has them too.
+`<webp/sharpyuv/sharpyuv_csp.h>` needs `include/webp` in the include path as well, which CMake's targets add.
+Manual:: https://developers.google.com/speed/webp/docs/api
+On DOS64:: It reads and writes WebP images, lossy and lossless, and animations, with its SSE2, SSE4.1 and AVX2 code,
+which it chooses by the processor, and with threads. +
+Its command-line programs are not part of the package.
+
 === libjpeg-turbo
 
 [horizontal.entry,labelwidth=18]

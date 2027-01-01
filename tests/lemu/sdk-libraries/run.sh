@@ -21,7 +21,7 @@
 # with PKG, programs built with it on DOS64 by clang and by CMake, its debug package showing its source's lines in
 # DEBUG, and SETUP installing it, or leaving it out with the SDK; and ZLIB-NG, LIBLZMA,
 # LIBLZ4, LIBLZO, BROTLI, PCRE2, EXPAT, CJSON, INIH, PDCURSES,
-# LIBPNG, GIFLIB, LIBJPEG, LIBSQLITE, LIBXML2, LIBARCHIVE and MINIZIP, which need
+# LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBSQLITE, LIBXML2, LIBARCHIVE and MINIZIP, which need
 # LIBBZ2, used by programs built the same ways. libpng's, libjpeg-turbo's, libxml2's, cJSON's and inih's own tests are run on their
 # documents, SQLite's speedtest1 checks its results, and its shell, the SQLITE package's, is used on files.
 # CMake's own libarchive, which has DOS64's sources of the SDK's, makes and extracts archives too, with "cmake -E tar"
@@ -53,7 +53,8 @@ boot="$state/$name.img"
 vars="$state/$name-vars.fd"
 log="$state/$name.log"
 libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cjson inih
-    pdcurses libpng giflib libjpeg libsqlite libxml2 minizip)
+    pdcurses libpng giflib libwebp libjpeg
+    libsqlite libxml2 minizip)
 selected=()
 
 for argument in "$@"; do
@@ -104,6 +105,15 @@ if want giflib; then
     mmd -i "$boot@@1M" ::/GIF
     mcopy -o -Q -i "$boot@@1M" "$state/$name-gif"/* ::/GIF || exit 1
     rm -rf "$state/$name-gif"
+fi
+
+if want libwebp; then
+    mmd -i "$boot@@1M" ::/WEBP
+    mcopy -o -Q -i "$boot@@1M" "$root"/third_party/libwebp-test-data/*.webp ::/WEBP || exit 1
+    python3 -I "$root/tests/lemu/sdk-libraries/webp-tests.py" batch "$root/third_party/libwebp-test-data" \
+        "$state/$name-webp.bat" || exit 1
+    mcopy -o -Q -i "$boot@@1M" "$state/$name-webp.bat" ::/WEBP/WT.BAT || exit 1
+    rm -f "$state/$name-webp.bat"
 fi
 
 if want libjpeg; then
@@ -171,6 +181,8 @@ want pdcurses && cmake+=('find_package(Curses REQUIRED)' 'add_executable(cu curs
     'target_include_directories(cu PRIVATE ${CURSES_INCLUDE_DIRS})' 'target_link_libraries(cu ${CURSES_LIBRARIES})')
 want giflib && cmake+=('find_package(GIF REQUIRED)' 'add_executable(gf gifcheck.c)'
     'target_link_libraries(gf GIF::GIF)')
+want libwebp && cmake+=('find_package(WebP CONFIG REQUIRED)' 'add_executable(wp webpcheck.c)'
+    'target_link_libraries(wp WebP::libwebpmux WebP::webpdemux WebP::webp WebP::sharpyuv)')
 want libpng && cmake+=('find_package(PNG REQUIRED)' 'add_executable(pg pngcheck.c)'
     'target_link_libraries(pg PNG::PNG)')
 want libjpeg && cmake+=('find_package(JPEG REQUIRED)' 'find_package(libjpeg-turbo CONFIG REQUIRED)'
@@ -286,6 +298,10 @@ want libpng && host+=('C:\TESTS\PNGCHECK >& AUX' "${png_run[@]}" 'CD C:\BZ') &&
 want giflib && host+=('C:\\TESTS\\GIFCHECK >& AUX' 'CD C:\\GIF' 'CALL GT.BAT' 'ECHO gif tests run > AUX'
     'CD C:\\BZ') &&
     clang+=('CLANG -o GF.EXE GIFCHECK.C -lgif >& AUX' 'GF > AUX') && built+=('B\\GF > AUX')
+want libwebp && host+=('C:\\TESTS\\WEBPCHEK >& AUX' 'CD C:\\WEBP' 'CALL WT.BAT' 'ECHO webp tests run > AUX'
+    'CD C:\\BZ') &&
+    clang+=('CLANG -o WP.EXE WEBPCHECK.C -IC:\\DEV\\INCLUDE\\WEBP -lwebpmux -lwebpdemux -lwebp -lsharpyuv -lm >& AUX' 'WP > AUX') &&
+    built+=('B\\WP > AUX')
 want libjpeg && host+=('C:\TESTS\JPEGCHEK >& AUX' 'CD C:\JPEG' 'CALL JT.BAT' 'ECHO jpeg tests run > AUX'
     'CD C:\BZ') &&
     clang+=('CLANG -o JP.EXE JPEGCHECK.C -lturbojpeg -ljpeg -lz >& AUX' 'JP > AUX') && built+=('B\JP > AUX')
@@ -374,6 +390,7 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/initest/inirtest.cpp" ::/BZ/inirtest.cp
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/cursestest/cursestest.c" ::/BZ/cursestest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/pngcheck/pngcheck.c" ::/BZ/pngcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/gifcheck/gifcheck.c" ::/BZ/gifcheck.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/webpcheck/webpcheck.c" ::/BZ/webpcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/jpegcheck/jpegcheck.c" ::/BZ/jpegcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/xml2test/xml2test.c" ::/BZ/xml2test.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sqlitetest/sqlitetest.c" ::/BZ/sqlitetest.c
@@ -479,6 +496,25 @@ if want giflib; then
     rm -rf "$state/$name-gif"
 fi
 
+want libwebp && check "and libwebp's" LIB-HOST LIB-LIST '^webpcheck: ok'
+
+if want libwebp; then
+    check "libwebp's tests of decoding run" LIB-HOST LIB-LIST '^webp tests run'
+    rm -rf "$state/$name-webp"
+    mkdir "$state/$name-webp"
+    mcopy -n -Q -i "$boot@@1M" '::/WEBP/R/*' "$state/$name-webp" 2>/dev/null
+
+    if python3 -I "$root/tests/lemu/sdk-libraries/webp-tests.py" check "$root/third_party/libwebp-test-data" \
+        "$state/$name-webp"; then
+        echo "ok   and write what they write everywhere"
+    else
+        echo "FAIL and write what they write everywhere"
+        failures=$((failures + 1))
+    fi
+
+    rm -rf "$state/$name-webp"
+fi
+
 want libjpeg && check "and libjpeg-turbo's" LIB-HOST LIB-LIST '^jpegcheck: ok'
 if want libjpeg; then
     check "libjpeg-turbo's own tests of its tools run" LIB-HOST LIB-LIST '^jpeg tests run'
@@ -539,6 +575,7 @@ want libxml2 && check "and libxml2's" LIB-LIST LIB-CLANG '^ *LIBXML2 '
 want pdcurses && check "and PDCurses'" LIB-LIST LIB-CLANG '^ *PDCURSES '
 want libpng && check "and libpng's" LIB-LIST LIB-CLANG '^ *LIBPNG '
 want giflib && check "and giflib's" LIB-LIST LIB-CLANG '^ *GIFLIB '
+want libwebp && check "and libwebp's" LIB-LIST LIB-CLANG '^ *LIBWEBP '
 want libjpeg && check "and libjpeg-turbo's" LIB-LIST LIB-CLANG '^ *LIBJPEG '
 want libsqlite && check "and SQLite's" LIB-LIST LIB-CLANG '^ *LIBSQLITE '
 want libsqlite && check "and SQLite's shell" LIB-LIST LIB-CLANG '^ *SQLITE '
@@ -562,6 +599,7 @@ want libxml2 && check "and libxml2" LIB-CLANG LIB-CMAKE '^xml2test: ok'
 want pdcurses && check "and PDCurses" LIB-CLANG LIB-CMAKE '^cursestest: ok'
 want libpng && check "and libpng" LIB-CLANG LIB-CMAKE '^pngcheck: ok'
 want giflib && check "and giflib" LIB-CLANG LIB-CMAKE '^gifcheck: ok'
+want libwebp && check "and libwebp" LIB-CLANG LIB-CMAKE '^webpcheck: ok'
 want libjpeg && check "and libjpeg-turbo" LIB-CLANG LIB-CMAKE '^jpegcheck: ok'
 want libsqlite && check "and SQLite" LIB-CLANG LIB-CMAKE '^sqlitetest: ok'
 want minizip && check "and minizip-ng" LIB-CLANG LIB-CMAKE '^mztest: ok'
@@ -581,6 +619,7 @@ want libxml2 && check "and libxml2" LIB-CMAKE LIB-TAR '^xml2test: ok'
 want pdcurses && check "and PDCurses, as FindCurses finds it" LIB-CMAKE LIB-TAR '^cursestest: ok'
 want libpng && check "and libpng, as FindPNG finds it" LIB-CMAKE LIB-TAR '^pngcheck: ok'
 want giflib && check "and giflib, as FindGIF finds it" LIB-CMAKE LIB-TAR '^gifcheck: ok'
+want libwebp && check "and libwebp" LIB-CMAKE LIB-TAR '^webpcheck: ok'
 want libjpeg && check "and libjpeg-turbo" LIB-CMAKE LIB-TAR '^jpegcheck: ok'
 want libsqlite && check "and SQLite" LIB-CMAKE LIB-TAR '^sqlitetest: ok'
 want minizip && check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-TAR '^mztest: ok'
@@ -654,6 +693,7 @@ want inih && expect "and inih" has with DEV/LIB/libinih.a
 want pdcurses && expect "and PDCurses" has with DEV/LIB/libpdcurses.a
 want libpng && expect "and libpng" has with DEV/LIB/libpng16.a
 want giflib && expect "and giflib" has with DEV/LIB/libgif.a
+want libwebp && expect "and libwebp" has with DEV/LIB/libwebp.a
 want libjpeg && expect "and libjpeg-turbo" has with DEV/LIB/libturbojpeg.a
 want libxml2 && expect "and libxml2" has with DEV/LIB/libxml2.a
 want minizip && expect "and minizip-ng" has with DEV/LIB/libminizip.a

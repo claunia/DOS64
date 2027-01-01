@@ -1,0 +1,167 @@
+SPDX-License-Identifier: BSD-3-Clause
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of libwebp's own license, as what it changes: see its COPYING.
+
+libwebp on DOS64: its worker threads and the locks of its one-time initialisation are C11's, which need no
+threads library to be found.
+
+--- a/src/utils/thread_utils.c	2027-01-01 11:08:28.695316343 +0000
++++ b/src/utils/thread_utils.c	2027-01-01 11:08:28.695459029 +0000
+@@ -45,6 +45,13 @@
+ #define USE_CREATE_THREAD
+ #endif
+ 
++#elif defined(__DOS64__)
++
++#include <threads.h>
++typedef thrd_t pthread_t;
++typedef mtx_t pthread_mutex_t;
++typedef cnd_t pthread_cond_t;
++
+ #else  // !_WIN32
+ 
+ #include <pthread.h>
+@@ -195,6 +202,59 @@
+   return !ok;
+ }
+ 
++#elif defined(__DOS64__)
++
++#define THREADFN int
++#define THREAD_RETURN(val) 0
++
++static int pthread_create(pthread_t* const thread, const void* attr,
++                          thrd_start_t start, void* arg) {
++  (void)attr;
++  return thrd_create(thread, start, arg) != thrd_success;
++}
++
++static int pthread_join(pthread_t thread, void** value_ptr) {
++  (void)value_ptr;
++  return thrd_join(thread, NULL) != thrd_success;
++}
++
++static int pthread_mutex_init(pthread_mutex_t* const mutex, void* mutexattr) {
++  (void)mutexattr;
++  return mtx_init(mutex, mtx_plain) != thrd_success;
++}
++
++static int pthread_mutex_lock(pthread_mutex_t* const mutex) {
++  return mtx_lock(mutex) != thrd_success;
++}
++
++static int pthread_mutex_unlock(pthread_mutex_t* const mutex) {
++  return mtx_unlock(mutex) != thrd_success;
++}
++
++static int pthread_mutex_destroy(pthread_mutex_t* const mutex) {
++  mtx_destroy(mutex);
++  return 0;
++}
++
++static int pthread_cond_init(pthread_cond_t* const condition, void* cond_attr) {
++  (void)cond_attr;
++  return cnd_init(condition) != thrd_success;
++}
++
++static int pthread_cond_signal(pthread_cond_t* const condition) {
++  return cnd_signal(condition) != thrd_success;
++}
++
++static int pthread_cond_wait(pthread_cond_t* const condition,
++                             pthread_mutex_t* const mutex) {
++  return cnd_wait(condition, mutex) != thrd_success;
++}
++
++static int pthread_cond_destroy(pthread_cond_t* const condition) {
++  cnd_destroy(condition);
++  return 0;
++}
++
+ #else  // !_WIN32
+ # define THREADFN void*
+ # define THREAD_RETURN(val) val
+--- a/src/dsp/cpu.h	2027-01-01 11:08:28.696485903 +0000
++++ b/src/dsp/cpu.h	2027-01-01 11:08:28.696557421 +0000
+@@ -189,7 +189,22 @@
+ #endif
+ #endif
+ 
+-#if defined(WEBP_USE_THREAD) && !defined(_WIN32)
++#if defined(WEBP_USE_THREAD) && defined(__DOS64__)
++#include <stdatomic.h>
++#include <threads.h>
++
++// C11 has no static initializer of a mutex: a flag that its waiters spin on.
++#define WEBP_DSP_INIT(func)                                     \
++  do {                                                          \
++    static volatile VP8CPUInfo func##_last_cpuinfo_used =       \
++        (VP8CPUInfo)&func##_last_cpuinfo_used;                  \
++    static atomic_flag func##_lock = ATOMIC_FLAG_INIT;          \
++    while (atomic_flag_test_and_set(&func##_lock)) thrd_yield();\
++    if (func##_last_cpuinfo_used != VP8GetCPUInfo) func();      \
++    func##_last_cpuinfo_used = VP8GetCPUInfo;                   \
++    atomic_flag_clear(&func##_lock);                            \
++  } while (0)
++#elif defined(WEBP_USE_THREAD) && !defined(_WIN32)
+ #include <pthread.h>  // NOLINT
+ 
+ #define WEBP_DSP_INIT(func)                                         \
+--- a/src/enc/picture_csp_enc.c	2027-01-01 11:08:28.697263655 +0000
++++ b/src/enc/picture_csp_enc.c	2027-01-01 11:08:28.697346765 +0000
+@@ -28,7 +28,7 @@
+ #include "src/webp/encode.h"
+ #include "src/webp/types.h"
+ 
+-#if defined(WEBP_USE_THREAD) && !defined(_WIN32)
++#if defined(WEBP_USE_THREAD) && !defined(_WIN32) && !defined(__DOS64__)
+ #include <pthread.h>
+ #endif
+ 
+--- a/sharpyuv/sharpyuv.c	2027-01-01 11:08:28.698168028 +0000
++++ b/sharpyuv/sharpyuv.c	2027-01-01 11:08:28.698220548 +0000
+@@ -437,7 +437,20 @@
+ 
+ #undef SAFE_ALLOC
+ 
+-#if defined(WEBP_USE_THREAD) && !defined(_WIN32)
++#if defined(WEBP_USE_THREAD) && defined(__DOS64__)
++#include <stdatomic.h>
++#include <threads.h>
++
++static atomic_flag sharpyuv_lock = ATOMIC_FLAG_INIT;
++
++#define LOCK_ACCESS \
++    while (atomic_flag_test_and_set(&sharpyuv_lock)) thrd_yield()
++#define UNLOCK_ACCESS_AND_RETURN           \
++    do {                                   \
++      atomic_flag_clear(&sharpyuv_lock);   \
++      return;                              \
++    } while (0)
++#elif defined(WEBP_USE_THREAD) && !defined(_WIN32)
+ #include <pthread.h>  // NOLINT
+ 
+ #define LOCK_ACCESS \
+--- a/cmake/deps.cmake	2027-01-01 11:08:28.699006680 +0000
++++ b/cmake/deps.cmake	2027-01-01 11:08:28.699048795 +0000
+@@ -36,7 +36,7 @@
+   HAVE_BUILTIN_BSWAP64)
+ 
+ # Check for libraries.
+-if(WEBP_USE_THREAD)
++if(WEBP_USE_THREAD AND NOT CMAKE_SYSTEM_NAME STREQUAL "DOS64")
+   find_package(Threads)
+   if(Threads_FOUND)
+     # work around cmake bug on QNX (https://cmake.org/Bug/view.php?id=11333)
+--- a/cmake/WebPConfig.cmake.in	2027-01-01 11:08:28.699798889 +0000
++++ b/cmake/WebPConfig.cmake.in	2027-01-01 11:08:28.699832692 +0000
+@@ -3,7 +3,7 @@
+ 
+ @PACKAGE_INIT@
+ 
+-if(@WEBP_USE_THREAD@)
++if(@WEBP_USE_THREAD@ AND NOT CMAKE_SYSTEM_NAME STREQUAL "DOS64")
+   include(CMakeFindDependencyMacro)
+   find_dependency(Threads REQUIRED)
+ endif()

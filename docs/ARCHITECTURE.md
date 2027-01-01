@@ -15975,3 +15975,13 @@ Makefile is not used, and its programs are not in the package. The C library has
 patch opens files with `dos64_open()` and makes the handles that giflib's calls take streams with `dos64_fdopen()`: they
 are DOS64's. Its own tests run on DOS64, but for those of `giftool` and `gifinto`, which need `getopt()` and
 `mkstemp()`.
+
+### D557: libwebp is in the SDK, built by its own CMake, with threads
+
+libwebp 1.6.0 is built by its own CMake, on a copy with DOS64's patch, in the `LIBWEBP` package: `libwebp`,
+`libwebpdecoder`, `libwebpdemux`, `libwebpmux` and `libsharpyuv`, without its programs. Its CMake package goes in
+`lib/WebP/cmake`, as a library of the SDK has only `include` and `lib`. Its worker threads are C11's, by the patch, and
+its CMake files do not look for a threads library, which DOS64 does not need. Its x86 SIMD code is all built, and chosen
+by the processor. Upstream's tests of decoding, in the `libwebp-test-data` submodule, which nothing but the tests uses,
+run on DOS64 with `dwebp`, and their outputs have the listed MD5 sums. The submodule is at the last commit before
+the PGM sums changed for a release after 1.6.0.

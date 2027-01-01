@@ -194,6 +194,26 @@ dos64_add_sdk_library(LIBJPEG "${DESTINATION}"
                                  -DWITH_SYSTEM_ZLIB=ON "-DDOS64_SDK_NASM=${host_nasm}" -DCMAKE_C_FLAGS=-DNO_PUTENV)
 add_dependencies(sdk-library-libjpeg sdk-host-nasm)
 
+# libwebp's libraries, for WebP images, on a copy of the release with DOS64's patch. Its CMake package goes in lib, as
+# a library of the SDK has only include and lib, and its programs are not built.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/libwebp")
+set(DIRECTORIES CMakeLists.txt configure.ac cmake src sharpyuv examples imageio extras man)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/libwebp/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/libwebp/source")
+file(GLOB webp_patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${webp_patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+set(webp_options -DCMAKE_INSTALL_DATADIR=lib)
+
+foreach(program ANIM_UTILS CWEBP DWEBP GIF2WEBP IMG2WEBP VWEBP WEBPINFO WEBPMUX EXTRAS)
+    list(APPEND webp_options -DWEBP_BUILD_${program}=OFF)
+endforeach()
+
+dos64_add_sdk_library(LIBWEBP "${DESTINATION}"
+                      LICENSES "${SOURCE}/COPYING" "${SOURCE}/PATENTS"
+                      CMAKE_ARGS ${webp_options})
+
 # SQLite's library.
 dos64_add_sdk_library(LIBSQLITE "${CMAKE_CURRENT_SOURCE_DIR}/libsqlite"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/sqlite/LICENSE.md")

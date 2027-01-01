@@ -314,6 +314,9 @@ libpng, which reads and writes PNG images, in `\DEV`.
 
 giflib::
 giflib, which reads and writes GIF images, in `\DEV`.
+
+libwebp::
+libwebp, which reads and writes WebP images, in `\DEV`.
 libjpeg-turbo::
 libjpeg-turbo, which reads and writes JPEG images, in `\DEV`.
 SQLite's library::
