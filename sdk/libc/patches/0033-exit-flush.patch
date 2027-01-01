@@ -1,0 +1,27 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+exit() wrote nothing of what the streams held: a program lost what it had printed after its last newline, and the end
+of each file it had left open. It writes it now, after the atexit handlers and the destructors, as ISO C says.
+
+--- a/src/stdlib/exit.cpp
++++ b/src/stdlib/exit.cpp
+@@ -31,10 +31,16 @@
+ //       blocked by https://github.com/llvm/llvm-project/issues/133925.
+ extern "C" [[gnu::weak]] void __cxa_thread_finalize() {}
+ 
++// DOS64: exit() writes what the streams hold, after the atexit handlers and the
++// destructors. The definition that does is with the streams on DOS64's handles
++// (__support/File/dos64), which a program that has no stream does not link.
++extern "C" [[gnu::weak]] void __dos64_flush_streams() {}
++
+ // TODO: use recursive mutex to protect this routine.
+ [[noreturn]] LLVM_LIBC_FUNCTION(void, exit, (int status)) {
+   __cxa_thread_finalize();
+   __cxa_finalize(nullptr);
++  __dos64_flush_streams();
+   internal::exit(status);
+ }
+ 

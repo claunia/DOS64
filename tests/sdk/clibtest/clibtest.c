@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * This file is part of DOS64.
- * Copyright (c) 2026 Natalia Portillo.
+ * Copyright (c) 2026-2027 Natalia Portillo.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -23,7 +23,8 @@
  * Checks the behaviour the book describes where ISO C lets the system choose, and LLVM libc's that DOS64 patches:
  * getenv() without regard to case, strcoll_l() in strcoll()'s order, text streams' CR LF, rename() over a file, UTF-8
  * conversions, the "C" locale, errno's messages, printf()'s conversions, rand()'s period and strftime()'s zone, and
- * the math functions' NaNs, signed zeros, overflows in every rounding mode and bfloat16 declarations.
+ * the math functions' NaNs, signed zeros, overflows in every rounding mode and bfloat16 declarations, and exit() writing
+ * what the streams hold.
  * Ends with how many checks failed.
  */
 
@@ -54,6 +55,17 @@ static void check(const char *what, int ok)
     printf("%-48s %s\n", what, ok ? "ok" : "FAILED");
 
     if(!ok) failures++;
+}
+
+/** What CLIBTEST EXIT does: leaves text in stdout's buffer, with no newline, and in that of a file it does not close. */
+static int leave_unflushed(void)
+{
+    FILE *file = fopen("HELD.TXT", "w");
+
+    if(file) fputs("held", file);
+    printf("printed");
+
+    return file == NULL;
 }
 
 /** Reads FILE's bytes as they are, into @p data; their number. */
@@ -453,7 +465,7 @@ static void scanf_checks(void)
     remove("CLIBTEST.TMP");
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     char        data[64], line[64];
     FILE       *file;
@@ -462,6 +474,19 @@ int main(void)
     mbstate_t   state    = {0};
     wchar_t     wide;
     const char *path = getenv("PATH");
+    char        command[300];
+
+    if(argc > 1) return leave_unflushed();
+
+    // COMMAND.COM redirects the child's standard output to a file.
+    snprintf(command, sizeof(command), "/C %s EXIT > PRINTED.TXT", argv[0]);
+    check("exit writes what stdout holds",
+          dos64_exec(getenv("COMSPEC"), command, NULL, 0) >= 0 &&
+              bytes_of("PRINTED.TXT", data, sizeof(data)) == 7 && !memcmp(data, "printed", 7));
+    check("exit writes what an open file holds",
+          bytes_of("HELD.TXT", data, sizeof(data)) == 4 && !memcmp(data, "held", 4));
+    remove("PRINTED.TXT");
+    remove("HELD.TXT");
 
     check("getenv: PATH is there", path != NULL);
     check("getenv: Path is PATH", path && getenv("Path") == path);

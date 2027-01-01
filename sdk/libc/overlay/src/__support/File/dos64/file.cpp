@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 /*
  * This file is part of DOS64.
- * Copyright (c) 2026 Natalia Portillo.
+ * Copyright (c) 2026-2027 Natalia Portillo.
  *
  * Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
  * <https://llvm.org/LICENSE.txt> for the license and its exceptions.
@@ -296,3 +296,8 @@ int get_fileno(File *f) {
 }
 
 } // namespace LIBC_NAMESPACE_DECL
+
+// exit()'s part that writes what the streams hold (exit.cpp has a weak one that
+// does nothing). Here, so that every program with a stream links it.
+extern "C" int fflush(::FILE *);
+extern "C" void __dos64_flush_streams() { fflush(nullptr); }
