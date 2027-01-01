@@ -408,11 +408,11 @@ want libavif && host+=('CD C:\\AV1' 'C:\\TESTS\\AVIFCHCK >& AUX'
     'C:\\DEV\\BIN\\AVIFENC --lossless --jobs 4 I1.PNG I.AVIF >& AUX'
     'C:\\DEV\\BIN\\AVIFDEC --jobs 4 I.AVIF O.PNG >& AUX'
     'C:\\DEV\\BIN\\AVIFENC -q 100 --stdin S.AVIF < E.Y4M >& AUX'
-    'C:\\DEV\\BIN\\AVIFDEC --codec aom S.AVIF S.Y4M >& AUX'
+    'C:\\DEV\\BIN\\AVIFDEC --codec aom --index all S.AVIF S.Y4M >& AUX'
     'C:\\DEV\\BIN\\AVIFGAINMAPUTIL combine I1.PNG I2.PNG G.AVIF >& AUX'
     'C:\\DEV\\BIN\\AVIFGAINMAPUTIL extractgainmap G.AVIF GM.PNG >& AUX' 'CD C:\\BZ') &&
     clang+=('CALL CLANG++ -o AF.EXE -x c AVIFCHECK.C -x none -lavif -ldav1d -laom -lsharpyuv -lm >& AUX' 'AF > AUX') &&
-    built+=('B\\AF > AUX')
+    built+=('B\\AV > AUX')
 want libheif && host+=('CD C:\\HEIF' 'C:\\TESTS\\HEIFCHEK >& AUX' 'C:\\TESTS\\HEIFSUIT --colour-mode none >& AUX'
     'ECHO heif tests two > AUX' 'C:\\TESTS\\HEIFSUI2 --colour-mode none >& AUX' 'CD C:\\BZ') &&
     clang+=('CALL CLANG++ -o HF.EXE HEIFCHECK.CPP -lheif -lde265 -ljpeg -lsharpyuv -lz >& AUX' 'CD C:\\HEIF'
@@ -906,7 +906,9 @@ fi
 want libkvazaar && expect "and kvazaar" has with DEV/LIB/libkvazaar.a
 want libkvazaar && expect "and KVAZAAR.EXE" has with DEV/BIN/KVAZAAR.EXE
 if want libavif; then
-    for file in O.PNG S.Y4M S.AVIF GM.PNG; do
+    # The redirected input has several frames, which AVIFDEC.EXE writes to a file each.
+    frames=$(for i in $(seq 0 9); do echo "S-000000000$i.Y4M"; done)
+    for file in O.PNG $frames S.AVIF GM.PNG; do
         mcopy -n -Q -i "$boot@@1M" "::/AV1/$file" "$state/$name-$file" 2>/dev/null
     done
 
@@ -914,13 +916,14 @@ if want libavif; then
         [ "$(ffmpeg -v error -i "$state/$name-O.PNG" -pix_fmt rgb24 -f rawvideo - 2>/dev/null |
             md5sum | cut -c1-32)" = "$rgb_sum" ]
     expect "also what it read from its redirected input" \
-        [ "$(ffmpeg -v error -i "$state/$name-S.Y4M" -f rawvideo - 2>/dev/null | md5sum | cut -c1-32)" = "$source_sum" ]
+        [ "$(for file in $frames; do ffmpeg -v error -i "$state/$name-$file" -f rawvideo - 2>/dev/null; done |
+            md5sum | cut -c1-32)" = "$source_sum" ]
     expect "and the host reads it the same" \
-        [ "$(ffmpeg -v error -i "$state/$name-S.AVIF" -pix_fmt yuv420p -f rawvideo - 2>/dev/null |
+        [ "$(ffmpeg -v error -i "$state/$name-S.AVIF" -map 0:1 -pix_fmt yuv420p -f rawvideo - 2>/dev/null |
             md5sum | cut -c1-32)" = "$source_sum" ]
     expect "AVIFGAINMAPUTIL.EXE makes a gain map and gets it out" [ -s "$state/$name-GM.PNG" ]
 
-    for file in O.PNG S.Y4M S.AVIF GM.PNG; do
+    for file in O.PNG $frames S.AVIF GM.PNG; do
         rm -f "$state/$name-$file"
     done
 fi
