@@ -348,6 +348,9 @@ libxml2::
 libxml2's library, which reads and writes XML and HTML, and its programs, `XMLLINT` and `XMLCATALOG`, in `\DEV`.
 minizip-ng::
 A library that reads and writes ZIP archives, and its program, `MINIZIP`, in `\DEV`. It needs libbz2 and liblzma.
+FreeType::
+FreeType, which draws text from TrueType, OpenType and other font files, for programs, in `\DEV`. It needs libpng and
+Brotli.
 SQLite::
 SQLite's shell, `SQLITE3`, for SQL databases, in `\APPS\BIN`.
 XZ Utils::

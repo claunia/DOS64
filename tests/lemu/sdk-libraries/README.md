@@ -3,7 +3,7 @@
 Each of the SDK's optional libraries (`sdk/libraries`, D533) is a package of its own, which puts it in `\DEV` beside
 the SDK. `run.sh` checks by itself the packages and SETUP with the first of them, LIBBZ2, and that programs use
 ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE, PCRE2, EXPAT, CJSON, INIH, PDCURSES,
-LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDAV1D, LIBDE265, LIBHEIF, LIBSQLITE, LIBXML2 and MINIZIP, and SQLite's shell, the
+LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDAV1D, LIBDE265, LIBHEIF, LIBSQLITE, LIBXML2, MINIZIP and FREETYPE, and SQLite's shell, the
 SQLITE package, and that SETUP installs each one's documentation in `\DEV\DOCS`:
 
     tests/lemu/sdk-libraries/run.sh
@@ -25,6 +25,8 @@ What it expects:
    full path of a file that `BZIP2` compressed, saves its block to a file that expands to it. `\TESTS\ZNGTEST` says
    `zngtest: ok`: every level of zlib-ng and zlib is read by the other, their checksums are the same, and its gzip files
    do what zlib's do. zlib-ng's `MINIGZIP` and `MINIDEFLATE` compress and expand redirected data as it is.
+   `\TESTS\FTTEST` says `fttest: ok`: FreeType has every driver, draws a TrueType font with both hinters, draws the same
+   from it packed as WOFF and WOFF2, loads a colour bitmap from a PNG picture and reads a BDF font.
    `MINIZIP` archives a directory and a wildcard's files, with AES too, and extracts what it archived.
    `\TESTS\MZTEST` says `mztest: ok`: minizip-ng archives files with each method, encrypted both ways
    and not, and extracts them with their names, dates and attributes; names in code page 437, the old minizip API and

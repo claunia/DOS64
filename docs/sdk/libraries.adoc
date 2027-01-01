@@ -537,3 +537,22 @@ XZ and Zstandard, and encrypted with WinZip's AES or PKZIP's old encryption, whi
 are symbolic links, which DOS64 does not have. Archives say that they were made on DOS: they keep files' attributes and
 dates as DOS64 has them, and names in UTF-8, with `/` between directories. `mz_zip_reader_set_encoding` converts the
 names of older archives from code page 437, and from no other. Its random numbers come from `RANDOM$`.
+
+=== FreeType
+
+[horizontal.entry,labelwidth=18]
+Package:: FREETYPE, which needs LIBPNG and BROTLI
+Version:: 2.15.0
+Licence:: the FreeType Licence, and MIT for its BDF and PCF drivers
+Headers:: `<ft2build.h>` and `<freetype/freetype.h>`, as `FT_FREETYPE_H` names it; all are in `INCLUDE\freetype2`, which
+the compiler is told of with `-I`.
+Linking:: `-lfreetype -lpng -lz -lbrotlidec -lbrotlicommon -lm`; in CMake, `find_package(freetype CONFIG)` and its
+`Freetype::Freetype` target; or pkg-config's `freetype2`. Without `CONFIG`, CMake's own module finds the library but
+does not link the others it needs.
+Manual:: https://freetype.org/freetype2/docs/
+On DOS64:: The whole library is there: fonts in TrueType, OpenType, Type 1, CID, Type 42, CFF, PFR, BDF, PCF and
+Windows FNT formats, also compressed as WOFF and WOFF2, colour bitmaps, the fonts' own hinting and FreeType's, and its
+renderers. Text shaping needs another library. A licence condition: a program that has FreeType in it says so in its
+documentation, as in "Portions of this software are copyright 2026 The FreeType Project (www.freetype.org). All rights
+reserved." +
+It is apart from Sapphire's text, which programs draw with Sapphire's own calls, without this library.

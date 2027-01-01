@@ -23,7 +23,7 @@ target, `x86_64-pc-dos64`, linked against DOS64's own C and C++ libraries.
 |                               | `<expat.h>`), cJSON (`libcjson`, `libcjson_utils`, `cjson/*.h`), inih (`libinih`,
 |                               | `libINIReader`, `<ini.h>`), SQLite (`libsqlite3`,
 |                               | `<sqlite3.h>`), libxml2 (`libxml2`, `libxml2/libxml/*.h`) and minizip-ng
-|                               | (`libminizip`, `minizip/*.h`)
+|                               | (`libminizip`, `minizip/*.h`) and FreeType (`libfreetype`, `freetype2/ft2build.h`)
 | `samples`                     | `hello` (C), `hellocpp` (C++), `helloasm` (x86-64 assembly), `driver` and some twenty
 |                               | more samples of DOS64's API, each in its directory; `README.TXT` lists them
 
@@ -32,6 +32,7 @@ The third-party libraries are there for the programs that want them, and are lin
 keeps its own license, whose terms a program that links it follows: mbedTLS Apache-2.0, Zstandard BSD-3-Clause, zlib,
 zlib-ng and minizip-ng the zlib license, liblzma 0BSD, liblz4 and libarchive BSD-2-Clause, PCRE2 BSD-3-Clause, Brotli,
 inih BSD-3-Clause, Expat, cJSON and libxml2 MIT, SQLite is in the public domain, libbz2
+FreeType the FreeType License,
 bzip2's and liblzo2 the GPL, version 2 or later, which then
 covers the programs that link it. Their texts are in `sysroot/share/licenses`.
 
@@ -145,6 +146,8 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   with its programs, `XMLLINT` and `XMLCATALOG` (D566).
   minizip-ng 4.2.2, for ZIP archives, in `MINIZIP`, which needs `LIBBZ2` and `LIBLZMA` (D536): link
   `minizip bz2 lzma zstd mbedcrypto z`; with its program, `MINIZIP` (D566).
+  FreeType 2.15.0, for the glyphs of font files, in `FREETYPE`, which needs `LIBPNG` and `BROTLI` (D567): link
+  `freetype png z brotlidec brotlicommon m`, with `include/freetype2` in the include path.
 - **`long`** is 32 bits wide, as on Windows; `wchar_t` is 32 bits wide, as on Unix.
 
 ## Programs in assembly

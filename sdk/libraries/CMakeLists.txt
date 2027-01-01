@@ -515,6 +515,14 @@ dos64_add_sdk_library(MINIZIP "${CMAKE_CURRENT_SOURCE_DIR}/minizip-ng"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/minizip-ng/LICENSE" LIBRARIES LIBBZ2 LIBLZMA
                       DOCS ${docs_minizip})
 
+# FreeType, for the glyphs of font files, on the SDK's zlib and on libpng and Brotli.
+dos64_add_sdk_library(FREETYPE "${CMAKE_CURRENT_SOURCE_DIR}/freetype"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/freetype/LICENSE.TXT"
+                               "${PROJECT_SOURCE_DIR}/third_party/freetype/docs/FTL.TXT"
+                               "${PROJECT_SOURCE_DIR}/third_party/freetype/src/bdf/README"
+                      LIBRARIES LIBPNG BROTLI
+                      DOCS "${PROJECT_SOURCE_DIR}/third_party/freetype/README")
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

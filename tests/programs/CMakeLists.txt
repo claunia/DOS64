@@ -319,6 +319,9 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sqlitespeed/SPEEDTST.EXE" DESTINATION TESTS/SPEEDTST.EXE
                      DEPENDS sdk-program-sqlitespeed)
 
+    dos64_add_sdk_program(fttest "${PROJECT_SOURCE_DIR}/tests/sdk/fttest" FTTEST.EXE LIBRARIES FREETYPE)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/fttest/FTTEST.EXE" DESTINATION TESTS/FTTEST.EXE
+                     DEPENDS sdk-program-fttest)
     dos64_add_sdk_program(mztest "${PROJECT_SOURCE_DIR}/tests/sdk/mztest" MZTEST.EXE LIBRARIES MINIZIP)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mztest/MZTEST.EXE" DESTINATION TESTS/MZTEST.EXE
                      DEPENDS sdk-program-mztest)

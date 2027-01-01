@@ -165,6 +165,10 @@ HEIC and AVIF ones, with `HEIF-ENC.EXE`, `HEIF-DEC.EXE` and its other programs. 
 |`\DEV`
 |minizip-ng, the SDK's library that reads and writes ZIP archives, and `MINIZIP.EXE`. It needs LIBBZ2 and LIBLZMA.
 
+|FREETYPE
+|`\DEV`
+|FreeType, the SDK's library that draws text from font files. It needs LIBPNG and BROTLI.
+
 |SQLITE
 |`\APPS\BIN`
 |SQLite's shell, `SQLITE3`, which creates, queries and changes SQL databases in files. It is a program of its own, not

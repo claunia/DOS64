@@ -3748,6 +3748,8 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
   - [x] libarchive's `bsdtar`, `bsdcpio`, `bsdcat` and `bsdunzip`, in `LIBARCHIVE`
 - [ ] FreeType (FreeType License) and HarfBuzz (MIT): hinted fonts and text shaping for the programs and ports that
       need more than Sapphire's hinted outline fonts (D269), FreeType built with zlib, libpng and Brotli
+  - [x] FreeType, in `FREETYPE` (D567)
+  - [ ] HarfBuzz, and FreeType built with it for its auto-hinter, which needs HarfBuzz to be built with FreeType first
 - [ ] libogg, libvorbis and FLAC (BSD-3-Clause), Opus and opusfile (BSD-3-Clause), and dr_libs (MIT-0 or public
       domain) for MP3 and WAV: decoding the sound programs play through `DOS64_SYS_AUDIO_*` (M16)
 - [ ] libxmp (MIT): MOD, S3M, XM, IT and the other tracker modules, for games and players

@@ -28,4 +28,5 @@
   the font's own TrueType hinting bytecode (interpreter v35), which snaps stems to the pixel grid
   — crisp dark text at UI sizes, where unhinted rendering gave grey mush. Compiled into
   SAPPHIRE.EXE and the host unit tests only; the SDK bindings `.APP` programs link never see it
-  (D269, D403).
+  (D269, D403). The SDK's `FREETYPE` package (`sdk/libraries/freetype`, D567) is built from these
+  sources too, with upstream's `ftmodule.h` and `ftoption.h` put back by its patch: update that patch with them.

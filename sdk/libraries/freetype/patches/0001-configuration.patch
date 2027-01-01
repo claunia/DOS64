@@ -1,0 +1,83 @@
+The configuration of the SDK's FreeType. third_party/freetype has Sapphire's, which registers the TrueType driver alone
+and interprets hinting as version 35 did: upstream's drivers and interpreter are put back, and the SDK's zlib, libpng
+and Brotli turned on, as upstream's CMake build does when it finds them.
+
+--- a/include/freetype/config/ftmodule.h
++++ b/include/freetype/config/ftmodule.h
+@@ -10,15 +10,25 @@
+  *
+  */
+ 
+-/* DOS64 local modification (see third_party/freetype/UPSTREAM.md): only the
+- * SFNT container, the TrueType (glyf) driver and the antialiased smooth
+- * renderer are registered.  Every other format driver is dead code for
+- * DOS64 — sap_ttf_check() refuses any font that is not a TrueType glyf font
+- * before FreeType sees it — so registering it would only grow SAPPHIRE.EXE
+- * and widen the attack surface for fonts read from disk.  Unregistered
+- * modules are not linked out of the static library. */
++FT_USE_MODULE( FT_Module_Class, autofit_module_class )
+ FT_USE_MODULE( FT_Driver_ClassRec, tt_driver_class )
++FT_USE_MODULE( FT_Driver_ClassRec, t1_driver_class )
++FT_USE_MODULE( FT_Driver_ClassRec, cff_driver_class )
++FT_USE_MODULE( FT_Driver_ClassRec, t1cid_driver_class )
++FT_USE_MODULE( FT_Driver_ClassRec, hvf_driver_class )
++FT_USE_MODULE( FT_Driver_ClassRec, pfr_driver_class )
++FT_USE_MODULE( FT_Driver_ClassRec, t42_driver_class )
++FT_USE_MODULE( FT_Driver_ClassRec, winfnt_driver_class )
++FT_USE_MODULE( FT_Driver_ClassRec, pcf_driver_class )
++FT_USE_MODULE( FT_Driver_ClassRec, bdf_driver_class )
++FT_USE_MODULE( FT_Module_Class, psaux_module_class )
++FT_USE_MODULE( FT_Module_Class, psnames_module_class )
++FT_USE_MODULE( FT_Module_Class, pshinter_module_class )
+ FT_USE_MODULE( FT_Module_Class, sfnt_module_class )
+ FT_USE_MODULE( FT_Renderer_Class, ft_smooth_renderer_class )
++FT_USE_MODULE( FT_Renderer_Class, ft_raster1_renderer_class )
++FT_USE_MODULE( FT_Renderer_Class, ft_sdf_renderer_class )
++FT_USE_MODULE( FT_Renderer_Class, ft_bitmap_sdf_renderer_class )
++FT_USE_MODULE( FT_Renderer_Class, ft_svg_renderer_class )
+ 
+ /* EOF */
+--- a/include/freetype/config/ftoption.h
++++ b/include/freetype/config/ftoption.h
+@@ -224,7 +224,7 @@
+    *   `configure` script) and you define this macro, you also have to pass
+    *   `SYSTEM_ZLIB=yes` as an argument to make.
+    */
+-/* #define FT_CONFIG_OPTION_SYSTEM_ZLIB */
++#define FT_CONFIG_OPTION_SYSTEM_ZLIB
+ 
+ 
+   /**************************************************************************
+@@ -273,7 +273,7 @@
+    *   options set by those programs have precedence, overwriting the value
+    *   here with the configured one.
+    */
+-/* #define FT_CONFIG_OPTION_USE_PNG */
++#define FT_CONFIG_OPTION_USE_PNG
+ 
+ 
+   /**************************************************************************
+@@ -331,7 +331,7 @@
+    *   options set by those programs have precedence, overwriting the value
+    *   here with the configured one.
+    */
+-/* #define FT_CONFIG_OPTION_USE_BROTLI */
++#define FT_CONFIG_OPTION_USE_BROTLI
+ 
+ 
+   /**************************************************************************
+@@ -725,13 +725,7 @@
+    * [1]
+    * https://learn.microsoft.com/typography/cleartype/truetypecleartype
+    */
+-/* DOS64 local modification (see third_party/freetype/UPSTREAM.md): left
+- * undefined so the bytecode interpreter defaults to version 35 — classic
+- * full hinting in both axes, the crisp dark stems of Windows without
+- * ClearType — instead of version 40's ClearType-oriented subpixel mode,
+- * which leaves horizontal stem positions unhinted for our grayscale
+- * rendering. */
+-/* #define TT_CONFIG_OPTION_SUBPIXEL_HINTING */
++#define TT_CONFIG_OPTION_SUBPIXEL_HINTING
+ 
+ 
+   /**************************************************************************

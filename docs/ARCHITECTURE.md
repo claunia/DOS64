@@ -16077,3 +16077,14 @@ exceptions. XZ Utils' programs are a package of their own, `XZ`, in `\APPS\BIN`,
   one per process.
 - **`bsdtar -a` takes a suffix in any case**, as DOS's names have none.
 - **`bsdtar` and `bsdcpio` store `/`** for the `\` of the names they are given.
+
+### D567: FreeType is in the SDK, whole
+
+**Context:** FreeType is in the tree already, for Sapphire (D269), with the TrueType driver alone and the hinting
+interpreter of version 35. Programs and ports need the rest of it.
+
+**Decision:** The package `FREETYPE` has FreeType 2.15.0 with upstream's configuration: every font driver and renderer,
+the interpreter's version 40, and the SDK's zlib, libpng and Brotli. It is built from the same sources as Sapphire's,
+with a patched copy of the two headers that differ, by a CMake project of DOS64's: upstream's CMake package would hold
+the paths of the machine that built it. bzip2 is not used, and HarfBuzz comes later. Sapphire is as before: it links its
+own build into `SAPPHIRE.EXE` (D403).
