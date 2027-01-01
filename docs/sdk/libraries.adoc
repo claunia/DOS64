@@ -380,6 +380,21 @@ chooses by the processor, and with threads. +
 HEVC is covered by patents in some countries. +
 Its encoder and its programs are not part of the package.
 
+=== kvazaar
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBKVAZAAR
+Version:: 2.3.2
+Licence:: 3-clause BSD
+Headers:: `<kvazaar.h>`
+Linking:: `-lkvazaar -lm`, with `-DKVZ_STATIC_LIB`; in CMake, `find_package(kvazaar CONFIG REQUIRED)` and its
+`kvazaar::kvazaar` target, which defines it. pkg-config has it too.
+Program:: `KVAZAAR.EXE`, in `\DEV\BIN`, encodes YUV and Y4M video to HEVC.
+Manual:: https://github.com/ultravideo/kvazaar
+On DOS64:: It encodes HEVC (H.265) video with its SSE4.1 and AVX2 code, which it chooses by the processor. A program's
+threads take turns on one processor, so more of them do not make it faster. +
+HEVC is covered by patents in some countries.
+
 === libheif
 
 [horizontal.entry,labelwidth=18]

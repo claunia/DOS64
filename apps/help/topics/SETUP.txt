@@ -85,6 +85,7 @@ PKG does, and records so that PKG can upgrade and remove them:
   LIBDAV1D       dav1d, the SDK's AV1 decoding library, and DAV1D.EXE, in \DEV.
   LIBAOM         libaom, the SDK's AV1 library, AOMENC.EXE and AOMDEC.EXE.
   LIBDE265       libde265, the SDK's library that decodes HEVC video, in \DEV.
+  LIBKVAZAAR     kvazaar, the SDK's HEVC encoding library, and KVAZAAR.EXE.
   LIBHEIF        libheif, the SDK's library for HEIF and HEIC images, in \DEV.
                  It needs LIBDE265, LIBJPEG and LIBWEBP.
   LIBJPEG        libjpeg-turbo, the SDK's JPEG library and programs, in \DEV.

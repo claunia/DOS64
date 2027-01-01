@@ -3733,7 +3733,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
 - [x] dav1d (BSD-2-Clause), for AV1 decoding, with `DAV1D.EXE` (D560)
 - [x] The documentation of the SDK's libraries, in `\DEV\DOCS`, in their packages (D561)
 - [x] libaom (BSD-2-Clause), for AV1 encoding and decoding, with `AOMENC.EXE` and `AOMDEC.EXE` (D562)
-- [ ] kvazaar (BSD-3-Clause), for HEVC encoding, with its program
+- [x] kvazaar (BSD-3-Clause), for HEVC encoding, with its program (D563)
 - [ ] libavif (BSD-2-Clause), for AVIF images, on dav1d and libaom, with `AVIFENC.EXE` and `AVIFDEC.EXE`
 - [ ] libheif with dav1d, libaom and kvazaar: AVIF, and writing HEIC
 - [x] libjpeg-turbo's programs: `cjpeg`, `djpeg`, `jpegtran`, `rdjpgcom`, `wrjpgcom` and `tjbench`

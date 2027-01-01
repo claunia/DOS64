@@ -123,6 +123,10 @@ LIBLZMA, LIBLZ4 and EXPAT.
 |`\DEV`
 |libde265, another of the SDK's libraries, for programs that decode HEVC video.
 
+|LIBKVAZAAR
+|`\DEV`
+|kvazaar, another of the SDK's libraries, for programs that encode HEVC video, and `KVAZAAR.EXE`.
+
 |LIBHEIF
 |`\DEV`
 |libheif, another of the SDK's libraries, for programs that read and write HEIF images, such as

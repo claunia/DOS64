@@ -327,6 +327,9 @@ libaom, which encodes and decodes AV1 video, in `\DEV`, with its programs `AOMEN
 libde265::
 libde265, which decodes HEVC video, in `\DEV`.
 
+kvazaar::
+kvazaar, which encodes HEVC video, in `\DEV`, with its program `KVAZAAR.EXE`.
+
 libheif::
 libheif, which reads and writes HEIF images, such as HEIC ones, in `\DEV`. It needs libde265,
 libjpeg-turbo and libwebp.

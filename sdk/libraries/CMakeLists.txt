@@ -359,6 +359,25 @@ dos64_add_sdk_library(LIBDE265 "${DESTINATION}"
                       CMAKE_ARGS -DENABLE_SDL=OFF -DENABLE_DECODER=OFF
                       DOCS ${docs_libde265})
 
+# kvazaar's HEVC encoder and its program, KVAZAAR.EXE. DOS64's CMake project in kvazaar builds a copy of the release
+# with DOS64's patch.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/kvazaar")
+set(DIRECTORIES src LICENSE)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/kvazaar/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/libkvazaar/source")
+file(GLOB kvazaar_patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${kvazaar_patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+set(docs_libkvazaar
+    README.md CREDITS doc/kvazaar.1)
+list(TRANSFORM docs_libkvazaar PREPEND "${PROJECT_SOURCE_DIR}/third_party/kvazaar/")
+
+dos64_add_sdk_library(LIBKVAZAAR "${CMAKE_CURRENT_SOURCE_DIR}/kvazaar"
+                      LICENSES "${SOURCE}/LICENSE"
+                      CMAKE_ARGS "-DKVAZAAR_SOURCE=${DESTINATION}"
+                      DOCS ${docs_libkvazaar})
+
 # libheif, for HEIF images: HEIC, decoded by libde265, JPEG ones by libjpeg-turbo, and uncompressed ones, with
 # libsharpyuv for its colour conversion. DOS64 loads no libraries at run time, so its codecs are built in.
 set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/libheif")

@@ -244,6 +244,11 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/de265check/DE265CHK.EXE" DESTINATION TESTS/DE265CHK.EXE
                      DEPENDS sdk-program-de265check)
 
+    dos64_add_sdk_program(kvzcheck "${PROJECT_SOURCE_DIR}/tests/sdk/kvzcheck" KVZCHECK.EXE
+                          LIBRARIES LIBKVAZAAR LIBDE265)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/kvzcheck/KVZCHECK.EXE" DESTINATION TESTS/KVZCHECK.EXE
+                     DEPENDS sdk-program-kvzcheck)
+
     dos64_add_sdk_program(heifcheck "${PROJECT_SOURCE_DIR}/tests/sdk/heifcheck" HEIFCHEK.EXE LIBRARIES LIBHEIF)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/heifcheck/HEIFCHEK.EXE" DESTINATION TESTS/HEIFCHEK.EXE
                      DEPENDS sdk-program-heifcheck)

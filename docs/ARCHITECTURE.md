@@ -16032,3 +16032,13 @@ in the package `LIBAOM`, with its programs `AOMENC.EXE` and `AOMDEC.EXE`. The pa
 Windows, gives it ISO C's threads, and takes the POSIX threads and the programs out of its CMake package.
 
 **Consequences:** Building the SDK needs Perl on the host. The programs read and write files of up to 2 GiB.
+
+### D563: kvazaar is in the SDK, built by DOS64's own CMake project
+
+**Context:** libheif needs an HEVC encoder to write HEIC images. kvazaar's license, BSD-3-Clause, is compatible with
+everything that links libheif. Its CMake project writes generated files and its program into its sources, and asks for
+POSIX threads.
+
+**Decision:** The SDK builds kvazaar 2.3.2 with a CMake project of DOS64's, on a copy of the release with DOS64's
+patch, in the package `LIBKVAZAAR`, with its program `KVAZAAR.EXE`. The patch gives it ISO C's threads, and the program
+the getopt that kvazaar carries for Windows.

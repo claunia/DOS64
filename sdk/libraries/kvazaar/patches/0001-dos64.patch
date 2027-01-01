@@ -1,0 +1,325 @@
+SPDX-License-Identifier: BSD-3-Clause
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of the license of what it changes: see its LICENSE.
+
+kvazaar on DOS64: its threads and semaphores are ISO C's, a program's threads take turns on one processor, and
+KVAZAAR.EXE parses its options with the getopt kvazaar carries for Windows, and reads and writes redirected standard
+input and output as they are.
+
+--- a/src/cli.c
++++ b/src/cli.c
+@@ -40,7 +40,11 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#ifdef __DOS64__
++#include "extras/getopt.h"
++#else
+ #include <getopt.h>
++#endif
+ #include <ctype.h>
+ 
+ static const char short_options[] = "i:o:d:w:h:n:q:p:r:";
+--- a/src/dos64_threads.h
++++ b/src/dos64_threads.h
+@@ -0,0 +1,138 @@
++#ifndef DOS64_THREADS_H_
++#define DOS64_THREADS_H_
++
++/**
++ * \\file
++ * What kvazaar uses of POSIX threads and semaphores, on ISO C's threads, which are DOS64's. A lock that readers would
++ * share is held by one at a time.
++ */
++
++#include <stddef.h>
++#include <stdlib.h>
++#include <threads.h>
++
++typedef thrd_t pthread_t;
++typedef mtx_t pthread_mutex_t;
++typedef cnd_t pthread_cond_t;
++typedef mtx_t pthread_rwlock_t;
++typedef int pthread_attr_t;
++
++typedef struct {
++  mtx_t lock;
++  cnd_t posted;
++  int value;
++} sem_t;
++
++struct kvz_thread_start {
++  void *(*func)(void *);
++  void *arg;
++};
++
++static inline int kvz_thread_run(void *data)
++{
++  const struct kvz_thread_start start = *(struct kvz_thread_start *)data;
++  free(data);
++  start.func(start.arg);
++  return 0;
++}
++
++static inline int pthread_create(pthread_t *thread, const pthread_attr_t *attr, void *(*func)(void *), void *arg)
++{
++  struct kvz_thread_start *start = (struct kvz_thread_start *)malloc(sizeof(*start));
++  (void)attr;
++  if (!start) return 1;
++  start->func = func;
++  start->arg = arg;
++  if (thrd_create(thread, kvz_thread_run, start) == thrd_success) return 0;
++  free(start);
++  return 1;
++}
++
++static inline int pthread_join(pthread_t thread, void **result)
++{
++  (void)result;
++  return thrd_join(thread, NULL) != thrd_success;
++}
++
++static inline void pthread_exit(void *result)
++{
++  (void)result;
++  thrd_exit(0);
++}
++
++/* A thread's stack is 1 MiB. */
++static inline int pthread_attr_init(pthread_attr_t *attr) { (void)attr; return 0; }
++static inline int pthread_attr_destroy(pthread_attr_t *attr) { (void)attr; return 0; }
++static inline int pthread_attr_setstacksize(pthread_attr_t *attr, size_t size) { (void)attr; (void)size; return 0; }
++
++static inline int pthread_attr_getstacksize(const pthread_attr_t *attr, size_t *size)
++{
++  (void)attr;
++  *size = 1024 * 1024;
++  return 0;
++}
++
++static inline int pthread_mutex_init(pthread_mutex_t *mutex, const void *attr)
++{
++  (void)attr;
++  return mtx_init(mutex, mtx_plain) != thrd_success;
++}
++
++static inline int pthread_mutex_destroy(pthread_mutex_t *mutex) { mtx_destroy(mutex); return 0; }
++static inline int pthread_mutex_lock(pthread_mutex_t *mutex) { return mtx_lock(mutex) != thrd_success; }
++static inline int pthread_mutex_unlock(pthread_mutex_t *mutex) { return mtx_unlock(mutex) != thrd_success; }
++
++static inline int pthread_cond_init(pthread_cond_t *cond, const void *attr)
++{
++  (void)attr;
++  return cnd_init(cond) != thrd_success;
++}
++
++static inline int pthread_cond_destroy(pthread_cond_t *cond) { cnd_destroy(cond); return 0; }
++static inline int pthread_cond_signal(pthread_cond_t *cond) { return cnd_signal(cond) != thrd_success; }
++static inline int pthread_cond_broadcast(pthread_cond_t *cond) { return cnd_broadcast(cond) != thrd_success; }
++
++static inline int pthread_cond_wait(pthread_cond_t *cond, pthread_mutex_t *mutex)
++{
++  return cnd_wait(cond, mutex) != thrd_success;
++}
++
++#define pthread_rwlock_init(lock, attr) pthread_mutex_init(lock, attr)
++#define pthread_rwlock_destroy(lock) pthread_mutex_destroy(lock)
++#define pthread_rwlock_rdlock(lock) pthread_mutex_lock(lock)
++#define pthread_rwlock_wrlock(lock) pthread_mutex_lock(lock)
++#define pthread_rwlock_unlock(lock) pthread_mutex_unlock(lock)
++
++static inline int sem_init(sem_t *sem, int shared, unsigned value)
++{
++  (void)shared;
++  sem->value = (int)value;
++  return mtx_init(&sem->lock, mtx_plain) != thrd_success || cnd_init(&sem->posted) != thrd_success;
++}
++
++static inline int sem_wait(sem_t *sem)
++{
++  mtx_lock(&sem->lock);
++  while (sem->value == 0) cnd_wait(&sem->posted, &sem->lock);
++  sem->value--;
++  mtx_unlock(&sem->lock);
++  return 0;
++}
++
++static inline int sem_post(sem_t *sem)
++{
++  mtx_lock(&sem->lock);
++  sem->value++;
++  cnd_signal(&sem->posted);
++  mtx_unlock(&sem->lock);
++  return 0;
++}
++
++static inline int sem_destroy(sem_t *sem)
++{
++  cnd_destroy(&sem->posted);
++  mtx_destroy(&sem->lock);
++  return 0;
++}
++
++#endif //DOS64_THREADS_H_
+--- a/src/encmain.c
++++ b/src/encmain.c
+@@ -50,8 +50,16 @@
+ #include <io.h>       /* _setmode() */
+ #endif
+ 
++#ifdef __DOS64__
++#include <dos64/stdio.h>
++#endif
++
+ #include <math.h>
++#ifdef __DOS64__
++#include "dos64_threads.h"
++#else
+ #include <pthread.h>
++#endif
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -508,6 +516,9 @@
+   if (output == stdout) {
+     _setmode(_fileno(stdout), _O_BINARY);
+   }
++#elif defined(__DOS64__)
++  if (input == stdin) dos64_set_binary(stdin, 1);
++  if (output == stdout) dos64_set_binary(stdout, 1);
+ #endif
+ 
+   if (opts->debug != NULL) {
+--- a/src/rate_control.c
++++ b/src/rate_control.c
+@@ -36,7 +36,11 @@
+ 
+ #include "encoder.h"
+ #include "kvazaar.h"
++#ifdef __DOS64__
++#include "dos64_threads.h"
++#else
+ #include "pthread.h"
++#endif
+ 
+ 
+ static const int MIN_SMOOTHING_WINDOW = 40;
+--- a/src/rate_control.h
++++ b/src/rate_control.h
+@@ -41,7 +41,11 @@
+ #include "global.h" // IWYU pragma: keep
+ 
+ #include "encoderstate.h"
++#ifdef __DOS64__
++#include "dos64_threads.h"
++#else
+ #include "pthread.h"
++#endif
+ 
+ typedef struct kvz_rc_data {
+   double *c_para[KVZ_MAX_GOP_LAYERS];
+--- a/src/rdo.c
++++ b/src/rdo.c
+@@ -35,7 +35,11 @@
+ #include <errno.h>
+ #include <stdlib.h>
+ #include <string.h>
++#ifdef __DOS64__
++#include "dos64_threads.h"
++#else
+ #include <pthread.h>
++#endif
+ 
+ #include "cabac.h"
+ #include "context.h"
+--- a/src/strategyselector.c
++++ b/src/strategyselector.c
+@@ -38,7 +38,7 @@
+ 
+ #ifdef _WIN32
+ #include <windows.h>
+-#else
++#elif !defined(__DOS64__)
+ #include <unistd.h>
+ #endif
+ 
+@@ -487,6 +487,9 @@
+     GetSystemInfo(&systeminfo);
+ 
+     kvz_g_hardware_flags.logical_cpu_count = systeminfo.dwNumberOfProcessors;
++#elif defined(__DOS64__)
++    // A program's threads take turns on one processor.
++    kvz_g_hardware_flags.logical_cpu_count = 1;
+ #else
+     kvz_g_hardware_flags.logical_cpu_count = sysconf(_SC_NPROCESSORS_ONLN);
+ #endif
+--- a/src/threadqueue.c
++++ b/src/threadqueue.c
+@@ -34,7 +34,11 @@
+ #include "threadqueue.h"
+ 
+ #include <errno.h> // ETIMEDOUT
++#ifdef __DOS64__
++#include "dos64_threads.h"
++#else
+ #include <pthread.h>
++#endif
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+--- a/src/threadqueue.h
++++ b/src/threadqueue.h
+@@ -40,7 +40,11 @@
+ 
+ #include "global.h" // IWYU pragma: keep
+ 
++#ifdef __DOS64__
++#include "dos64_threads.h"
++#else
+ #include <pthread.h>
++#endif
+ 
+ typedef struct threadqueue_job_t threadqueue_job_t;
+ typedef struct threadqueue_queue_t threadqueue_queue_t;
+--- a/src/threads.h
++++ b/src/threads.h
+@@ -40,19 +40,27 @@
+ 
+ #include "global.h" // IWYU pragma: keep
+ 
++#ifdef __DOS64__
++#include "dos64_threads.h"
++#else
+ #include <pthread.h>
++#endif
+ 
+ #ifdef __APPLE__
+ #include <AvailabilityMacros.h>
+ #endif
+ 
+ #if defined(__GNUC__) && !defined(__MINGW32__) 
++#ifndef __DOS64__
+ #include <unistd.h> // IWYU pragma: export
++#endif
+ #include <time.h> // IWYU pragma: export
+ 
+ #define KVZ_CLOCK_T struct timespec
+ 
+-#ifdef __MACH__
++#ifdef __DOS64__
++#  define KVZ_GET_TIME(clock_t) { timespec_get((clock_t), TIME_UTC); }
++#elif defined(__MACH__)
+ // Workaround Mac OS not having clock_gettime.
+ // This needs to work with pthread_cond_timedwait.
+ #  include <sys/time.h>
+@@ -118,7 +126,9 @@
+ 
+ #else
+ // Use POSIX semaphores. This is also a fallback for old Darwin.
++#ifndef __DOS64__
+ #include <semaphore.h>
++#endif
+ 
+ typedef sem_t kvz_sem_t;
+ 

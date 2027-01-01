@@ -21,7 +21,7 @@
 # with PKG, programs built with it on DOS64 by clang and by CMake, its debug package showing its source's lines in
 # DEBUG, and SETUP installing it, or leaving it out with the SDK; and ZLIB-NG, LIBLZMA,
 # LIBLZ4, LIBLZO, BROTLI, PCRE2, EXPAT, CJSON, INIH, PDCURSES,
-# LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDAV1D, LIBAOM, LIBDE265, LIBHEIF, LIBSQLITE, LIBXML2, LIBARCHIVE and MINIZIP, which need
+# LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDAV1D, LIBAOM, LIBDE265, LIBKVAZAAR, LIBHEIF, LIBSQLITE, LIBXML2, LIBARCHIVE and MINIZIP, which need
 # LIBBZ2, used by programs built the same ways. libpng's, libjpeg-turbo's, libxml2's, cJSON's and inih's own tests are run on their
 # documents, SQLite's speedtest1 checks its results, and its shell, the SQLITE package's, is used on files.
 # CMake's own libarchive, which has DOS64's sources of the SDK's, makes and extracts archives too, with "cmake -E tar"
@@ -54,7 +54,7 @@ vars="$state/$name-vars.fd"
 log="$state/$name.log"
 libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cjson inih
     pdcurses libpng giflib libwebp libjpeg
-    libdav1d libaom libde265 libheif libsqlite libxml2 minizip)
+    libdav1d libaom libde265 libkvazaar libheif libsqlite libxml2 minizip)
 selected=()
 
 for argument in "$@"; do
@@ -133,12 +133,16 @@ if want libdav1d || want libaom; then
     done
 fi
 
-# What AOMENC.EXE encodes.
-if want libaom; then
+# What AOMENC.EXE and KVAZAAR.EXE encode, and the MD5 sum of its samples.
+if want libaom || want libkvazaar; then
+    mmd -D s -i "$boot@@1M" ::/AV1 2>/dev/null
     ffmpeg -v error -y -f lavfi -i testsrc2=size=176x144:rate=25 -frames:v 10 -pix_fmt yuv420p \
         "$state/$name-e.y4m" || exit 1
+    ffmpeg -v error -y -i "$state/$name-e.y4m" -f rawvideo "$state/$name-e.yuv" || exit 1
+    source_sum="$(md5sum "$state/$name-e.yuv" | cut -c1-32)"
     mcopy -o -Q -i "$boot@@1M" "$state/$name-e.y4m" ::/AV1/E.Y4M || exit 1
-    rm -f "$state/$name-e.y4m"
+    mcopy -o -Q -i "$boot@@1M" "$state/$name-e.yuv" ::/AV1/E.YUV || exit 1
+    rm -f "$state/$name-e.y4m" "$state/$name-e.yuv"
 fi
 
 # The samples and test data of libde265 and libheif.
@@ -222,6 +226,9 @@ want libaom && cmake+=('find_package(AOM CONFIG REQUIRED)' 'add_executable(ao ao
     'target_link_libraries(ao AOM::aom)')
 want libde265 && cmake+=('find_package(libde265 CONFIG REQUIRED)' 'add_executable(de de265check.cpp)'
     'target_link_libraries(de de265)')
+want libkvazaar && cmake+=('find_package(kvazaar CONFIG REQUIRED)' 'add_executable(kv kvzcheck.c)'
+    'find_package(libde265 CONFIG REQUIRED)' 'target_link_libraries(kv kvazaar::kvazaar de265)'
+    'set_target_properties(kv PROPERTIES LINKER_LANGUAGE CXX)')
 want libheif && cmake+=('find_package(libheif CONFIG REQUIRED)' 'add_executable(hf heifcheck.cpp)'
     'target_link_libraries(hf heif)')
 want libpng && cmake+=('find_package(PNG REQUIRED)' 'add_executable(pg pngcheck.c)'
@@ -376,6 +383,11 @@ want libaom && host+=('CD C:\\AV1' 'C:\\TESTS\\AOMCHECK >& AUX'
 want libde265 && host+=('CD C:\\HEIF' 'C:\\TESTS\\DE265CHK >& AUX' 'CD C:\\BZ') &&
     clang+=('CALL CLANG++ -o DE.EXE DE265CHECK.CPP -lde265 >& AUX' 'CD C:\\HEIF' 'C:\\BZ\\DE > AUX' 'CD C:\\BZ') &&
     built+=('CD C:\\HEIF' 'C:\\BZ\\B\\DE > AUX' 'CD C:\\BZ')
+want libkvazaar && host+=('CD C:\\AV1' 'C:\\TESTS\\KVZCHECK >& AUX'
+    'C:\\DEV\\BIN\\KVAZAAR --lossless --threads 4 -i E.Y4M -o K.HVC >& AUX'
+    'C:\\DEV\\BIN\\KVAZAAR --lossless --input-res 176x144 -i - -o - < E.YUV > P.HVC' 'CD C:\\BZ') &&
+    clang+=('CLANG -c -DKVZ_STATIC_LIB KVZCHECK.C >& AUX' 'CALL CLANG++ -o KV.EXE KVZCHECK.OBJ -lkvazaar -lde265 >& AUX'
+        'KV > AUX') && built+=('B\\KV > AUX')
 want libheif && host+=('CD C:\\HEIF' 'C:\\TESTS\\HEIFCHEK >& AUX' 'C:\\TESTS\\HEIFSUIT --colour-mode none >& AUX'
     'ECHO heif tests two > AUX' 'C:\\TESTS\\HEIFSUI2 --colour-mode none >& AUX' 'CD C:\\BZ') &&
     clang+=('CALL CLANG++ -o HF.EXE HEIFCHECK.CPP -lheif -lde265 -ljpeg -lsharpyuv -lz >& AUX' 'CD C:\\HEIF'
@@ -469,6 +481,7 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/gifcheck/gifcheck.c" ::/BZ/gifcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/webpcheck/webpcheck.c" ::/BZ/webpcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/dav1dcheck/dav1dcheck.c" ::/BZ/dav1dcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/aomcheck/aomcheck.c" ::/BZ/aomcheck.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/kvzcheck/kvzcheck.c" ::/BZ/kvzcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/de265check/de265check.cpp" ::/BZ/de265check.cpp
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/heifcheck/heifcheck.cpp" ::/BZ/heifcheck.cpp
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/jpegcheck/jpegcheck.c" ::/BZ/jpegcheck.c
@@ -615,6 +628,7 @@ same_md5() # <what> <file of \AV1> <MD5 sum>
 
 want libdav1d && check "and dav1d's" LIB-HOST LIB-LIST '^dav1dcheck: ok'
 want libaom && check "and libaom's" LIB-HOST LIB-LIST '^aomcheck: ok'
+want libkvazaar && check "and kvazaar's" LIB-HOST LIB-LIST '^kvzcheck: ok'
 want libde265 && check "and libde265's" LIB-HOST LIB-LIST '^de265check: ok'
 want libde265 && same_planes libde265 DE265.YUV b81538fa33a67278e5263e231e43ca98
 want libheif && check "and libheif's" LIB-HOST LIB-LIST '^heifcheck: ok'
@@ -691,6 +705,7 @@ want giflib && check "and giflib's" LIB-LIST LIB-CLANG '^ *GIFLIB '
 want libwebp && check "and libwebp's" LIB-LIST LIB-CLANG '^ *LIBWEBP '
 want libdav1d && check "and dav1d's" LIB-LIST LIB-CLANG '^ *LIBDAV1D '
 want libaom && check "and libaom's" LIB-LIST LIB-CLANG '^ *LIBAOM '
+want libkvazaar && check "and kvazaar's" LIB-LIST LIB-CLANG '^ *LIBKVAZAAR '
 want libde265 && check "and libde265's" LIB-LIST LIB-CLANG '^ *LIBDE265 '
 want libheif && check "and libheif's" LIB-LIST LIB-CLANG '^ *LIBHEIF '
 want libjpeg && check "and libjpeg-turbo's" LIB-LIST LIB-CLANG '^ *LIBJPEG '
@@ -719,6 +734,7 @@ want giflib && check "and giflib" LIB-CLANG LIB-CMAKE '^gifcheck: ok'
 want libwebp && check "and libwebp" LIB-CLANG LIB-CMAKE '^webpcheck: ok'
 want libdav1d && check "and dav1d" LIB-CLANG LIB-CMAKE '^dav1dcheck: ok'
 want libaom && check "and libaom" LIB-CLANG LIB-CMAKE '^aomcheck: ok'
+want libkvazaar && check "and kvazaar" LIB-CLANG LIB-CMAKE '^kvzcheck: ok'
 want libde265 && check "and libde265" LIB-CLANG LIB-CMAKE '^de265check: ok'
 want libheif && check "and libheif" LIB-CLANG LIB-CMAKE '^heifcheck: ok'
 want libjpeg && check "and libjpeg-turbo" LIB-CLANG LIB-CMAKE '^jpegcheck: ok'
@@ -743,6 +759,7 @@ want giflib && check "and giflib, as FindGIF finds it" LIB-CMAKE LIB-TAR '^gifch
 want libwebp && check "and libwebp" LIB-CMAKE LIB-TAR '^webpcheck: ok'
 want libdav1d && check "and dav1d" LIB-CMAKE LIB-TAR '^dav1dcheck: ok'
 want libaom && check "and libaom" LIB-CMAKE LIB-TAR '^aomcheck: ok'
+want libkvazaar && check "and kvazaar" LIB-CMAKE LIB-TAR '^kvzcheck: ok'
 want libde265 && check "and libde265" LIB-CMAKE LIB-TAR '^de265check: ok'
 want libheif && check "and libheif" LIB-CMAKE LIB-TAR '^heifcheck: ok'
 want libjpeg && check "and libjpeg-turbo" LIB-CMAKE LIB-TAR '^jpegcheck: ok'
@@ -842,6 +859,19 @@ fi
 
 want libaom && expect "and libaom" has with DEV/LIB/libaom.a
 want libaom && expect "and AOMENC.EXE" has with DEV/BIN/AOMENC.EXE
+if want libkvazaar; then
+    for encoded in K P; do
+        mcopy -n -Q -i "$boot@@1M" "::/AV1/$encoded.HVC" "$state/$name-k.hevc" 2>/dev/null
+        what="what KVAZAAR.EXE encodes without loss is what it was"
+        [ "$encoded" = P ] && what="and through its redirected input and output"
+        expect "$what" [ "$(ffmpeg -v error -f hevc -i "$state/$name-k.hevc" -f rawvideo - 2>/dev/null |
+            md5sum | cut -c1-32)" = "$source_sum" ]
+        rm -f "$state/$name-k.hevc"
+    done
+fi
+
+want libkvazaar && expect "and kvazaar" has with DEV/LIB/libkvazaar.a
+want libkvazaar && expect "and KVAZAAR.EXE" has with DEV/BIN/KVAZAAR.EXE
 want libdav1d && expect "and dav1d" has with DEV/LIB/libdav1d.a
 want libdav1d && expect "and DAV1D.EXE" has with DEV/BIN/DAV1D.EXE
 want libde265 && expect "and libde265" has with DEV/LIB/libde265.a
