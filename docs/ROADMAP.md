@@ -569,6 +569,7 @@ The SDK first loses POSIX (D111): these tasks come before LLVM's port.
       to its end, past its time limit (D125)
 - [x] Port libarchive to DOS64's API, for CMake's `tar` and archive commands and for CPack, installed in `\DEV`
       (D127)
+- [x] CMake on DOS64 builds C++, with clang in C++ mode as its compiler and no settings (D549)
 
 **Exit criteria:** inside LEMU, `clang` and `lld-link` build HELLO.EXE from source, and it runs. NASM assembles a
 sample that links into a working program.

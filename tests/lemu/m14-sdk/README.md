@@ -49,6 +49,15 @@ about forty seconds a run.
    `hello-1.2-DOS64/src/hello.c`, which the host's `bsdtar` extracts.
 10. `vm-power quit`.
 
+`cmake-cxx.sh` checks CMake's C++ by itself, with no settings:
+
+    tests/lemu/m14-sdk/cmake-cxx.sh
+
+It builds and runs on DOS64, with `CMAKE -G Ninja -B B` and `NINJA -C B`, a project of C++ alone, one of C and C++20
+with a static library and a DLL, which it builds with GNU make too, and one that enables C++ after C; and the first
+again with `CXX` set to `clang --driver-mode=g++`, and with `CLANG.EXE` named by its path in `CMAKE_CXX_COMPILER`. Then
+CMake splits and joins lists of paths with drives.
+
 ## Expected result
 
 Each program builds and runs as described, make and ninja find nothing to do the second time, UVTEST passes, and

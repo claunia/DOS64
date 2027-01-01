@@ -79,8 +79,20 @@ CMAKE -G Ninja -B BUILD
 NINJA -C BUILD
 ----
 
-It finds clang without a toolchain file, as the compiler DOS64 has. A first configuration takes some minutes, most of
-them loading clang to try the compiler.
+It finds clang without a toolchain file, as the compiler DOS64 has, for C and for C{pp}. A first configuration takes
+some minutes, most of them loading clang to try the compiler, for each of the project's languages.
+
+CMake's compiler has to be a program, and `CLANG{pp}` is a batch file, so for C{pp} CMake runs `CLANG.EXE` with
+`--driver-mode=g{pp}`, which does the same. `CMAKE_CXX_COMPILER` is then `CLANG.EXE`, and the option is in
+`CMAKE_CXX_COMPILER_ARG1`. A project needs none of this, and `CXX` is best left unset; where it has to be set, it names
+the program with the option:
+
+----
+SET CXX=clang --driver-mode=g++
+----
+
+C{pp}20 and later compile as on any system, but not named modules: CMake finds them with `clang-scan-deps`, which
+`\DEV` does not have.
 
 NOTE: DOS64 runs one program at a time and has no links. Each of LLVM's tools is there once, under the name it is run
 by, and its other names are batch files: `CLANG{pp}.BAT` runs clang as clang{pp}, and `LLD-LINK.BAT` runs lld as

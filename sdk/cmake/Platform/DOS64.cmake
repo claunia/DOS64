@@ -55,6 +55,13 @@ foreach(lang C CXX)
                   "-Wl,--subsystem,native <LINK_FLAGS> -o <TARGET> <OBJECTS> <LINK_LIBRARIES> -ldos64krnl")
 endforeach()
 
+# From C++20 on CMake scans the sources for modules with clang-scan-deps, whenever clang is new enough to have it. \DEV
+# does not have it: without the rule, CMake compiles them as it does older C++, and refuses only named modules (D549).
+# CMake includes this file again after the compiler's own module, which sets the rule.
+if(NOT CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS)
+    unset(CMAKE_CXX_SCANDEP_SOURCE)
+endif()
+
 # Debugging information (D379): DWARF in the image by default, with -g in the Debug and RelWithDebInfo configurations,
 # as CMake gives them; DOS64_DEBUG_FORMAT=CodeView compiles CodeView instead and writes a PDB beside each program and
 # DLL in those configurations, which lld keeps only in a PDB.

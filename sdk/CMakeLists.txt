@@ -783,7 +783,7 @@ if(DOS64_BUILD_LLVM)
                     "-DCMAKE_EXE=${DOS64_SDK_DIR}/programs/cmake/bin/cmake.exe"
                     "-DCTEST_EXE=${DOS64_SDK_DIR}/programs/cmake/bin/ctest.exe"
                     "-DCPACK_EXE=${DOS64_SDK_DIR}/programs/cmake/bin/cpack.exe" "-DCMAKE_SOURCE=${cmake_source}"
-                    "-DPLATFORM=${CMAKE_CURRENT_SOURCE_DIR}/cmake/Platform/DOS64.cmake"
+                    "-DPLATFORM=${CMAKE_CURRENT_SOURCE_DIR}/cmake/Platform"
                     "-DDESTINATION=${DOS64_STAGE_DIR}/DEV" "-DSTAMP=${dev_stamp}"
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/StageDev.cmake"
             BYPRODUCTS "${dev_stamp}"

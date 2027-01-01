@@ -160,7 +160,8 @@ CMake does not build them yet. Its `CXX_MODULE_STD`, which CMake 3.30 and later 
 general, scan the sources with `clang-scan-deps`, which the SDK does not have: the system's knows nothing of DOS64's
 target and does not find libc{pp}'s headers. CMake also asks the compiler which standard library it has, and where
 `libc{pp}.modules.json` is, without the target the toolchain file gives, and gets no answer. On DOS64 itself
-the SDK's `\DEV` has neither the modules' sources nor `clang-scan-deps`. Headers work everywhere.
+the SDK's `\DEV` has neither the modules' sources nor `clang-scan-deps`, and CMake compiles C{pp}20 without scanning it.
+Headers work everywhere.
 
 === Exceptions and RTTI
 

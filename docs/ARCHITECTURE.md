@@ -15882,3 +15882,22 @@ programs that keep their settings in INI files. Their sources are unmodified.
 - **Built by a CMake project of DOS64's**, as inih's own build is Meson's. The CMake package is `inih`, and the
   pkg-config files have the names that Meson gives them.
 - **Its own tests are run**, each a program in `\TESTS\INIH`, whose output the scenario compares with inih's baselines.
+
+### D549: CMake on DOS64 compiles C++ with `CLANG.EXE --driver-mode=g++`
+
+2027-01-01. `\DEV\BIN` has each program once, and clang++ is a batch file (D116), which CMake cannot use as a compiler:
+every project with C++ failed to configure on DOS64. Now `Platform/DOS64-Determine-CXX.cmake`, which CMake includes
+before it looks for a C++ compiler, gives it `CLANG.EXE`, and `--driver-mode=g++` as `CMAKE_CXX_COMPILER_ARG1`, where
+CMake keeps the arguments of a compiler named in `CXX`. CMake puts them in every command, its own tests of the compiler
+among them.
+
+- **No clang++ program.** A copy of clang is some 100 MB more on the disk, and a small program that runs clang is one
+  more process for each file, on a system that runs one at a time. Neither gives CMake more than the option does.
+- **A module beside `DOS64.cmake`**, not a patch of CMake's own: CMake asks for it by the system's name. All of
+  `sdk/cmake/Platform` is staged among CMake's modules. A compiler that `CXX`, `CMAKE_CXX_COMPILER` or the toolchain
+  file names is left alone, so the module changes nothing on a host.
+- **Lists of paths are separated with `;`** in `cmake_path(CONVERT)` and `file(TO_CMAKE_PATH)`, as on Windows. The port
+  had left Unix's `:`, which cut `C:/DEV/BIN/CLANG.EXE` in two wherever a compiler was named by its path.
+- **No scanning without a scanner.** With the policies of CMake 3.28, C++20 is scanned for modules by `clang-scan-deps`,
+  and CMake writes the rule without checking that it found it. `DOS64.cmake` takes the rule away when it did not, so
+  that such projects build; only named modules are refused, until `\DEV` has the scanner.

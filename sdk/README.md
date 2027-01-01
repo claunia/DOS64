@@ -9,7 +9,7 @@ target, `x86_64-pc-dos64`, linked against DOS64's own C and C++ libraries.
 |-------------------------------|------------
 | `bin`, `lib`                  | clang and lld for the host, which know `x86_64-pc-dos64`, clang's headers, and NASM
 | `cmake/dos64-toolchain.cmake` | The CMake toolchain file
-| `cmake/Platform/DOS64.cmake`  | The CMake platform module the toolchain file uses
+| `cmake/Platform`              | The CMake platform modules the toolchain file uses, and CMake on DOS64
 | `sysroot/include`             | C and C++ headers, `<dos64.h>` with `<dos64/syscalls.h>` and `<ioctl.h>`, mbedTLS's
 |                               | headers, `<dos64/tls.h>`, `<zstd.h>` and `<zlib.h>`; `dos64/dos64.inc` for NASM
 | `sysroot/lib`                 | `crt1.o`, `dllcrt1.o`, LLVM libc, libdos64, compiler-rt, libunwind, libc++abi, libc++,
