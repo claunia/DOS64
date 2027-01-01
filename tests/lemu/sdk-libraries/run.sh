@@ -402,8 +402,8 @@ want libde265 && host+=('CD C:\\HEIF' 'C:\\TESTS\\DE265CHK >& AUX' 'CD C:\\BZ') 
 want libkvazaar && host+=('CD C:\\AV1' 'C:\\TESTS\\KVZCHECK >& AUX'
     'C:\\DEV\\BIN\\KVAZAAR --lossless --threads 4 -i E.Y4M -o K.HVC >& AUX'
     'C:\\DEV\\BIN\\KVAZAAR --lossless --input-res 176x144 -i - -o - < E.YUV > P.HVC' 'CD C:\\BZ') &&
-    clang+=('CLANG -c -DKVZ_STATIC_LIB KVZCHECK.C >& AUX' 'CALL CLANG++ -o KV.EXE KVZCHECK.OBJ -lkvazaar -lde265 >& AUX'
-        'KV > AUX') && built+=('B\\KV > AUX')
+    clang+=('CALL CLANG++ -DKVZ_STATIC_LIB -o KV.EXE -x c KVZCHECK.C -x none -lkvazaar -lde265 >& AUX' 'KV > AUX') &&
+    built+=('B\\KV > AUX')
 want libavif && host+=('CD C:\\AV1' 'C:\\TESTS\\AVIFCHCK >& AUX'
     'C:\\DEV\\BIN\\AVIFENC --lossless --jobs 4 I1.PNG I.AVIF >& AUX'
     'C:\\DEV\\BIN\\AVIFDEC --jobs 4 I.AVIF O.PNG >& AUX'
