@@ -17,6 +17,7 @@
 #   -DOBJCOPY=<file>     llvm-objcopy, which takes the debugging information from the archives of the sysroot
 #   -DSTAMP=<file>       touched when anything of the library changed, for what links it to depend on
 #   -DLICENSES=<files>   its license texts, for sysroot/share/licenses; its package takes them from its definition
+#   -DDOCS=<files>       its documentation, files and directories, which go in \DEV\DOCS\NAME (D561)
 #
 # Only what changed is copied, and what the library no longer has is removed. The library's programs, which it installs
 # in bin, go in \DEV\BIN in upper case, as the rest of it, and without their debugging information. It fails when the
@@ -43,6 +44,16 @@ execute_process(COMMAND "${CMAKE_COMMAND}" "-DDIRECTORY=${ROOT}/lib/pkgconfig" "
                         -P "${CMAKE_CURRENT_LIST_DIR}/RelocatePkgConfig.cmake"
                 COMMAND_ERROR_IS_FATAL ANY)
 
+string(REPLACE "|" ";" docs "${DOCS}")
+
+foreach(doc IN LISTS docs)
+    if(NOT EXISTS "${doc}")
+        message(FATAL_ERROR "${NAME}'s documentation ${doc} is not there")
+    endif()
+
+    file(COPY "${doc}" DESTINATION "${ROOT}/share/docs/${NAME}")
+endforeach()
+
 file(GLOB programs RELATIVE "${ROOT}/bin" "${ROOT}/bin/*")
 
 foreach(program IN LISTS programs)
@@ -68,7 +79,8 @@ endif()
 
 # What the sysroot has that is not this library's.
 file(GLOB_RECURSE others LIST_DIRECTORIES false RELATIVE "${SYSROOT}"
-     "${SYSROOT}/include/*" "${SYSROOT}/lib/*" "${SYSROOT}/bin/*")
+     "${SYSROOT}/include/*" "${SYSROOT}/lib/*" "${SYSROOT}/bin/*"
+     "${SYSROOT}/share/docs/*")
 
 if(had)
     list(REMOVE_ITEM others ${had})
@@ -77,8 +89,8 @@ endif()
 list(TRANSFORM others TOLOWER)
 
 foreach(file IN LISTS has)
-    if(NOT file MATCHES "^(include|lib|bin)/")
-        message(FATAL_ERROR "${NAME} installs ${file}: a library of the SDK has only include, lib and bin")
+    if(NOT file MATCHES "^(include|lib|bin|share/docs)/")
+        message(FATAL_ERROR "${NAME} installs ${file}: a library of the SDK has only include, lib, bin and docs")
     endif()
 
     string(TOLOWER "${file}" lower)
@@ -87,7 +99,7 @@ foreach(file IN LISTS has)
         message(FATAL_ERROR "${NAME} installs ${file}, which the SDK or another of its libraries has")
     endif()
 
-    if(file MATCHES "\\.(cmake|pc)$")
+    if(file MATCHES "^lib/.*\\.(cmake|pc)$")
         file(READ "${ROOT}/${file}" text)
         string(FIND "${text}" "${ROOT}" where)
 

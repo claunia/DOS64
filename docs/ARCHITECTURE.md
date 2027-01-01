@@ -16011,3 +16011,13 @@ dav1d 1.6.0, in `LIBDAV1D`, decodes AV1. Upstream builds it with Meson, which th
 threads those of ISO C. Its assembly is assembled with the host's NASM. Upstream's `checkasm` is a project of its own
 and is not ported: the runtime tests instead compare what `DAV1D.EXE` decodes on DOS64, with its assembly and without
 it, with what the host's dav1d decodes of the same streams, which the host's FFmpeg makes.
+
+### D561: Where a ported library's or program's files go
+
+DOS64 keeps no POSIX tree. A library's documentation, such as its manual pages and text files, goes in
+`\DEV\DOCS\<NAME>`, its package's name, that of a program of its own in `\APPS\<NAME>`, and the programs that come with
+a library are part of it. A program's configuration files, which a POSIX system keeps in `/etc`, go in `\APPS\<NAME>`.
+What such a system keeps in `/usr/share` goes in `\APPS\SHARE\<NAME>` for a program and in `\DEV\SHARE\<NAME>` for a
+library. License texts stay where packages put them, `\DOS64\LICENSES\<NAME>`. This applies to what was ported before
+too: each of the SDK's optional libraries lists its documentation, which its package has. None of them has files for
+`\DEV\SHARE` yet; SQLite's amalgamation comes with no documentation.

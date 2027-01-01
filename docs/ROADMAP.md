@@ -3731,6 +3731,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
 - [x] libheif (LGPL-3.0-or-later) and libde265, for HEIF and HEIC images (D558)
 - [x] Programs of the SDK's libraries in `\DEV\BIN`, in their packages (D559)
 - [x] dav1d (BSD-2-Clause), for AV1 decoding, with `DAV1D.EXE` (D560)
+- [x] The documentation of the SDK's libraries, in `\DEV\DOCS`, in their packages (D561)
 - [ ] libaom (BSD-2-Clause), for AV1 encoding and decoding, with `AOMENC.EXE` and `AOMDEC.EXE`
 - [ ] kvazaar (BSD-3-Clause), for HEVC encoding, with its program
 - [ ] libavif (BSD-2-Clause), for AVIF images, on dav1d and libaom, with `AVIFENC.EXE` and `AVIFDEC.EXE`

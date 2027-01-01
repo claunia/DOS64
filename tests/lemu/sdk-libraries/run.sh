@@ -906,6 +906,11 @@ if want libarchive && command -v 7z >/dev/null; then
     rm -rf "$state/$name-archives"
 fi
 
+# Each package's documentation; SQLite's amalgamation comes with none.
+for lib in "${selected[@]}"; do
+    [ "$lib" = libsqlite ] || expect "and $lib's documentation" has with "DEV/DOCS/${lib^^}"
+done
+
 if [ "$failures" -ne 0 ]; then
     echo "FAIL: $failures checks; see $log"
     exit 1

@@ -31,9 +31,11 @@ find_program(DOS64_LLVM_OBJCOPY NAMES llvm-objcopy REQUIRED)
 # were built go in \DEV\LIB\DEBUG, and those of the sysroot and of NAME have the same code without it.
 #
 #   dos64_add_sdk_library(<NAME> <directory> LICENSES <file>... [CMAKE_ARGS <argument>...] [LIBRARIES <NAME>...]
-#                         [INSTALL_COMPONENTS <component>...])
+#                         [INSTALL_COMPONENTS <component>...] [DOCS <file or directory>...])
+#
+# DOCS are the documentation the library comes with, which its package puts in \DEV\DOCS\<NAME> (D561).
 function(dos64_add_sdk_library name directory)
-    cmake_parse_arguments(PARSE_ARGV 2 library "" "" "LICENSES;CMAKE_ARGS;LIBRARIES;INSTALL_COMPONENTS")
+    cmake_parse_arguments(PARSE_ARGV 2 library "" "" "LICENSES;CMAKE_ARGS;LIBRARIES;INSTALL_COMPONENTS;DOCS")
 
     if(library_UNPARSED_ARGUMENTS OR NOT library_LICENSES)
         message(FATAL_ERROR "dos64_add_sdk_library(${name}) needs LICENSES, and takes no ${library_UNPARSED_ARGUMENTS}")
@@ -81,6 +83,7 @@ function(dos64_add_sdk_library name directory)
     set(root "${DOS64_SDK_DIR}/libraries/${lower}/root")
     set(stamp "${library_lists}/${name}.stamp")
     list(JOIN library_LICENSES "|" licenses)
+    list(JOIN library_DOCS "|" docs)
 
     # Its sources' paths are relative to the source tree, as those of DOS64's own programs.
     set(build "${DOS64_SDK_DIR}/libraries/${lower}/build")
@@ -115,7 +118,7 @@ function(dos64_add_sdk_library name directory)
                 ${install}
                 COMMAND "${CMAKE_COMMAND}" "-DNAME=${name}" "-DROOT=${root}" "-DSYSROOT=${DOS64_SYSROOT}"
                         "-DLISTS=${library_lists}" "-DDEBUG=${library_debug}/${name}"
-                        "-DOBJCOPY=${DOS64_LLVM_OBJCOPY}" "-DSTAMP=${stamp}" "-DLICENSES=${licenses}"
+                        "-DOBJCOPY=${DOS64_LLVM_OBJCOPY}" "-DSTAMP=${stamp}" "-DLICENSES=${licenses}" "-DDOCS=${docs}"
                         -P "${PROJECT_SOURCE_DIR}/sdk/cmake/InstallSdkLibrary.cmake"
         BUILD_ALWAYS ON
         INSTALL_BYPRODUCTS "${library_lists}/${name}.LST" "${stamp}"
@@ -127,53 +130,113 @@ function(dos64_add_sdk_library name directory)
     set_property(GLOBAL APPEND PROPERTY DOS64_SDK_LIBRARY_STAMPS "${stamp}")
 endfunction()
 
+set(docs_libbz2
+    README CHANGES manual.xml)
+list(TRANSFORM docs_libbz2 PREPEND "${PROJECT_SOURCE_DIR}/third_party/bzip2/")
+
 # libbz2, bzip2's library, from the release that BZIP2.EXE is built from.
 dos64_add_sdk_library(LIBBZ2 "${CMAKE_CURRENT_SOURCE_DIR}/libbz2"
-                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/bzip2/LICENSE")
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/bzip2/LICENSE"
+                      DOCS ${docs_libbz2})
+
+set(docs_zlib_ng
+    README.md PORTING.md)
+list(TRANSFORM docs_zlib_ng PREPEND "${PROJECT_SOURCE_DIR}/third_party/zlib-ng/")
 
 # zlib-ng, a faster zlib, with its own API, beside the SDK's zlib.
 dos64_add_sdk_library(ZLIB-NG "${CMAKE_CURRENT_SOURCE_DIR}/zlib-ng"
-                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/zlib-ng/LICENSE.md")
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/zlib-ng/LICENSE.md"
+                      DOCS ${docs_zlib_ng})
+
+set(docs_liblzma
+    README NEWS AUTHORS doc/lzma-file-format.txt doc/xz-file-format.txt doc/examples)
+list(TRANSFORM docs_liblzma PREPEND "${PROJECT_SOURCE_DIR}/third_party/xz/")
 
 # liblzma, XZ Utils' library.
 dos64_add_sdk_library(LIBLZMA "${CMAKE_CURRENT_SOURCE_DIR}/liblzma"
-                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/xz/COPYING.0BSD")
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/xz/COPYING.0BSD"
+                      DOCS ${docs_liblzma})
+
+set(docs_liblz4
+    README.md NEWS doc)
+list(TRANSFORM docs_liblz4 PREPEND "${PROJECT_SOURCE_DIR}/third_party/lz4/")
 
 # liblz4, LZ4's library.
 dos64_add_sdk_library(LIBLZ4 "${CMAKE_CURRENT_SOURCE_DIR}/liblz4"
-                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/lz4/lib/LICENSE")
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/lz4/lib/LICENSE"
+                      DOCS ${docs_liblz4})
+
+set(docs_liblzo
+    README NEWS AUTHORS doc/LZO.FAQ doc/LZO.TXT doc/LZOAPI.TXT)
+list(TRANSFORM docs_liblzo PREPEND "${PROJECT_SOURCE_DIR}/third_party/lzo/")
 
 # liblzo2, LZO's library.
 dos64_add_sdk_library(LIBLZO "${CMAKE_CURRENT_SOURCE_DIR}/liblzo"
-                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/lzo/COPYING")
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/lzo/COPYING"
+                      DOCS ${docs_liblzo})
+
+set(docs_brotli
+    README.md CHANGELOG.md docs/constants.h.3 docs/decode.h.3 docs/encode.h.3 docs/types.h.3)
+list(TRANSFORM docs_brotli PREPEND "${PROJECT_SOURCE_DIR}/third_party/brotli/")
 
 # Brotli's libraries.
 dos64_add_sdk_library(BROTLI "${CMAKE_CURRENT_SOURCE_DIR}/brotli"
-                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/brotli/LICENSE")
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/brotli/LICENSE"
+                      DOCS ${docs_brotli})
+
+set(docs_expat
+    README.md Changes doc/reference.html doc/ok.min.css doc/style.css)
+list(TRANSFORM docs_expat PREPEND "${PROJECT_SOURCE_DIR}/third_party/expat/expat/")
 
 # Expat, for XML.
 dos64_add_sdk_library(EXPAT "${CMAKE_CURRENT_SOURCE_DIR}/expat"
-                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/expat/expat/COPYING")
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/expat/expat/COPYING"
+                      DOCS ${docs_expat})
+
+set(docs_cjson
+    README.md CHANGELOG.md)
+list(TRANSFORM docs_cjson PREPEND "${PROJECT_SOURCE_DIR}/third_party/cjson/")
 
 # cJSON's libraries, for JSON.
 dos64_add_sdk_library(CJSON "${CMAKE_CURRENT_SOURCE_DIR}/cjson"
-                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/cjson/LICENSE")
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/cjson/LICENSE"
+                      DOCS ${docs_cjson})
+
+set(docs_inih
+    README.md)
+list(TRANSFORM docs_inih PREPEND "${PROJECT_SOURCE_DIR}/third_party/inih/")
 
 # inih's libraries, for INI files.
 dos64_add_sdk_library(INIH "${CMAKE_CURRENT_SOURCE_DIR}/inih"
-                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/inih/LICENSE.txt")
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/inih/LICENSE.txt"
+                      DOCS ${docs_inih})
+
+set(docs_pdcurses
+    README.md docs/MANUAL.md docs/USERS.md docs/HISTORY.md)
+list(TRANSFORM docs_pdcurses PREPEND "${PROJECT_SOURCE_DIR}/third_party/pdcurses/")
 
 # PDCurses, curses for text-mode user interfaces, with lib/nls for the screen's code page.
 dos64_add_sdk_library(PDCURSES "${CMAKE_CURRENT_SOURCE_DIR}/pdcurses"
-                      LICENSES "${CMAKE_CURRENT_SOURCE_DIR}/pdcurses/LICENSE")
+                      LICENSES "${CMAKE_CURRENT_SOURCE_DIR}/pdcurses/LICENSE"
+                      DOCS ${docs_pdcurses})
+
+set(docs_libpng
+    README CHANGES libpng-manual.txt libpng.3 libpngpf.3 png.5)
+list(TRANSFORM docs_libpng PREPEND "${PROJECT_SOURCE_DIR}/third_party/libpng/")
 
 # libpng, for PNG images, on the SDK's zlib.
 dos64_add_sdk_library(LIBPNG "${CMAKE_CURRENT_SOURCE_DIR}/libpng"
-                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/libpng/LICENSE")
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/libpng/LICENSE"
+                      DOCS ${docs_libpng})
+
+set(docs_giflib
+    README.adoc NEWS ChangeLog history.adoc doc/gif_lib.xml doc/intro.xml doc/gifstandard)
+list(TRANSFORM docs_giflib PREPEND "${PROJECT_SOURCE_DIR}/third_party/giflib/")
 
 # giflib, for GIF images.
 dos64_add_sdk_library(GIFLIB "${CMAKE_CURRENT_SOURCE_DIR}/giflib"
-                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/giflib/COPYING")
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/giflib/COPYING"
+                      DOCS ${docs_giflib})
 
 # libjpeg-turbo's libraries, the libjpeg API and TurboJPEG's, for JPEG images, and its programs, its SIMD assembled with
 # the host's NASM.
@@ -188,12 +251,18 @@ file(GLOB jpeg_patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${jpeg_patches})
 include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
 
+set(docs_libjpeg
+    README.md ChangeLog.md doc/libjpeg.txt doc/structure.txt doc/usage.txt doc/cjpeg.1 doc/djpeg.1 doc/jpegtran.1
+    doc/rdjpgcom.1 doc/wrjpgcom.1 src/example.c)
+list(TRANSFORM docs_libjpeg PREPEND "${PROJECT_SOURCE_DIR}/third_party/libjpeg-turbo/")
+
 # NO_PUTENV: the C library has no setenv(), which only TurboJPEG's old flags that force older SIMD would use.
 dos64_add_sdk_library(LIBJPEG "${DESTINATION}"
                       LICENSES "${SOURCE}/LICENSE.md" "${SOURCE}/README.ijg" "${SOURCE}/src/spng/LICENSE"
                       INSTALL_COMPONENTS include lib bin
                       CMAKE_ARGS -DENABLE_SHARED=OFF -DWITH_TOOLS=ON -DWITH_TESTS=OFF -DREQUIRE_SIMD=ON
-                                 -DWITH_SYSTEM_ZLIB=ON "-DDOS64_SDK_NASM=${host_nasm}" -DCMAKE_C_FLAGS=-DNO_PUTENV)
+                                 -DWITH_SYSTEM_ZLIB=ON "-DDOS64_SDK_NASM=${host_nasm}" -DCMAKE_C_FLAGS=-DNO_PUTENV
+                      DOCS ${docs_libjpeg})
 add_dependencies(sdk-library-libjpeg sdk-host-nasm)
 
 # libwebp's libraries, for WebP images, on a copy of the release with DOS64's patch. Its CMake package goes in lib, as
@@ -212,9 +281,14 @@ foreach(program ANIM_UTILS CWEBP DWEBP GIF2WEBP IMG2WEBP VWEBP WEBPINFO WEBPMUX 
     list(APPEND webp_options -DWEBP_BUILD_${program}=OFF)
 endforeach()
 
+set(docs_libwebp
+    README.md NEWS doc/api.md doc/webp-container-spec.txt doc/webp-lossless-bitstream-spec.txt)
+list(TRANSFORM docs_libwebp PREPEND "${PROJECT_SOURCE_DIR}/third_party/libwebp/")
+
 dos64_add_sdk_library(LIBWEBP "${DESTINATION}"
                       LICENSES "${SOURCE}/COPYING" "${SOURCE}/PATENTS"
-                      CMAKE_ARGS ${webp_options})
+                      CMAKE_ARGS ${webp_options}
+                      DOCS ${docs_libwebp})
 
 # dav1d's AV1 decoder and its program, DAV1D.EXE, its assembly assembled with the host's NASM. Upstream builds with
 # Meson: DOS64's CMake project in dav1d builds a copy of the release with DOS64's patch.
@@ -226,9 +300,14 @@ file(GLOB dav1d_patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${dav1d_patches})
 include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
 
+set(docs_libdav1d
+    README.md NEWS)
+list(TRANSFORM docs_libdav1d PREPEND "${PROJECT_SOURCE_DIR}/third_party/dav1d/")
+
 dos64_add_sdk_library(LIBDAV1D "${CMAKE_CURRENT_SOURCE_DIR}/dav1d"
                       LICENSES "${SOURCE}/COPYING"
-                      CMAKE_ARGS "-DDAV1D_SOURCE=${DESTINATION}" "-DDOS64_SDK_NASM=${host_nasm}")
+                      CMAKE_ARGS "-DDAV1D_SOURCE=${DESTINATION}" "-DDOS64_SDK_NASM=${host_nasm}"
+                      DOCS ${docs_libdav1d})
 add_dependencies(sdk-library-libdav1d sdk-host-nasm)
 
 # libde265, which decodes HEVC, on a copy of the release with DOS64's patch.
@@ -240,9 +319,14 @@ file(GLOB de265_patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${de265_patches})
 include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
 
+set(docs_libde265
+    README.md)
+list(TRANSFORM docs_libde265 PREPEND "${PROJECT_SOURCE_DIR}/third_party/libde265/")
+
 dos64_add_sdk_library(LIBDE265 "${DESTINATION}"
                       LICENSES "${SOURCE}/COPYING"
-                      CMAKE_ARGS -DENABLE_SDL=OFF -DENABLE_DECODER=OFF)
+                      CMAKE_ARGS -DENABLE_SDL=OFF -DENABLE_DECODER=OFF
+                      DOCS ${docs_libde265})
 
 # libheif, for HEIF images: HEIC, decoded by libde265, JPEG ones by libjpeg-turbo, and uncompressed ones, with
 # libsharpyuv for its colour conversion. DOS64 loads no libraries at run time, so its codecs are built in.
@@ -268,33 +352,72 @@ foreach(option X265 X264 KVAZAAR UVG266 VVDEC VVENC OpenH264_DECODER DAV1D AOM_D
     list(APPEND heif_options -DWITH_${option}=OFF)
 endforeach()
 
+set(docs_libheif
+    README.md)
+list(TRANSFORM docs_libheif PREPEND "${PROJECT_SOURCE_DIR}/third_party/libheif/")
+
 dos64_add_sdk_library(LIBHEIF "${DESTINATION}"
                       LICENSES "${SOURCE}/COPYING"
                       LIBRARIES LIBDE265 LIBJPEG LIBWEBP
-                      CMAKE_ARGS ${heif_options})
+                      CMAKE_ARGS ${heif_options}
+                      DOCS ${docs_libheif})
 
 # SQLite's library.
 dos64_add_sdk_library(LIBSQLITE "${CMAKE_CURRENT_SOURCE_DIR}/libsqlite"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/sqlite/LICENSE.md")
 
+set(docs_libarchive
+    README.md NEWS libarchive/archive_entry.3 libarchive/archive_entry_acl.3 libarchive/archive_entry_linkify.3
+    libarchive/archive_entry_misc.3 libarchive/archive_entry_paths.3 libarchive/archive_entry_perms.3
+    libarchive/archive_entry_stat.3 libarchive/archive_entry_time.3 libarchive/archive_read.3
+    libarchive/archive_read_add_passphrase.3 libarchive/archive_read_data.3 libarchive/archive_read_disk.3
+    libarchive/archive_read_extract.3 libarchive/archive_read_filter.3 libarchive/archive_read_format.3
+    libarchive/archive_read_free.3 libarchive/archive_read_header.3 libarchive/archive_read_new.3
+    libarchive/archive_read_open.3 libarchive/archive_read_set_options.3 libarchive/archive_util.3
+    libarchive/archive_write.3 libarchive/archive_write_blocksize.3 libarchive/archive_write_data.3
+    libarchive/archive_write_disk.3 libarchive/archive_write_filter.3 libarchive/archive_write_finish_entry.3
+    libarchive/archive_write_format.3 libarchive/archive_write_free.3 libarchive/archive_write_header.3
+    libarchive/archive_write_new.3 libarchive/archive_write_open.3 libarchive/archive_write_set_options.3
+    libarchive/archive_write_set_passphrase.3 libarchive/cpio.5 libarchive/libarchive-formats.5 libarchive/libarchive.3
+    libarchive/libarchive_changes.3 libarchive/libarchive_internals.3 libarchive/mtree.5 libarchive/tar.5)
+list(TRANSFORM docs_libarchive PREPEND "${PROJECT_SOURCE_DIR}/third_party/libarchive/")
+
 # libarchive, for archives of many formats, on the SDK's zlib, Zstandard and mbedTLS, and on libbz2, liblzma, liblz4 and
 # Expat.
 dos64_add_sdk_library(LIBARCHIVE "${CMAKE_CURRENT_SOURCE_DIR}/libarchive"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/libarchive/COPYING"
-                      LIBRARIES LIBBZ2 LIBLZMA LIBLZ4 EXPAT)
+                      LIBRARIES LIBBZ2 LIBLZMA LIBLZ4 EXPAT
+                      DOCS ${docs_libarchive})
+
+set(docs_pcre2
+    README.md NEWS ChangeLog AUTHORS.md doc/pcre2.txt doc/man)
+list(TRANSFORM docs_pcre2 PREPEND "${PROJECT_SOURCE_DIR}/third_party/pcre2/")
 
 # PCRE2, for regular expressions.
 dos64_add_sdk_library(PCRE2 "${CMAKE_CURRENT_SOURCE_DIR}/pcre2"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/pcre2/LICENCE.md"
-                               "${PROJECT_SOURCE_DIR}/third_party/pcre2/deps/sljit/LICENSE")
+                               "${PROJECT_SOURCE_DIR}/third_party/pcre2/deps/sljit/LICENSE"
+                      DOCS ${docs_pcre2})
+
+set(docs_libxml2
+    README.md NEWS)
+list(TRANSFORM docs_libxml2 PREPEND "${PROJECT_SOURCE_DIR}/third_party/libxml2/")
 
 # libxml2, for XML and HTML, as a tree.
 dos64_add_sdk_library(LIBXML2 "${CMAKE_CURRENT_SOURCE_DIR}/libxml2"
-                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/libxml2/Copyright")
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/libxml2/Copyright"
+                      DOCS ${docs_libxml2})
+
+set(docs_minizip
+    README.md doc/README.md doc/mz_compress_level.md doc/mz_compress_method.md doc/mz_encoding.md doc/mz_error.md
+    doc/mz_extrafield.md doc/mz_hash.md doc/mz_host_system.md doc/mz_open_mode.md doc/mz_os.md doc/mz_seek.md
+    doc/mz_zip.md doc/mz_zip64.md doc/mz_zip_file.md doc/mz_zip_rw.md)
+list(TRANSFORM docs_minizip PREPEND "${PROJECT_SOURCE_DIR}/third_party/minizip-ng/")
 
 # minizip-ng, for ZIP archives, on the SDK's zlib, Zstandard and mbedTLS, and on libbz2 and liblzma.
 dos64_add_sdk_library(MINIZIP "${CMAKE_CURRENT_SOURCE_DIR}/minizip-ng"
-                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/minizip-ng/LICENSE" LIBRARIES LIBBZ2 LIBLZMA)
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/minizip-ng/LICENSE" LIBRARIES LIBBZ2 LIBLZMA
+                      DOCS ${docs_minizip})
 
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
