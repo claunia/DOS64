@@ -114,6 +114,11 @@ LIBLZMA, LIBLZ4 and EXPAT.
 |`\DEV`
 |libde265, another of the SDK's libraries, for programs that decode HEVC video.
 
+|LIBHEIF
+|`\DEV`
+|libheif, another of the SDK's libraries, for programs that read and write HEIF images, such as
+HEIC ones. It needs LIBDE265, LIBJPEG and LIBWEBP.
+
 |LIBJPEG
 |`\DEV`
 |libjpeg-turbo, another of the SDK's libraries, for programs that read and write JPEG images.

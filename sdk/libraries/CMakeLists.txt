@@ -227,6 +227,35 @@ dos64_add_sdk_library(LIBDE265 "${DESTINATION}"
                       LICENSES "${SOURCE}/COPYING"
                       CMAKE_ARGS -DENABLE_SDL=OFF -DENABLE_DECODER=OFF)
 
+# libheif, for HEIF images: HEIC, decoded by libde265, JPEG ones by libjpeg-turbo, and uncompressed ones, with
+# libsharpyuv for its colour conversion. DOS64 loads no libraries at run time, so its codecs are built in.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/libheif")
+set(DIRECTORIES CMakeLists.txt cmake libheif libheif.pc.in gnome)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/libheif/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/libheif/source")
+file(GLOB heif_patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${heif_patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+set(heif_options -DENABLE_PLUGIN_LOADING=OFF -DWITH_LIBDE265=ON -DWITH_LIBDE265_PLUGIN=OFF -DWITH_JPEG_DECODER=ON
+    -DWITH_JPEG_ENCODER=ON -DWITH_UNCOMPRESSED_CODEC=ON -DBUILD_TESTING=OFF -DBUILD_DOCUMENTATION=OFF
+    -DCMAKE_DISABLE_FIND_PACKAGE_Brotli=ON)
+# The libraries by their names, as its CMake package records them for programs that link it, and not as the files of
+# this build that CMake would find. libsharpyuv's header is libwebp's.
+list(APPEND heif_options -DLIBDE265_LIBRARY=de265 -DJPEG_LIBRARY=jpeg -DLIBSHARPYUV_LIBRARY=sharpyuv
+     "-DLIBSHARPYUV_INCLUDE_DIR=${DOS64_SYSROOT}/include/webp")
+
+foreach(option X265 X264 KVAZAAR UVG266 VVDEC VVENC OpenH264_DECODER DAV1D AOM_DECODER
+               AOM_ENCODER SvtEnc RAV1E OpenJPEG_ENCODER OpenJPEG_DECODER FFMPEG_DECODER OPENJPH_ENCODER
+               EXAMPLES GDK_PIXBUF)
+    list(APPEND heif_options -DWITH_${option}=OFF)
+endforeach()
+
+dos64_add_sdk_library(LIBHEIF "${DESTINATION}"
+                      LICENSES "${SOURCE}/COPYING"
+                      LIBRARIES LIBDE265 LIBJPEG LIBWEBP
+                      CMAKE_ARGS ${heif_options})
+
 # SQLite's library.
 dos64_add_sdk_library(LIBSQLITE "${CMAKE_CURRENT_SOURCE_DIR}/libsqlite"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/sqlite/LICENSE.md")

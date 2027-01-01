@@ -83,6 +83,8 @@ PKG does, and records so that PKG can upgrade and remove them:
   GIFLIB         giflib, the SDK's library for GIF images, in \DEV.
   LIBWEBP        libwebp, the SDK's library for WebP images, in \DEV.
   LIBDE265       libde265, the SDK's library that decodes HEVC video, in \DEV.
+  LIBHEIF        libheif, the SDK's library for HEIF and HEIC images, in \DEV.
+                 It needs LIBDE265, LIBJPEG and LIBWEBP.
   LIBJPEG        libjpeg-turbo, the SDK's library for JPEG images, in \DEV.
   LIBSQLITE      SQLite's library for SQL databases, in \DEV.
   LIBXML2        libxml2's library for XML and HTML, in \DEV.

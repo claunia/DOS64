@@ -1,0 +1,152 @@
+SPDX-License-Identifier: LGPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of the license of what it changes: see its COPYING.
+
+libheif on DOS64: it goes without <unistd.h>; the descriptor that
+heif_context_debug_dump_boxes_to_file() takes is a DOS64 handle; and the data of a file being written
+stays in memory, as DOS64 has no mkstemp(), and without powl().
+
+--- a/libheif/box.cc	2027-01-01 11:38:21.323080211 +0000
++++ b/libheif/box.cc	2027-01-01 11:38:21.323830092 +0000
+@@ -53,7 +53,9 @@
+ #endif
+ 
+ #if !defined(_WIN32)
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ #else
+ #include <fcntl.h>
+ #include <io.h>
+@@ -1765,16 +1767,22 @@
+ Box_iloc::~Box_iloc()
+ {
+   if (m_use_tmpfile) {
++#ifndef __DOS64__
+     unlink(m_tmp_filename);
++#endif
+   }
+ }
+ 
+ 
+ void Box_iloc::set_use_tmp_file(bool flag)
+ {
++#ifdef __DOS64__
++  flag = false;
++#endif
+   m_use_tmpfile = flag;
+   if (flag) {
+-#if !defined(_WIN32)
++#if defined(__DOS64__)
++#elif !defined(_WIN32)
+     strcpy(m_tmp_filename, "/tmp/libheif-XXXXXX");
+     m_tmpfile_fd = mkstemp(m_tmp_filename);
+ #else
+@@ -2088,7 +2096,9 @@
+   extent.length = data.size();
+ 
+   if (m_use_tmpfile && construction_method==0) {
+-#if !defined(_WIN32)
++#if defined(__DOS64__)
++    int cnt = -1;
++#elif !defined(_WIN32)
+     ssize_t cnt = ::write(m_tmpfile_fd, data.data(), data.size());
+ #else
+     // TODO Currently unused code. Implement when needed.
+@@ -2374,7 +2384,9 @@
+   }
+ 
+   if (m_use_tmpfile) {
++#ifndef __DOS64__
+     ::lseek(m_tmpfile_fd, 0, SEEK_SET);
++#endif
+   }
+ 
+   for (auto& item : m_items) {
+@@ -2387,7 +2399,9 @@
+ 
+         if (m_use_tmpfile) {
+           std::vector<uint8_t> data(extent.length);
+-#if !defined(_WIN32)
++#if defined(__DOS64__)
++          int cnt = -1;
++#elif !defined(_WIN32)
+           ssize_t cnt = ::read(m_tmpfile_fd, data.data(), extent.length);
+ #else
+           // TODO Currently unused code. Implement when needed.
+--- a/libheif/api/libheif/heif_library.cc	2027-01-01 11:38:21.325500264 +0000
++++ b/libheif/api/libheif/heif_library.cc	2027-01-01 11:38:21.325538537 +0000
+@@ -28,7 +28,9 @@
+ #include <io.h>
+ #else
+ 
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ 
+ #endif
+ 
+--- a/libheif/CMakeLists.txt	2027-01-01 11:38:21.326286392 +0000
++++ b/libheif/CMakeLists.txt	2027-01-01 11:38:21.326339750 +0000
+@@ -273,7 +273,11 @@
+ 
+ if (ZLIB_FOUND)
+     target_compile_definitions(heif PRIVATE HAVE_ZLIB=1)
+-    target_link_libraries(heif PRIVATE ZLIB::ZLIB)
++    if(CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++      target_link_libraries(heif PRIVATE z)
++    else()
++      target_link_libraries(heif PRIVATE ZLIB::ZLIB)
++    endif()
+ endif ()
+ 
+ if (Brotli_FOUND)
+--- a/libheif/mini.cc	2027-01-01 11:38:21.327214576 +0000
++++ b/libheif/mini.cc	2027-01-01 11:38:21.327337076 +0000
+@@ -94,7 +94,7 @@
+               heif_suberror_Invalid_mini_box,
+               "Reserved float bit_depth_log2 value 7 in MinimizedImageBox"};
+     }
+-    m_bit_depth = (uint8_t)powl(2, (bit_depth_log2)); // [16,32,64]
++    m_bit_depth = (uint8_t)(1 << bit_depth_log2); // [16,32,64]
+   }
+   else
+   {
+@@ -171,7 +171,7 @@
+                   heif_suberror_Invalid_mini_box,
+                   "Reserved float gainmap bit_depth_log2 value 7 in MinimizedImageBox"};
+         }
+-        m_gainmap_bit_depth = (uint8_t)powl(2, (bit_depth_log2));
++        m_gainmap_bit_depth = (uint8_t)(1 << bit_depth_log2);
+       }
+       else
+       {
+--- a/libheif/api/libheif/heif_context.cc	2027-01-01 11:38:21.328317571 +0000
++++ b/libheif/api/libheif/heif_context.cc	2027-01-01 11:38:21.328404662 +0000
+@@ -35,8 +35,12 @@
+ // for _write
+ #include <io.h>
+ #else
++#ifdef __DOS64__
++#include <dos64.h>
++#else
+ #include <unistd.h>
+ #endif
++#endif
+ 
+ 
+ heif_context* heif_context_alloc()
+@@ -232,8 +236,12 @@
+ #ifdef _WIN32
+   auto written = _write(fd, dump.c_str(), static_cast<unsigned int>(dump.size()));
+ #else
++#ifdef __DOS64__
++  auto written = dos64_write(fd, dump.c_str(), dump.size());
++#else
+   auto written = write(fd, dump.c_str(), dump.size());
+ #endif
++#endif
+   (void) written;
+ }
+ 

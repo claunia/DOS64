@@ -15985,3 +15985,14 @@ its CMake files do not look for a threads library, which DOS64 does not need. It
 by the processor. Upstream's tests of decoding, in the `libwebp-test-data` submodule, which nothing but the tests uses,
 run on DOS64 with `dwebp`, and their outputs have the listed MD5 sums. The submodule is at the last commit before
 the PGM sums changed for a release after 1.6.0.
+
+### D558: libheif is in the SDK with libde265, its codecs built in
+
+libheif 1.23.7, in the `LIBHEIF` package, and libde265 1.1.3, which decodes its HEVC, in `LIBDE265`, are built by their
+own CMake, on copies with DOS64's patches. DOS64 loads no libraries at run time, so libheif has no plugins: libde265,
+libjpeg-turbo's JPEG codec, its own uncompressed codec and libwebp's libsharpyuv are built in. HEIC is read, not
+written: kvazaar and x265, which encode HEVC, and the AV1 codecs of AVIF are not in the SDK. libheif's CMake package
+records the libraries it needs by name. One patch fixes libheif itself: a sequence's decoded image came with an
+`heif_error` of no message, which its API says every one has. libheif's own tests run on DOS64 as two programs, without
+those of the codecs it does not have; libde265 has none, and what both decode is compared with what builds of them for
+the host decode.

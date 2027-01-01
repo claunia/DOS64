@@ -236,6 +236,19 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/de265check/DE265CHK.EXE" DESTINATION TESTS/DE265CHK.EXE
                      DEPENDS sdk-program-de265check)
 
+    dos64_add_sdk_program(heifcheck "${PROJECT_SOURCE_DIR}/tests/sdk/heifcheck" HEIFCHEK.EXE LIBRARIES LIBHEIF)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/heifcheck/HEIFCHEK.EXE" DESTINATION TESTS/HEIFCHEK.EXE
+                     DEPENDS sdk-program-heifcheck)
+
+    # libheif's own tests.
+    dos64_add_sdk_program(heifsuite "${PROJECT_SOURCE_DIR}/tests/sdk/heifsuite" HEIFSUIT.EXE HEIFSUI2.EXE
+                          LIBRARIES LIBHEIF)
+
+    foreach(test IN ITEMS HEIFSUIT.EXE HEIFSUI2.EXE)
+        dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/heifsuite/${test}" DESTINATION TESTS/${test}
+                         DEPENDS sdk-program-heifsuite)
+    endforeach()
+
     dos64_add_sdk_program(jpegcheck "${PROJECT_SOURCE_DIR}/tests/sdk/jpegcheck" JPEGCHEK.EXE LIBRARIES LIBJPEG)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/jpegcheck/JPEGCHEK.EXE" DESTINATION TESTS/JPEGCHEK.EXE
                      DEPENDS sdk-program-jpegcheck)

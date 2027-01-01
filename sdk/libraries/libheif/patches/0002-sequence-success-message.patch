@@ -1,0 +1,20 @@
+SPDX-License-Identifier: LGPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of the license of what it changes: see its COPYING.
+
+libheif: heif_track_decode_next_image() succeeded with no message, where its API says that every heif_error
+has one, so that a program printing it, as libheif's own tests do, ended.
+
+--- a/libheif/api/libheif/heif_sequences.cc
++++ b/libheif/api/libheif/heif_sequences.cc
+@@ -219,7 +219,8 @@
+     *out_img = new heif_image();
+     (*out_img)->image = std::move(img);
+ 
+-    return {};
++    // A value-initialized heif_error has no message, which a caller may print, as every heif_error has one.
++    return heif_error_success;
+   });
+ }
+ 

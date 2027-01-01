@@ -349,6 +349,20 @@ chooses by the processor, and with threads. +
 HEVC is covered by patents in some countries. +
 Its encoder and its programs are not part of the package.
 
+=== libheif
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBHEIF, which needs LIBDE265, LIBJPEG and LIBWEBP
+Version:: 1.23.7
+Licence:: LGPL version 3 or later
+Headers:: `<libheif/heif.h>`, and `<libheif/heif_cxx.h>` for {cpp}
+Linking:: `-lheif -lde265 -ljpeg -lsharpyuv -lz`, with `CLANG++`, as it is written in {cpp}; in CMake,
+`find_package(libheif CONFIG REQUIRED)` and its `heif` target. pkg-config has it too.
+Manual:: https://github.com/strukturag/libheif/wiki
+On DOS64:: It reads HEIF images, HEIC ones among them, such as the photographs of iPhones, and reads and writes those
+coded as JPEG or uncompressed. Its codecs are built in, as DOS64 loads no libraries when a program runs. It does not
+write HEIC images, and reads no AVIF ones.
+
 === libjpeg-turbo
 
 [horizontal.entry,labelwidth=18]
