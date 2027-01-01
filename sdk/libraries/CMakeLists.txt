@@ -591,6 +591,25 @@ dos64_add_sdk_library(LIBOPUS "${PROJECT_SOURCE_DIR}/third_party/opus"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/opus/COPYING"
                       DOCS ${docs_libopus})
 
+# opusfile, which plays Ogg Opus files, on a copy of the release with DOS64's patch, by a CMake project of DOS64's.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/opusfile")
+set(DIRECTORIES src include opusfile.pc.in)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/opusfile/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/opusfile/source")
+file(GLOB opusfile_patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${opusfile_patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+set(docs_opusfile
+    README.md examples)
+list(TRANSFORM docs_opusfile PREPEND "${PROJECT_SOURCE_DIR}/third_party/opusfile/")
+
+dos64_add_sdk_library(OPUSFILE "${CMAKE_CURRENT_SOURCE_DIR}/opusfile"
+                      LICENSES "${SOURCE}/COPYING"
+                      LIBRARIES LIBOGG LIBOPUS
+                      CMAKE_ARGS "-DOPUSFILE_SOURCE=${DESTINATION}"
+                      DOCS ${docs_opusfile})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

@@ -1,0 +1,71 @@
+opusfile on DOS64: files are seeked with 64-bit offsets, op_fdopen() takes a DOS64 handle, the console cannot be
+seeked in, and op_freopen() closes and opens, as there is no freopen().
+
+--- a/src/stream.c
++++ b/src/stream.c
+@@ -19,7 +19,9 @@
+ #endif
+ 
+ #include "internal.h"
++#ifndef __DOS64__
+ #include <sys/types.h>
++#endif
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <errno.h>
+@@ -27,6 +29,10 @@
+ #if defined(_WIN32)
+ # include <io.h>
+ #endif
++#ifdef __DOS64__
++# include <dos64.h>
++# include <dos64/stdio.h>
++#endif
+ 
+ typedef struct OpusMemStream OpusMemStream;
+ 
+@@ -96,6 +102,10 @@
+   if(pos<0||_offset<-pos||_offset>OP_INT64_MAX-pos)return -1;
+   pos+=_offset;
+   return fsetpos((FILE *)_stream,(fpos_t *)&pos);
++#elif defined(__DOS64__)
++  /*long has 32 bits, and the console takes a seek without moving.*/
++  if(dos64_is_console(dos64_fileno((FILE *)_stream)))return -1;
++  return dos64_fseek64((FILE *)_stream,_offset,_whence);
+ #else
+   /*This function actually conforms to the SUSv2 and POSIX.1-2001, so we prefer
+      it except on Windows.*/
+@@ -111,6 +121,8 @@
+   opus_int64 pos;
+   OP_ASSERT(sizeof(pos)==sizeof(fpos_t));
+   return fgetpos((FILE *)_stream,(fpos_t *)&pos)?-1:pos;
++#elif defined(__DOS64__)
++  return dos64_ftell64((FILE *)_stream);
+ #else
+   /*This function actually conforms to the SUSv2 and POSIX.1-2001, so we prefer
+      it except on Windows.*/
+@@ -304,7 +316,11 @@
+ 
+ void *op_fdopen(OpusFileCallbacks *_cb,int _fd,const char *_mode){
+   FILE *fp;
++#ifdef __DOS64__
++  fp=dos64_fdopen(_fd,_mode);
++#else
+   fp=fdopen(_fd,_mode);
++#endif
+   if(fp!=NULL)*_cb=*op_get_file_callbacks(fp);
+   return fp;
+ }
+@@ -312,7 +328,11 @@
+ void *op_freopen(OpusFileCallbacks *_cb,const char *_path,const char *_mode,
+  void *_stream){
+   FILE *fp;
+-#if !defined(_WIN32)
++#if defined(__DOS64__)
++  /*DOS64's C library has no freopen(); the stream returned is the one to use.*/
++  fclose((FILE *)_stream);
++  fp=fopen(_path,_mode);
++#elif !defined(_WIN32)
+   fp=freopen(_path,_mode,(FILE *)_stream);
+ #else
+   fp=NULL;

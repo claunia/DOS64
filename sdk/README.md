@@ -23,7 +23,7 @@ target, `x86_64-pc-dos64`, linked against DOS64's own C and C++ libraries.
 |                               | `<expat.h>`), cJSON (`libcjson`, `libcjson_utils`, `cjson/*.h`), inih (`libinih`,
 |                               | `libINIReader`, `<ini.h>`), SQLite (`libsqlite3`,
 |                               | `<sqlite3.h>`), libxml2 (`libxml2`, `libxml2/libxml/*.h`) and minizip-ng
-|                               | (`libminizip`, `minizip/*.h`) and FreeType (`libfreetype`, `freetype2/ft2build.h`), HarfBuzz (`libharfbuzz`, `harfbuzz/hb.h`), libogg (`libogg`, `ogg/ogg.h`), libvorbis (`libvorbis`, `vorbis/*.h`), libFLAC (`flac`, `FLAC/*.h`, `FLAC++/*.h`), libopus (`opus`, `opus/*.h`)
+|                               | (`libminizip`, `minizip/*.h`) and FreeType (`libfreetype`, `freetype2/ft2build.h`), HarfBuzz (`libharfbuzz`, `harfbuzz/hb.h`), libogg (`libogg`, `ogg/ogg.h`), libvorbis (`libvorbis`, `vorbis/*.h`), libFLAC (`flac`, `FLAC/*.h`, `FLAC++/*.h`), libopus (`opus`, `opus/*.h`), opusfile (`opusfile`, `opus/opusfile.h`)
 | `samples`                     | `hello` (C), `hellocpp` (C++), `helloasm` (x86-64 assembly), `driver` and some twenty
 |                               | more samples of DOS64's API, each in its directory; `README.TXT` lists them
 
@@ -33,7 +33,7 @@ keeps its own license, whose terms a program that links it follows: mbedTLS Apac
 zlib-ng and minizip-ng the zlib license, liblzma 0BSD, liblz4 and libarchive BSD-2-Clause, PCRE2 BSD-3-Clause, Brotli,
 inih BSD-3-Clause, Expat, cJSON and libxml2 MIT, SQLite is in the public domain, libbz2
 FreeType the FreeType License,
-HarfBuzz the old MIT license, libogg, libvorbis, libFLAC and libopus BSD-3-Clause, bzip2's and liblzo2 the GPL, version 2 or later, which then
+HarfBuzz the old MIT license, libogg, libvorbis, libFLAC, libopus and opusfile BSD-3-Clause, bzip2's and liblzo2 the GPL, version 2 or later, which then
 covers the programs that link it. Their texts are in `sysroot/share/licenses`.
 
 ## Requirements
@@ -157,6 +157,8 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   libFLAC and libFLAC++ 1.5.0, for FLAC sound, in `LIBFLAC`, which needs `LIBOGG`: link `FLAC++`, `FLAC`, `ogg`.
   FLAC's programs are the `FLAC` package's.
   libopus 1.6.1, for Opus sound, in `LIBOPUS`: link `opus`.
+  opusfile 0.12, for Ogg Opus files, in `OPUSFILE`, which needs `LIBOGG` and `LIBOPUS`: link `opusfile`, `opus`,
+  `ogg`.
 - **`long`** is 32 bits wide, as on Windows; `wchar_t` is 32 bits wide, as on Unix.
 
 ## Programs in assembly

@@ -56,7 +56,7 @@ log="$state/$name.log"
 libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cjson inih
     pdcurses libpng giflib libwebp libjpeg
     libdav1d libaom libde265 libkvazaar libavif libheif libsqlite libxml2 minizip
-    freetype harfbuzz libogg libvorbis libflac libopus)
+    freetype harfbuzz libogg libvorbis libflac libopus opusfile)
 selected=()
 
 for argument in "$@"; do
@@ -219,6 +219,8 @@ want libvorbis && cmake+=('find_package(Vorbis CONFIG REQUIRED)' 'add_executable
     'target_link_libraries(vo Vorbis::vorbisenc Vorbis::vorbisfile m)')
 want libflac && cmake+=('find_package(FLAC CONFIG REQUIRED)' 'add_executable(fl flactest.cpp)'
     'target_link_libraries(fl FLAC::FLAC++)')
+want opusfile && cmake+=('find_package(OpusFile CONFIG REQUIRED)' 'add_executable(op optest.c)'
+    'target_link_libraries(op OpusFile::opusfile)')
 want minizip && cmake+=('find_package(minizip REQUIRED)' 'add_executable(mz mztest.c)'
     'target_link_libraries(mz MINIZIP::minizip)')
 want liblzma && cmake+=('find_package(LibLZMA REQUIRED)' 'add_executable(lz lzmatest.c)'
@@ -377,6 +379,10 @@ want libflac && host+=('C:\TESTS\FLACTEST KEEP > AUX'
     'C:\APPS\BIN\FLAC -s -d -c - < W2.FLA > W2.WAV' 'FC /B W.WAV W2.WAV > NUL && ECHO flac brings the sound back > AUX'
     'C:\APPS\BIN\METAFLAC --set-tag=ARTIST=DOS64 W2.FLA' 'C:\APPS\BIN\METAFLAC --show-tag=ARTIST W2.FLA > AUX') &&
     clang+=('CALL CLANG++ -o FL.EXE FLACTEST.CPP -lFLAC++ -lFLAC -logg >& AUX' 'FL KEEP > AUX') && built+=('B\FL KEEP > AUX')
+# libopus is checked with opusfile, which reads what it encodes.
+want opusfile && host+=('C:\TESTS\OPTEST KEEP > AUX') &&
+    clang+=('CLANG -o OP.EXE OPTEST.C -IC:\DEV\INCLUDE\OPUS -lopusfile -lopus -logg -lm >& AUX' 'OP KEEP > AUX') &&
+    built+=('B\OP KEEP > AUX')
 want minizip && host+=('C:\TESTS\MZTEST KEEP > AUX') &&
     clang+=('MD MZ'
         'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz >& AUX'
@@ -643,6 +649,7 @@ mcopy -o -i "$boot@@1M" "$root/third_party/fonts/Arimo-Regular.ttf" ::/BZ/ARIMO.
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/oggtest/oggtest.c" ::/BZ/oggtest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/vorbistest/vorbistest.c" ::/BZ/vorbistest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/flactest/flactest.cpp" ::/BZ/flactest.cpp
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/optest/optest.c" ::/BZ/optest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/arctest/arctest.c" ::/BZ/arctest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/pcretest/pcretest.c" ::/BZ/pcretest.c
 printf 'alpha\r\nbeta\r\n' >"$state/$name-pg-a.txt"
@@ -979,6 +986,7 @@ want libflac && check "and libFLAC's" LIB-HOST LIB-LIST '^flactest: ok'
 want libflac && check "FLAC.EXE encodes on threads and tests" LIB-HOST LIB-LIST '^flac tests what its wildcards name'
 want libflac && check "and brings the sound back, redirected" LIB-HOST LIB-LIST '^flac brings the sound back'
 want libflac && check "and METAFLAC.EXE tags it" LIB-HOST LIB-LIST '^ARTIST=DOS64'
+want opusfile && check "and opusfile's" LIB-HOST LIB-LIST '^optest: ok'
 want minizip && check "and minizip-ng's" LIB-HOST LIB-LIST '^mztest: ok'
 want minizip && check "MINIZIP.EXE extracts what it archived" LIB-HOST LIB-LIST '^minizip extracts what it archived'
 want minizip && check "and with AES a wildcard's files" LIB-HOST LIB-LIST '^and with AES'
@@ -1012,6 +1020,7 @@ want libogg && check "and libogg's" LIB-LIST LIB-CLANG '^ *LIBOGG '
 want libvorbis && check "and libvorbis's" LIB-LIST LIB-CLANG '^ *LIBVORBIS '
 want libflac && check "and libFLAC's" LIB-LIST LIB-CLANG '^ *LIBFLAC '
 want libopus && check "and libopus's" LIB-LIST LIB-CLANG '^ *LIBOPUS '
+want opusfile && check "and opusfile's" LIB-LIST LIB-CLANG '^ *OPUSFILE '
 want minizip && check "and minizip-ng's" LIB-LIST LIB-CLANG '^ *MINIZIP '
 want libbz2 && check "the package is installed" LIB-LIST LIB-CLANG '^ *LIBBZ2 '
 want libbz2 && check "the header is the library's" LIB-LIST LIB-CLANG 'BZLIB\.H.*LIBBZ2|LIBBZ2.*BZLIB\.H'
@@ -1046,6 +1055,7 @@ want harfbuzz && check "and HarfBuzz" LIB-CLANG LIB-CMAKE '^hbtest: ok'
 want libogg && check "and libogg" LIB-CLANG LIB-CMAKE '^oggtest: ok'
 want libvorbis && check "and libvorbis" LIB-CLANG LIB-CMAKE '^vorbistest: ok'
 want libflac && check "and libFLAC" LIB-CLANG LIB-CMAKE '^flactest: ok'
+want opusfile && check "and opusfile" LIB-CLANG LIB-CMAKE '^optest: ok'
 want minizip && check "and minizip-ng" LIB-CLANG LIB-CMAKE '^mztest: ok'
 want libbz2 && check "CMake finds it" LIB-CMAKE LIB-TAR '^bz2test: ok'
 want zlib-ng && check "and zlib-ng" LIB-CMAKE LIB-TAR '^zngtest: ok'
@@ -1077,6 +1087,7 @@ want harfbuzz && check "and HarfBuzz" LIB-CMAKE LIB-TAR '^hbtest: ok'
 want libogg && check "and libogg" LIB-CMAKE LIB-TAR '^oggtest: ok'
 want libvorbis && check "and libvorbis" LIB-CMAKE LIB-TAR '^vorbistest: ok'
 want libflac && check "and libFLAC" LIB-CMAKE LIB-TAR '^flactest: ok'
+want opusfile && check "and opusfile" LIB-CMAKE LIB-TAR '^optest: ok'
 want minizip && check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-TAR '^mztest: ok'
 want libarchive && check "CMake lists libarchive's archive" LIB-TAR LIB-DEBUG '^SRC/READONLY\.TXT'
 want libarchive && check "and extracts its own" LIB-TAR LIB-DEBUG '^CMake extracts the same'
@@ -1241,6 +1252,7 @@ want libvorbis && expect "and libvorbis" has with DEV/LIB/libvorbis.a
 want libflac && expect "and libFLAC" has with DEV/LIB/libFLAC.a
 want libflac && expect "and FLAC.EXE" has with APPS/BIN/FLAC.EXE
 want libopus && expect "and libopus" has with DEV/LIB/libopus.a
+want opusfile && expect "and opusfile" has with DEV/LIB/libopusfile.a
 want minizip && expect "and minizip-ng" has with DEV/LIB/libminizip.a
 want minizip && expect "and MINIZIP.EXE" has with DEV/BIN/MINIZIP.EXE
 want libsqlite && expect "and SQLite" has with DEV/LIB/libsqlite3.a
@@ -1265,6 +1277,12 @@ if want libflac && command -v ffmpeg >/dev/null; then
         expect "ffmpeg decodes $file" ffmpeg -v error -xerror -i "$state/$name-$file" -f null -
         rm -f "$state/$name-$file"
     done
+fi
+
+if want opusfile && command -v ffmpeg >/dev/null; then
+    mcopy -n -Q -i "$boot@@1M" ::/BZ/TONE.OPS "$state/$name-tone.opus"
+    expect "ffmpeg decodes TONE.OPS" ffmpeg -v error -xerror -i "$state/$name-tone.opus" -f null -
+    rm -f "$state/$name-tone.opus"
 fi
 
 if want minizip && command -v 7z >/dev/null; then

@@ -627,4 +627,17 @@ Linking:: `-IC:\DEV\INCLUDE\OPUS -lopus -lm`; in CMake, `find_package(Opus CONFI
 pkg-config's `opus`.
 Manual:: In `\DEV\DOCS\LIBOPUS`, and https://opus-codec.org/docs/
 On DOS64:: The library is there as upstream configures it, without its neural network extensions. It codes packets of
-sound, not files.
+sound: Ogg Opus files are read with opusfile.
+
+=== opusfile
+
+[horizontal.entry,labelwidth=18]
+Package:: OPUSFILE, which needs LIBOGG and LIBOPUS
+Version:: 0.12
+Licence:: BSD-3-Clause
+Headers:: `<opusfile.h>`, in `\DEV\INCLUDE\OPUS`.
+Linking:: `-IC:\DEV\INCLUDE\OPUS -lopusfile -lopus -logg -lm`; in CMake, `find_package(OpusFile CONFIG)` and its
+`OpusFile::opusfile` target; or pkg-config's `opusfile`.
+Manual:: In `\DEV\DOCS\OPUSFILE`, with examples, and https://opus-codec.org/docs/
+On DOS64:: It reads, decodes and seeks in files and memory. `op_fdopen` takes a DOS64 handle. The library that reads
+over HTTP, libopusurl, with `op_open_url` and its relations, is not there.

@@ -180,3 +180,7 @@
 	path = third_party/opus
 	url = https://github.com/xiph/opus.git
 	shallow = true
+[submodule "third_party/opusfile"]
+	path = third_party/opusfile
+	url = https://github.com/xiph/opusfile.git
+	shallow = true
