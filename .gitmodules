@@ -104,3 +104,7 @@
 	path = third_party/cjson
 	url = https://github.com/DaveGamble/cJSON.git
 	shallow = true
+[submodule "third_party/inih"]
+	path = third_party/inih
+	url = https://github.com/benhoyt/inih.git
+	shallow = true
