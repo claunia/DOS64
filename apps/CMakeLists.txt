@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # This file is part of DOS64.
-# Copyright (c) 2026 Natalia Portillo.
+# Copyright (c) 2026-2027 Natalia Portillo.
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -108,6 +108,25 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(sqlite "${CMAKE_CURRENT_SOURCE_DIR}/sqlite" SQLITE3.EXE LIBRARIES LIBSQLITE)
     dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/sqlite/SQLITE3.EXE" DESTINATION APPS/BIN/SQLITE3.EXE
                      DEPENDS sdk-program-sqlite)
+
+    # XZ Utils' programs, additional ones in \APPS\BIN with their own package (D247, D566), also as the names upstream
+    # links to xz, which it tells apart by (D256). Their manual pages are in \APPS\XZ.
+    dos64_add_sdk_program(xz "${CMAKE_CURRENT_SOURCE_DIR}/xz" XZ.EXE XZDEC.EXE LZMADEC.EXE LZMAINFO.EXE)
+
+    foreach(name XZ UNXZ XZCAT LZMA UNLZMA LZCAT)
+        dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/xz/XZ.EXE" DESTINATION APPS/BIN/${name}.EXE
+                         DEPENDS sdk-program-xz)
+    endforeach()
+
+    foreach(name XZDEC LZMADEC LZMAINFO)
+        dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/xz/${name}.EXE" DESTINATION APPS/BIN/${name}.EXE
+                         DEPENDS sdk-program-xz)
+    endforeach()
+
+    foreach(page xz/xz.1 xzdec/xzdec.1 lzmainfo/lzmainfo.1)
+        get_filename_component(name "${page}" NAME)
+        dos64_stage_file(FILE "${PROJECT_SOURCE_DIR}/third_party/xz/src/${page}" DESTINATION APPS/XZ/${name})
+    endforeach()
 
     # bzip2, also as BUNZIP2 and BZCAT, which it tells apart by its name, as on Unix where they are its links.
     dos64_add_sdk_program(bzip2 "${CMAKE_CURRENT_SOURCE_DIR}/bzip2" BZIP2.EXE)

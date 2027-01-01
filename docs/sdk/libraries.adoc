@@ -147,7 +147,8 @@ Manual:: https://tukaani.org/xz/liblzma-api/, made from the header's comments.
 On DOS64:: It compresses and expands `.xz` and `.lzma` data, with all its filters and checks, and expands lzip's. It is
 built without threads: `lzma_stream_encoder_mt`, `lzma_stream_decoder_mt` and `lzma_cputhreads`, which `<lzma.h>` still
 declares, are not in the library. `lzma_physmem` gives the memory that DOS64 manages. The library works on memory only:
-a program reads and writes the files itself.
+a program reads and writes the files itself. XZ Utils' programs, such as `XZ.EXE`, are in the `XZ` package, not in
+this one.
 
 === liblz4
 

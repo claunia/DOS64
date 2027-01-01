@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * This file is part of DOS64.
- * Copyright (c) 2026 Natalia Portillo.
+ * Copyright (c) 2026-2027 Natalia Portillo.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -187,7 +187,7 @@ TEST(MkpkgDefinition, RepositoryDefinitions)
     for(const char *name :
         {"DOS64", "DEMOS", "SDK", "TESTS", "LIBBZ2", "ZLIB-NG", "LIBLZMA", "LIBLZ4", "LIBLZO", "BROTLI",
          "LIBARCHIVE", "PCRE2", "EXPAT", "LIBXML2", "CJSON", "INIH", "PDCURSES", "LIBPNG", "GIFLIB", "LIBWEBP",
-         "LIBJPEG", "LIBSQLITE", "SQLITE", "MINIZIP",
+         "LIBJPEG", "LIBSQLITE", "SQLITE", "XZ", "MINIZIP",
          "LIBDE265", "LIBHEIF", "LIBDAV1D", "LIBAOM", "LIBKVAZAAR", "LIBAVIF"})
     {
         std::ifstream     in(std::string(DOS64_SOURCE_DIR) + "/packages/" + name + ".INI");

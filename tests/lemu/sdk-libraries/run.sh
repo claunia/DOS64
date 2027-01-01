@@ -343,7 +343,18 @@ want minizip && host+=('C:\TESTS\MZTEST KEEP > AUX') &&
     clang+=('MD MZ'
         'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz >& AUX'
         'CD MZ' '..\MZ > AUX' 'CD ..') && built+=('CD MZ' '..\B\MZ > AUX' 'CD ..')
-want liblzma && host+=('C:\TESTS\LZMATEST KEEP > AUX') &&
+# The XZ package's programs, which come with liblzma's check.
+want liblzma && host+=('C:\TESTS\LZMATEST KEEP > AUX'
+    'COPY C:\TESTS\LZMATEST.EXE X.BIN > NUL' 'C:\APPS\BIN\XZ -k X.BIN'
+    'C:\APPS\BIN\XZDEC < X.BIN.xz > X.OUT' 'FC /B X.OUT X.BIN > NUL && ECHO xz keeps its input and xzdec expands it > AUX'
+    'C:\APPS\BIN\XZ -c < X.BIN > Y.xz' 'C:\APPS\BIN\XZCAT Y.xz > Y.OUT'
+    'FC /B Y.OUT X.BIN > NUL && ECHO xz reads and writes redirected data > AUX'
+    'COPY X.BIN W.BIN > NUL' 'C:\APPS\BIN\XZ W.BIN'
+    'IF NOT EXIST W.BIN IF EXIST W.BIN.xz ECHO xz replaces its input > AUX'
+    'C:\APPS\BIN\UNXZ W.BIN.xz' 'FC /B W.BIN X.BIN > NUL && ECHO unxz brings it back > AUX'
+    'C:\APPS\BIN\LZMA -c < X.BIN > X.lzma' 'C:\APPS\BIN\LZMADEC < X.lzma > L.OUT'
+    'FC /B L.OUT X.BIN > NUL && ECHO lzmadec expands what lzma wrote > AUX'
+    'C:\APPS\BIN\LZMAINFO X.lzma >& AUX' 'C:\APPS\BIN\XZ -l X?.BIN.xz Y.xz >& AUX') &&
     clang+=('CLANG -o LZ.EXE LZMATEST.C -llzma >& AUX' 'LZ > AUX') && built+=('B\LZ > AUX')
 want liblz4 && host+=('C:\TESTS\LZ4TEST KEEP > AUX') &&
     clang+=('CLANG -o L4.EXE LZ4TEST.C -llz4 >& AUX' 'L4 KEEP > AUX') && built+=('B\L4 KEEP > AUX')
@@ -561,6 +572,13 @@ want zlib-ng && check "and zlib-ng's" LIB-HOST LIB-LIST '^zngtest: ok'
 want zlib-ng && check "MINIGZIP.EXE works on redirected data" LIB-HOST LIB-LIST '^minigzip reads and writes redirected'
 want zlib-ng && check "and MINIDEFLATE.EXE" LIB-HOST LIB-LIST '^and minideflate does so too'
 want liblzma && check "and liblzma's" LIB-HOST LIB-LIST '^lzmatest: ok'
+want liblzma && check "XZ.EXE and XZDEC.EXE" LIB-HOST LIB-LIST '^xz keeps its input and xzdec expands it'
+want liblzma && check "XZ on redirected data, XZCAT too" LIB-HOST LIB-LIST '^xz reads and writes redirected data'
+want liblzma && check "XZ replaces its input" LIB-HOST LIB-LIST '^xz replaces its input'
+want liblzma && check "and UNXZ brings it back" LIB-HOST LIB-LIST '^unxz brings it back'
+want liblzma && check "LZMA and LZMADEC.EXE" LIB-HOST LIB-LIST '^lzmadec expands what lzma wrote'
+want liblzma && check "LZMAINFO.EXE" LIB-HOST LIB-LIST 'Uncompressed size:'
+want liblzma && check "XZ lists files its wildcards name" LIB-HOST LIB-LIST '^ *[0-9]+ +[0-9]+ .*totals|Y\.xz'
 want liblz4 && check "and liblz4's" LIB-HOST LIB-LIST '^lz4test: ok'
 want liblzo && check "and liblzo2's" LIB-HOST LIB-LIST '^lzotest: ok'
 want brotli && check "and Brotli's" LIB-HOST LIB-LIST '^brtest: ok'
@@ -872,6 +890,7 @@ want libbz2 && expect "and BZIP2RECOVER.EXE" has with DEV/BIN/BZIP2RECOVER.EXE
 want zlib-ng && expect "and zlib-ng" has with DEV/LIB/libz-ng.a
 want zlib-ng && expect "and MINIGZIP.EXE" has with DEV/BIN/MINIGZIP.EXE
 want liblzma && expect "and liblzma" has with DEV/LIB/liblzma.a
+want liblzma && expect "and XZ.EXE" has with APPS/BIN/XZ.EXE
 want liblz4 && expect "and liblz4" has with DEV/LIB/liblz4.a
 want liblzo && expect "and liblzo2" has with DEV/LIB/liblzo2.a
 want brotli && expect "and Brotli" has with DEV/LIB/libbrotlienc.a

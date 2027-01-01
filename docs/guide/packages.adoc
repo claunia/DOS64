@@ -161,6 +161,12 @@ HEIC and AVIF ones. It needs `LIBDE265`, `LIBKVAZAAR`, `LIBDAV1D`, `LIBAOM`, `LI
 |SQLite's shell, `SQLITE3`, which creates, queries and changes SQL databases in files. It is a program of its own, not
 part of DOS64: type `.help` in it for its commands.
 
+|XZ
+|`\APPS\BIN`
+|XZ Utils' programs, which compress and expand `.xz` and `.lzma` files: `XZ`, also as `UNXZ`, `XZCAT`, `LZMA`, `UNLZMA`
+and `LZCAT`, and `XZDEC`, `LZMADEC` and `LZMAINFO`. Their manual pages are in `\APPS\XZ`; `XZ --long-help` lists
+XZ's options.
+
 |DOCS
 |`\DOS64\DOCS`
 |DOS64's manuals as PDF files: this User's Guide, the SDK's, the C and C{pp} libraries', the DDK's, the guide to

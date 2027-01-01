@@ -29,7 +29,8 @@ What it expects:
    and not, and extracts them with their names, dates and attributes; names in code page 437, the old minizip API and
    published vectors of its cryptography are right. The host's 7-Zip, when it is there, reads the archives too.
    `\TESTS\LZMATEST` says `lzmatest: ok`: liblzma's `.xz` and `.lzma` data comes back the same, its checksums are the
-   published ones, and damaged data is refused. The host's xz, when it is there, reads its files too.
+   published ones, and damaged data is refused. The host's xz, when it is there, reads its files too. The XZ package's
+   `XZ`, `UNXZ`, `XZCAT`, `LZMA`, `XZDEC`, `LZMADEC` and `LZMAINFO` compress, expand and list files and redirected data.
    `\TESTS\LZ4TEST` says `lz4test: ok`: liblz4's blocks, frames and files come back the same, a file is read out of
    order, and damaged data is refused. The host's lz4, when it is there, reads its file too.
    `\TESTS\LZOTEST` says `lzotest: ok`: liblzo2's algorithms make the same data as LZO's own build does on Linux, it

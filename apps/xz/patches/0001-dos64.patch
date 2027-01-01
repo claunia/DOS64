@@ -1,0 +1,244 @@
+SPDX-License-Identifier: 0BSD
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of XZ Utils' own license for these files, 0BSD: see its COPYING.0BSD.
+
+XZ Utils' programs on DOS64's API, without POSIX (D111), beside their Unix and Windows code: DOS64 is among the
+DOS-like systems, whose paths have either slash or a drive letter; consoles are told by dos64_is_console(), standard
+input and output are made binary with dos64_set_binary(), the time is ISO C's, suffixes are compared without case,
+and wildcards, which COMMAND.COM leaves to programs, are expanded with dos64_expand_arguments(). xz's files and
+Ctrl-C are DOS64's own sources.
+
+--- a/src/common/tuklib_common.h
++++ b/src/common/tuklib_common.h
+@@ -88,7 +88,8 @@
+ #endif
+ 
+ #if (defined(_WIN32) && !defined(__CYGWIN__)) \
+-		|| defined(__OS2__) || defined(__MSDOS__)
++		|| defined(__OS2__) || defined(__MSDOS__) \
++		|| defined(__DOS64__)
+ #	define TUKLIB_DOSLIKE 1
+ #endif
+ 
+--- a/src/xz/private.h
++++ b/src/xz/private.h
+@@ -14,14 +14,20 @@
+ 
+ #include "lzma.h"
+ 
+-#include <sys/types.h>
+-#include <sys/stat.h>
++#ifdef __DOS64__
++#	include <dos64.h>
++#	include <dos64/stdio.h>
++#	define fileno dos64_fileno
++#else
++#	include <sys/types.h>
++#	include <sys/stat.h>
++#endif
+ #include <errno.h>
+ #include <signal.h>
+ #include <locale.h>
+ #include <stdio.h>
+ 
+-#ifndef _MSC_VER
++#if !defined(_MSC_VER) && !defined(__DOS64__)
+ #	include <unistd.h>
+ #endif
+ 
+--- a/src/xz/file_io.h
++++ b/src/xz/file_io.h
+@@ -25,6 +25,15 @@
+ #	define stat _stat64
+ #	define fstat _fstat64
+ #	define off_t __int64
++#endif
++
++
++#ifdef __DOS64__
++/// What is kept of a file: its size, times and attributes, and no more.
++struct dos64_stat {
++	int64_t st_size;
++	dos64_file_info info;
++};
+ #endif
+ 
+ 
+@@ -78,13 +87,18 @@
+ 	/// This is used only if dest_try_sparse is true. This holds the
+ 	/// number of zero bytes we haven't written out, because we plan
+ 	/// to make that byte range a sparse chunk.
+-	off_t dest_pending_sparse;
+-
++	int64_t dest_pending_sparse;
++
++#ifdef __DOS64__
++	/// What is known of the source file.
++	struct dos64_stat src_st;
++#else
+ 	/// Stat of the source file.
+ 	struct stat src_st;
+ 
+ 	/// Stat of the destination file.
+ 	struct stat dest_st;
++#endif
+ 
+ } file_pair;
+ 
+--- a/src/xz/signals.h
++++ b/src/xz/signals.h
+@@ -20,7 +20,8 @@
+ extern void signals_init(void);
+ 
+ 
+-#if (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__VMS)
++#if (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__VMS) \
++		|| defined(__DOS64__)
+ #	define signals_block() do { } while (0)
+ #	define signals_unblock() do { } while (0)
+ #else
+--- a/src/xz/mytime.c
++++ b/src/xz/mytime.c
+@@ -13,6 +13,8 @@
+ 
+ #if defined(MYTHREAD_VISTA) || defined(_MSC_VER)
+ 	// Nothing
++#elif defined(__DOS64__)
++#	include <time.h>
+ #elif defined(HAVE_CLOCK_GETTIME) \
+ 		&& (!defined(__MINGW32__) || defined(MYTHREAD_POSIX))
+ #	include <time.h>
+@@ -58,6 +60,11 @@
+ 	// than WinVista. If the threading method needs WinVista anyway,
+ 	// there's no reason to avoid a WinVista API here either.
+ 	return GetTickCount64();
++
++#elif defined(__DOS64__)
++	struct timespec tv;
++	timespec_get(&tv, TIME_UTC);
++	return (uint64_t)tv.tv_sec * 1000 + (uint64_t)(tv.tv_nsec / 1000000);
+ 
+ #elif defined(HAVE_CLOCK_GETTIME) \
+ 		&& (!defined(__MINGW32__) || defined(MYTHREAD_POSIX))
+--- a/src/xz/util.c
++++ b/src/xz/util.c
+@@ -283,6 +283,8 @@
+ 	// console or not. We do not care about the value of mode since we
+ 	// do not plan to use any further Windows console functions.
+ 	return GetConsoleMode((HANDLE)handle, &mode);
++#elif defined(__DOS64__)
++	return dos64_is_console(fd);
+ #else
+ 	return isatty(fd);
+ #endif
+--- a/src/xz/suffix.c
++++ b/src/xz/suffix.c
+@@ -22,6 +22,8 @@
+ #	endif
+ #	ifdef _MSC_VER
+ #		define suffix_strcmp _stricmp
++#	elif defined(__DOS64__)
++#		define suffix_strcmp dos64_stricmp
+ #	else
+ #		define suffix_strcmp strcasecmp
+ #	endif
+--- a/src/xz/main.c
++++ b/src/xz/main.c
+@@ -162,6 +162,12 @@
+ {
+ #if defined(_WIN32) && !defined(__CYGWIN__)
+ 	InitializeCriticalSection(&exit_status_cs);
++#endif
++
++#ifdef __DOS64__
++	argc = dos64_expand_arguments(argc, argv, "-", &argv);
++	if (argc < 0)
++		return EXIT_FAILURE;
+ #endif
+ 
+ 	// Set up the progname variable needed for messages.
+--- a/src/xzdec/xzdec.c
++++ b/src/xzdec/xzdec.c
+@@ -17,7 +17,7 @@
+ #include <locale.h>
+ #include <stdio.h>
+ 
+-#ifndef _MSC_VER
++#if !defined(_MSC_VER) && !defined(__DOS64__)
+ #	include <unistd.h>
+ #endif
+ 
+@@ -39,7 +39,10 @@
+ #include "tuklib_mbstr_nonprint.h"
+ #include "tuklib_exit.h"
+ 
+-#ifdef TUKLIB_DOSLIKE
++#ifdef __DOS64__
++#	include <dos64.h>
++#	include <dos64/stdio.h>
++#elif defined(TUKLIB_DOSLIKE)
+ #	include <fcntl.h>
+ #	include <io.h>
+ #	ifdef _MSC_VER
+@@ -385,6 +388,12 @@
+ main(int argc, char **argv)
+ {
+ 	// Initialize progname which will be used in error messages.
++#ifdef __DOS64__
++	argc = dos64_expand_arguments(argc, argv, "-", &argv);
++	if (argc < 0)
++		return EXIT_FAILURE;
++#endif
++
+ 	tuklib_progname_init(argv);
+ 
+ #ifdef HAVE_PLEDGE
+@@ -431,7 +440,10 @@
+ 	lzma_stream strm = LZMA_STREAM_INIT;
+ 
+ 	// Some systems require setting stdin and stdout to binary mode.
+-#ifdef TUKLIB_DOSLIKE
++#ifdef __DOS64__
++	dos64_set_binary(stdin, 1);
++	dos64_set_binary(stdout, 1);
++#elif defined(TUKLIB_DOSLIKE)
+ 	setmode(fileno(stdin), O_BINARY);
+ 	setmode(fileno(stdout), O_BINARY);
+ #endif
+--- a/src/lzmainfo/lzmainfo.c
++++ b/src/lzmainfo/lzmainfo.c
+@@ -21,7 +21,10 @@
+ #include "tuklib_mbstr_wrap.h"
+ #include "tuklib_exit.h"
+ 
+-#ifdef TUKLIB_DOSLIKE
++#ifdef __DOS64__
++#	include <dos64.h>
++#	include <dos64/stdio.h>
++#elif defined(TUKLIB_DOSLIKE)
+ #	include <fcntl.h>
+ #	include <io.h>
+ #endif
+@@ -194,12 +197,20 @@
+ extern int
+ main(int argc, char **argv)
+ {
++#ifdef __DOS64__
++	argc = dos64_expand_arguments(argc, argv, "-", &argv);
++	if (argc < 0)
++		return EXIT_FAILURE;
++#endif
++
+ 	tuklib_progname_init(argv);
+ 	tuklib_gettext_init(PACKAGE, LOCALEDIR);
+ 
+ 	parse_args(argc, argv);
+ 
+-#ifdef TUKLIB_DOSLIKE
++#ifdef __DOS64__
++	dos64_set_binary(stdin, 1);
++#elif defined(TUKLIB_DOSLIKE)
+ 	setmode(fileno(stdin), O_BINARY);
+ #endif
+ 
