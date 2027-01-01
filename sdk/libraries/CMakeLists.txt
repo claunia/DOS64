@@ -146,6 +146,10 @@ dos64_add_sdk_library(EXPAT "${CMAKE_CURRENT_SOURCE_DIR}/expat"
 dos64_add_sdk_library(CJSON "${CMAKE_CURRENT_SOURCE_DIR}/cjson"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/cjson/LICENSE")
 
+# inih's libraries, for INI files.
+dos64_add_sdk_library(INIH "${CMAKE_CURRENT_SOURCE_DIR}/inih"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/inih/LICENSE.txt")
+
 # libarchive, for archives of many formats, on the SDK's zlib, Zstandard and mbedTLS, and on libbz2, liblzma, liblz4 and
 # Expat.
 dos64_add_sdk_library(LIBARCHIVE "${CMAKE_CURRENT_SOURCE_DIR}/libarchive"

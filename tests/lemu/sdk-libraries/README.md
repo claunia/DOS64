@@ -2,8 +2,8 @@
 
 Each of the SDK's optional libraries (`sdk/libraries`, D533) is a package of its own, which puts it in `\DEV` beside
 the SDK. `run.sh` checks by itself the packages and SETUP with the first of them, LIBBZ2, and that programs use
-ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE, PCRE2, EXPAT, CJSON, LIBXML2 and
-MINIZIP:
+ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE, PCRE2, EXPAT, CJSON, INIH,
+LIBXML2 and MINIZIP:
 
     tests/lemu/sdk-libraries/run.sh
 
@@ -42,6 +42,9 @@ What it expects:
    `\TESTS\CJSONTEST` says `cjsontest: ok`: cJSON reads, changes and prints a document, keeps numbers and UTF-8 as they
    were, writes and reads a file, refuses what is wrong at its place, and points into and patches a document. In
    `\CJSON`, with cJSON's test documents, each of its own tests, in `\TESTS\CJSON`, passes.
+   `\TESTS\INITEST` and `\TESTS\INIRTEST` say `initest: ok` and `inirtest: ok`: inih reads INI files with CR LF,
+   and INIReader gives their values by type. In `\INIH`, with inih's tests and examples, each of its own test programs,
+   in `\TESTS\INIH`, writes what its baseline has.
    `\TESTS\XML2TEST` says `xml2test: ok`: libxml2 reads a document by names with drives, either slash and `file:` URLs,
    with its DTD, entity and XInclude in other files, asks it with XPath, changes and writes it in several encodings, and
    does the same for schemas, HTML, catalogs, streams and threads. In `\XML2`, with libxml2's test documents,
@@ -49,15 +52,16 @@ What it expects:
    `XML2DICT` with exit code 0.
 2. `PKG LIST` has LIBBZ2; `PKG OWNER` gives it `BZLIB.H` and `LIBBZ2.A`, and `LIBZ.A` to SDK; `PKG VERIFY` finds them
    as installed.
-3. `CLANG -o BZ.EXE BZ2TEST.C -lbz2` builds the test on DOS64, and so does CMake, with `find_package(BZip2)`.
-   Both build ZNGTEST too, with `-lz-ng -lz` and `find_package(zlib-ng)`, and MZTEST, with `-lminizip` and the libraries
-   it needs, and `find_package(minizip)`, which finds them, LZMATEST, with `-llzma` and `find_package(LibLZMA)`,
-   LZ4TEST, with `-llz4` and `find_package(lz4)`, LZOTEST, with `-llzo2` and `find_package(lzo2)`,
-   BRTEST, with `-lbrotlienc -lbrotlidec -lbrotlicommon` and `find_package(brotli)`, ARCTEST, with `-larchive` and
-   the libraries it needs, and `find_package(LibArchive CONFIG)`, PCRETEST, with `-lpcre2-8 -lpcre2-32` and
-   `find_package(PCRE2 CONFIG)`, EXPTEST, with `-lexpat` and `find_package(expat CONFIG)`, CJSONTEST, with
-   `-IC:\DEV\INCLUDE\CJSON -lcjson_utils -lcjson -lm` and `find_package(cJSON CONFIG)`, and XML2TEST, with
-   `-IC:\DEV\INCLUDE\LIBXML2 -lxml2` and `find_package(libxml2 CONFIG)`.
+3. `CLANG -o BZ.EXE BZ2TEST.C -lbz2` builds the test on DOS64, and so does CMake, with `find_package(BZip2)`. Both
+   build ZNGTEST too, with `-lz-ng -lz` and `find_package(zlib-ng)`, and MZTEST, with `-lminizip` and the libraries it
+   needs, and `find_package(minizip)`, which finds them, LZMATEST, with `-llzma` and `find_package(LibLZMA)`, LZ4TEST,
+   with `-llz4` and `find_package(lz4)`, LZOTEST, with `-llzo2` and `find_package(lzo2)`, BRTEST, with `-lbrotlienc
+   -lbrotlidec -lbrotlicommon` and `find_package(brotli)`, ARCTEST, with `-larchive` and the libraries it needs, and
+   `find_package(LibArchive CONFIG)`, PCRETEST, with `-lpcre2-8 -lpcre2-32` and `find_package(PCRE2 CONFIG)`, EXPTEST,
+   with `-lexpat` and `find_package(expat CONFIG)`, CJSONTEST, with `-IC:\DEV\INCLUDE\CJSON -lcjson_utils -lcjson -lm`
+   and `find_package(cJSON CONFIG)`, INITEST and INIRTEST, with `-linih` and `-lINIReader -linih` and `find_package(inih
+   CONFIG)` for INITEST alone, as CMake on DOS64 has no C++ compiler, and XML2TEST, with `-IC:\DEV\INCLUDE\LIBXML2
+   -lxml2` and `find_package(libxml2 CONFIG)`.
    CMake's own libarchive, which has the same DOS64 sources, lists an archive of ARCTEST's with `cmake -E tar`, makes a
    ZIP, a 7z and a `.tar.xz` one, which the host's 7-Zip reads, and extracts the last two; and CPack makes its packages.
 4. `PKG INSTALL /DEBUG LIBBZ2` installs LIBBZ2-DBG. With `-LC:\DEV\LIB\DEBUG`, DEBUG stops at `BZ2_bzopen`, in a line of

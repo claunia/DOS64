@@ -15870,3 +15870,15 @@ programs that keep or exchange JSON. They are ISO C.
 - **Its own tests are run**, each a program in `\TESTS\CJSON`, on documents that the scenario puts on the disk.
 - **A fault mended**, which is cJSON_Utils' on every system: the `~0` and `~1` of the last part of a JSON Pointer were
   decoded wrongly, so that a patch removing a member with a `/` in its name failed.
+
+### D548: inih is in the SDK with INIReader, with its own default options
+
+2027-01-01. inih r63's libraries are the package `INIH`, another of the SDK's optional libraries (D533), for the
+programs that keep their settings in INI files. Their sources are unmodified.
+
+- **Both libraries:** `inih`, in C, and `INIReader`, its C++ class.
+- **Default options**, as Linux's distributions build it, so that a port finds what it expects. Lines of 197 characters
+  and names of 49 are the most; a program that needs others compiles `ini.c` into itself.
+- **Built by a CMake project of DOS64's**, as inih's own build is Meson's. The CMake package is `inih`, and the
+  pkg-config files have the names that Meson gives them.
+- **Its own tests are run**, each a program in `\TESTS\INIH`, whose output the scenario compares with inih's baselines.

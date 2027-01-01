@@ -90,6 +90,10 @@ LIBLZMA, LIBLZ4 and EXPAT.
 |`\DEV`
 |cJSON's libraries, others of the SDK's, for programs that read and write JSON.
 
+|INIH
+|`\DEV`
+|inih's libraries, others of the SDK's, for programs that read INI files.
+
 |LIBXML2
 |`\DEV`
 |libxml2's library, another of the SDK's, for programs that read and write XML and HTML.

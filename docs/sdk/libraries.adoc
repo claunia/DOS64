@@ -261,6 +261,21 @@ On DOS64:: It reads a whole JSON document into a tree that the program asks and 
 UTF-8. Numbers are `double`, and `valueint` has 32 bits, held at its limits for larger ones. cJSON_Utils has JSON
 Pointer, JSON Patch and JSON Merge Patch. The library opens no file: the program reads and writes its documents.
 
+=== inih
+
+[horizontal.entry,labelwidth=18]
+Package:: INIH
+Version:: r63
+Licence:: BSD-3-Clause
+Headers:: `<ini.h>`, and `<INIReader.h>` for C++
+Linking:: `-linih`, with `-lINIReader` before it for the C++ class; in CMake, `find_package(inih CONFIG)` and its
+`inih::inih` and `inih::INIReader` targets; or pkg-config's `inih` and `INIReader`.
+Manual:: https://github.com/benhoyt/inih
+On DOS64:: It reads INI files, with lines ending in LF or CR LF, and calls the program's function for each name and
+value; it writes none. `INIReader` keeps a whole file and gives values by their type. +
+A line has 197 characters at most and a section or name 49; longer ones are an error or are cut. A comment starts a line
+with `;` or `#`, or follows a space and `;`.
+
 === libxml2
 
 [horizontal.entry,labelwidth=18]

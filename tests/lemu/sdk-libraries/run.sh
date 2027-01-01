@@ -20,8 +20,8 @@
 # The check of the SDK's optional libraries, each in a package of its own: LIBBZ2 used, removed and installed again
 # with PKG, programs built with it on DOS64 by clang and by CMake, its debug package showing its source's lines in
 # DEBUG, and SETUP installing it, or leaving it out with the SDK; and ZLIB-NG, LIBLZMA,
-# LIBLZ4, LIBLZO, BROTLI, PCRE2, EXPAT, CJSON, LIBXML2, LIBARCHIVE and MINIZIP, which need LIBBZ2, used by programs
-# built the same ways. libxml2's and cJSON's own tests are run on their documents.
+# LIBLZ4, LIBLZO, BROTLI, PCRE2, EXPAT, CJSON, INIH, LIBXML2, LIBARCHIVE and MINIZIP, which need LIBBZ2, used by
+# programs built the same ways. libxml2's, cJSON's and inih's own tests are run on their documents.
 # CMake's own libarchive, which has DOS64's sources of the SDK's, makes and extracts archives too, with "cmake -E tar"
 # and CPack.
 #
@@ -63,6 +63,16 @@ mcopy -s -o -Q -i "$boot@@1M" "$root/third_party/libxml2/test" "$root/third_part
 mmd -i "$boot@@1M" ::/CJSON
 mcopy -s -o -Q -i "$boot@@1M" "$root/third_party/cjson/tests/inputs" "$root/third_party/cjson/tests/json-patch-tests" \
     ::/CJSON || exit 1
+mmd -i "$boot@@1M" ::/INIH
+mcopy -s -o -Q -i "$boot@@1M" "$root/third_party/inih/tests" "$root/third_party/inih/examples" ::/INIH || exit 1
+# What DOS64's programs write ends its lines in CR LF, and so must the baselines they are compared with.
+for file in "$root"/third_party/inih/tests/baseline_*.txt "$root"/third_party/inih/examples/cpptest*.txt; do
+    # Not mcopy -t, which ends the file with a Ctrl-Z.
+    sed 's/$/\r/' "$file" >"$state/$name-baseline.txt"
+    mcopy -o -Q -i "$boot@@1M" "$state/$name-baseline.txt" \
+        "::/INIH/$(basename "$(dirname "$file")")/$(basename "$file")" || exit 1
+done
+rm -f "$state/$name-baseline.txt"
 
 for disk in with without; do
     rm -f "$state/$name-$disk.img"
@@ -88,6 +98,7 @@ printf '%s\r\n' 'cmake_minimum_required(VERSION 3.25)' 'project(bz C)' 'find_pac
     'find_package(expat CONFIG REQUIRED)' 'add_executable(ex exptest.c)' 'target_link_libraries(ex expat::expat)' \
     'find_package(cJSON CONFIG REQUIRED)' 'add_executable(cj cjsontest.c)' \
     'target_link_libraries(cj cjson_utils cjson)' \
+    'find_package(inih CONFIG REQUIRED)' 'add_executable(ini initest.c)' 'target_link_libraries(ini inih::inih)' \
     'find_package(libxml2 CONFIG REQUIRED)' 'add_executable(xm xml2test.c)' \
     'target_link_libraries(xm LibXml2::LibXml2)' \
     'set(CPACK_GENERATOR "ZIP;TGZ;TXZ;TZST;7Z")' 'include(CPack)' >"$state/$name-cmake.txt"
@@ -101,6 +112,25 @@ for test in "${cjson_suite[@]}"; do
     cjson_run+=("C:\\TESTS\\CJSON\\$test >& AUX && ECHO cjson $test passed > AUX")
 done
 
+# inih's own tests: each program, and the baseline that has what it writes.
+inih_tests=(multi multi_max_line single disallow_inline_comments stop_on_first_error handler_lineno string heap
+    heap_max_line heap_realloc heap_realloc_max_line heap_string call_handler_on_new_section allow_no_value alloc
+    file_error)
+inih_examples=(INIReaderExample:cpptest INIReaderExampleErrors:cpptesterrors)
+inih_run=('CD C:\INIH\tests')
+
+for test in "${inih_tests[@]}"; do
+    inih_run+=("C:\\TESTS\\INIH\\unittest_$test > OUT.TXT"
+        "FC /B OUT.TXT baseline_$test.txt > NUL && ECHO inih $test passed > AUX")
+done
+
+inih_run+=('CD C:\INIH\examples')
+
+for test in "${inih_examples[@]}"; do
+    inih_run+=("C:\\TESTS\\INIH\\${test%:*} > OUT.TXT"
+        "FC /B OUT.TXT ${test#*:}.txt > NUL && ECHO inih ${test%:*} passed > AUX")
+done
+
 printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD C:\BZ' \
     'ECHO LIB-HOST > AUX' 'C:\TESTS\ZTEST > AUX' 'C:\TESTS\BZ2TEST > AUX' 'C:\TESTS\ZNGTEST > AUX' \
     'C:\TESTS\MZTEST KEEP > AUX' 'C:\TESTS\LZMATEST KEEP > AUX' 'C:\TESTS\LZ4TEST KEEP > AUX' \
@@ -108,13 +138,15 @@ printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD
     'C:\TESTS\PCRETEST > AUX' 'C:\TESTS\PCREJIT > AUX' \
     'SET EXPAT_ENTROPY_DEBUG=1' 'C:\TESTS\EXPTEST >& AUX' 'SET EXPAT_ENTROPY_DEBUG=' 'C:\TESTS\EXPSUITE >& AUX' \
     'C:\TESTS\CJSONTEST >& AUX' 'CD C:\CJSON' "${cjson_run[@]}" 'CD C:\BZ' \
+    'C:\TESTS\INITEST >& AUX' 'C:\TESTS\INIRTEST >& AUX' "${inih_run[@]}" 'CD C:\BZ' \
     'C:\TESTS\XML2TEST >& AUX' 'CD C:\XML2' 'C:\TESTS\XML2RUN >& AUX' \
     'C:\TESTS\XML2PARS >& AUX && ECHO xml2pars passed > AUX' 'C:\TESTS\XML2CAT >& AUX && ECHO xml2cat passed > AUX' \
     'C:\TESTS\XML2API >& AUX && ECHO xml2api passed > AUX' 'C:\TESTS\XML2CHAR >& AUX && ECHO xml2char passed > AUX' \
     'C:\TESTS\XML2DICT >& AUX && ECHO xml2dict passed > AUX' 'CD C:\BZ' \
     'ECHO LIB-LIST > AUX' 'PKG LIST > AUX' \
     'PKG OWNER C:\DEV\INCLUDE\BZLIB.H C:\DEV\LIB\LIBBZ2.A C:\DEV\LIB\LIBZ.A > AUX' \
-    'PKG VERIFY SDK LIBBZ2 ZLIB-NG LIBLZMA LIBLZ4 LIBLZO BROTLI LIBARCHIVE PCRE2 EXPAT CJSON LIBXML2 MINIZIP > AUX' \
+    'PKG VERIFY SDK LIBBZ2 ZLIB-NG LIBLZMA LIBLZ4 LIBLZO BROTLI LIBARCHIVE PCRE2 > AUX' \
+    'PKG VERIFY EXPAT CJSON INIH LIBXML2 MINIZIP > AUX' \
     'ECHO LIB-CLANG > AUX' 'CLANG -o BZ.EXE BZ2TEST.C -lbz2 >& AUX' 'BZ > AUX' 'DEL BZ.EXE' \
     'CLANG -o ZNG.EXE ZNGTEST.C -lz-ng -lz >& AUX' 'ZNG > AUX' 'MD MZ' \
     'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz >& AUX' \
@@ -126,11 +158,13 @@ printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD
     'CLANG -o PC.EXE PCRETEST.C -lpcre2-8 -lpcre2-32 >& AUX' 'PC > AUX' \
     'CLANG -o EX.EXE EXPTEST.C -lexpat >& AUX' 'EX > AUX' \
     'CLANG -o CJ.EXE CJSONTEST.C -IC:\DEV\INCLUDE\CJSON -lcjson_utils -lcjson -lm >& AUX' 'CJ > AUX' \
+    'CLANG -o INI.EXE INITEST.C -linih >& AUX' 'INI > AUX' \
+    'CALL CLANG++ -o INIR.EXE INIRTEST.CPP -lINIReader -linih >& AUX' 'INIR > AUX' \
     'CLANG -o XM.EXE XML2TEST.C -IC:\DEV\INCLUDE\LIBXML2 -lxml2 >& AUX' 'XM > AUX' \
     'ECHO LIB-CMAKE > AUX' 'CMAKE -G Ninja -B B >& AUX' 'NINJA -C B >& AUX' 'B\BZ > AUX' 'B\ZNG > AUX' \
     'CD MZ' '..\B\MZ > AUX' 'CD ..' 'B\LZ > AUX' \
     'B\L4 KEEP > AUX' 'B\LO > AUX' 'B\BR KEEP > AUX' \
-    'B\AR KEEP > AUX' 'B\PC > AUX' 'B\EX > AUX' 'B\CJ > AUX' 'B\XM > AUX' \
+    'B\AR KEEP > AUX' 'B\PC > AUX' 'B\EX > AUX' 'B\CJ > AUX' 'B\INI > AUX' 'B\XM > AUX' \
     'ECHO LIB-TAR > AUX' 'CMAKE -E tar tf ARCTEST.DIR\SRC.TZS >& AUX' 'CD ARCTEST.DIR' \
     'CMAKE -E tar cf ..\CM.ZIP --format=zip SRC >& AUX' 'CMAKE -E tar cf ..\CM.7Z --format=7zip SRC >& AUX' \
     'CMAKE -E tar cJf ..\CM.TXZ SRC >& AUX' 'CD ..' 'MD CM' 'CD CM' 'CMAKE -E tar xf ..\CM.TXZ >& AUX' \
@@ -170,6 +204,8 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/arctest/arctest.c" ::/BZ/arctest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/pcretest/pcretest.c" ::/BZ/pcretest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/exptest/exptest.c" ::/BZ/exptest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/cjsontest/cjsontest.c" ::/BZ/cjsontest.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/initest/initest.c" ::/BZ/initest.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/initest/inirtest.cpp" ::/BZ/inirtest.cpp
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/xml2test/xml2test.c" ::/BZ/xml2test.c
 mcopy -o -i "$boot@@1M" "$state/$name-debug.txt" ::/BZ/BZG.DBS
 rm -f "$log"
@@ -219,6 +255,13 @@ for test in "${cjson_suite[@]}"; do
     check "cJSON's own $test" LIB-HOST LIB-LIST "^cjson $test passed"
 done
 
+check "and inih's" LIB-HOST LIB-LIST '^initest: ok'
+check "and INIReader's" LIB-HOST LIB-LIST '^inirtest: ok'
+
+for test in "${inih_tests[@]}" "${inih_examples[@]%:*}"; do
+    check "inih's own $test" LIB-HOST LIB-LIST "^inih $test passed"
+done
+
 check "and libxml2's" LIB-HOST LIB-LIST '^xml2test: ok'
 check "libxml2's own regression tests" LIB-HOST LIB-LIST '^Total [0-9]{4} tests, no errors'
 
@@ -236,6 +279,7 @@ check "and libarchive's" LIB-LIST LIB-CLANG '^ *LIBARCHIVE '
 check "and PCRE2's" LIB-LIST LIB-CLANG '^ *PCRE2 '
 check "and Expat's" LIB-LIST LIB-CLANG '^ *EXPAT '
 check "and cJSON's" LIB-LIST LIB-CLANG '^ *CJSON '
+check "and inih's" LIB-LIST LIB-CLANG '^ *INIH '
 check "and libxml2's" LIB-LIST LIB-CLANG '^ *LIBXML2 '
 check "and minizip-ng's" LIB-LIST LIB-CLANG '^ *MINIZIP '
 check "the package is installed" LIB-LIST LIB-CLANG '^ *LIBBZ2 '
@@ -251,6 +295,8 @@ check "and libarchive" LIB-CLANG LIB-CMAKE '^arctest: ok'
 check "and PCRE2" LIB-CLANG LIB-CMAKE '^pcretest: ok'
 check "and Expat" LIB-CLANG LIB-CMAKE '^exptest: ok'
 check "and cJSON" LIB-CLANG LIB-CMAKE '^cjsontest: ok'
+check "and inih" LIB-CLANG LIB-CMAKE '^initest: ok'
+check "and INIReader" LIB-CLANG LIB-CMAKE '^inirtest: ok'
 check "and libxml2" LIB-CLANG LIB-CMAKE '^xml2test: ok'
 check "and minizip-ng" LIB-CLANG LIB-CMAKE '^mztest: ok'
 check "CMake finds it" LIB-CMAKE LIB-TAR '^bz2test: ok'
@@ -263,6 +309,7 @@ check "and libarchive" LIB-CMAKE LIB-TAR '^arctest: ok'
 check "and PCRE2" LIB-CMAKE LIB-TAR '^pcretest: ok'
 check "and Expat" LIB-CMAKE LIB-TAR '^exptest: ok'
 check "and cJSON" LIB-CMAKE LIB-TAR '^cjsontest: ok'
+check "and inih" LIB-CMAKE LIB-TAR '^initest: ok'
 check "and libxml2" LIB-CMAKE LIB-TAR '^xml2test: ok'
 check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-TAR '^mztest: ok'
 check "CMake lists libarchive's archive" LIB-TAR LIB-DEBUG '^SRC/READONLY\.TXT'
@@ -317,6 +364,7 @@ expect "and libarchive" has with DEV/LIB/libarchive.a
 expect "and PCRE2" has with DEV/LIB/libpcre2-8.a
 expect "and Expat" has with DEV/LIB/libexpat.a
 expect "and cJSON" has with DEV/LIB/libcjson.a
+expect "and inih" has with DEV/LIB/libinih.a
 expect "and libxml2" has with DEV/LIB/libxml2.a
 expect "and minizip-ng" has with DEV/LIB/libminizip.a
 expect "SETUP /WITHOUT:SDK installs DOS64" has without DOS64.SYS

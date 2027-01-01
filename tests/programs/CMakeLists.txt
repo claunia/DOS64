@@ -203,6 +203,27 @@ if(DOS64_BUILD_SDK)
                          DEPENDS sdk-program-cjsonsuite)
     endforeach()
 
+    dos64_add_sdk_program(initest "${PROJECT_SOURCE_DIR}/tests/sdk/initest" INITEST.EXE INIRTEST.EXE LIBRARIES INIH)
+
+    foreach(test INITEST.EXE INIRTEST.EXE)
+        dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/initest/${test}" DESTINATION TESTS/${test}
+                         DEPENDS sdk-program-initest)
+    endforeach()
+
+    # inih's own tests.
+    set(inih_suite multi multi_max_line single disallow_inline_comments stop_on_first_error handler_lineno string heap
+        heap_max_line heap_realloc heap_realloc_max_line heap_string call_handler_on_new_section allow_no_value alloc
+        file_error)
+    list(TRANSFORM inih_suite PREPEND unittest_)
+    list(APPEND inih_suite INIReaderExample INIReaderExampleErrors)
+    list(TRANSFORM inih_suite APPEND .EXE)
+    dos64_add_sdk_program(inihsuite "${PROJECT_SOURCE_DIR}/tests/sdk/inihsuite" ${inih_suite})
+
+    foreach(test IN LISTS inih_suite)
+        dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/inihsuite/${test}" DESTINATION TESTS/INIH/${test}
+                         DEPENDS sdk-program-inihsuite)
+    endforeach()
+
     dos64_add_sdk_program(mztest "${PROJECT_SOURCE_DIR}/tests/sdk/mztest" MZTEST.EXE LIBRARIES MINIZIP)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mztest/MZTEST.EXE" DESTINATION TESTS/MZTEST.EXE
                      DEPENDS sdk-program-mztest)
