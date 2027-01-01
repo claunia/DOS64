@@ -214,6 +214,19 @@ dos64_add_sdk_library(LIBWEBP "${DESTINATION}"
                       LICENSES "${SOURCE}/COPYING" "${SOURCE}/PATENTS"
                       CMAKE_ARGS ${webp_options})
 
+# libde265, which decodes HEVC, on a copy of the release with DOS64's patch.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/libde265")
+set(DIRECTORIES CMakeLists.txt cmake libde265 extra libde265.pc.in)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/libde265/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/libde265/source")
+file(GLOB de265_patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${de265_patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+dos64_add_sdk_library(LIBDE265 "${DESTINATION}"
+                      LICENSES "${SOURCE}/COPYING"
+                      CMAKE_ARGS -DENABLE_SDL=OFF -DENABLE_DECODER=OFF)
+
 # SQLite's library.
 dos64_add_sdk_library(LIBSQLITE "${CMAKE_CURRENT_SOURCE_DIR}/libsqlite"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/sqlite/LICENSE.md")

@@ -125,6 +125,7 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   giflib 6.1.3, for GIF images, in `GIFLIB` (D556): link `gif`.
   libwebp 1.6.0, for WebP images, in `LIBWEBP` (D557): link `webp`, `sharpyuv` and `m`, with `webpdemux` or
   `webpmux` before them, and `include/webp` in the include path for `sharpyuv_csp.h`.
+  libde265 1.1.3, for HEVC decoding, in `LIBDE265`: link `de265` with `clang++`.
   libjpeg-turbo 3.2.2, for JPEG images, with its SIMD code, in `LIBJPEG` (D555): link `jpeg` for the libjpeg API, or
   `turbojpeg` and `z` for TurboJPEG's.
   SQLite 3.55.0, for SQL databases, in `LIBSQLITE` (D550): link `sqlite3` and `m`.

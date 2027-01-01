@@ -1,0 +1,103 @@
+SPDX-License-Identifier: LGPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of the license of what it changes: see its COPYING.
+
+libde265 on DOS64: its image planes are aligned with ISO C's aligned_alloc(), it goes without
+<sys/types.h>, which the C library does not have, and its threads are the C++ library's, which need no
+threads library to be found.
+
+--- a/CMakeLists.txt	2027-01-01 11:38:21.315217746 +0000
++++ b/CMakeLists.txt	2027-01-01 11:38:21.315307632 +0000
+@@ -144,7 +144,9 @@
+ endif()
+ 
+ set(THREADS_PREFER_PTHREAD_FLAG TRUE)
+-find_package(Threads REQUIRED)
++if(NOT CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++  find_package(Threads REQUIRED)
++endif()
+ 
+ include(CheckCXXSymbolExists)
+ check_cxx_symbol_exists(_LIBCPP_VERSION cstdlib HAVE_LIBCPP)
+@@ -180,7 +182,14 @@
+ 
+ include_directories ("${PROJECT_BINARY_DIR}")
+ include_directories ("${PROJECT_SOURCE_DIR}")
+-include_directories ("${PROJECT_SOURCE_DIR}/libde265")
++# On DOS64, libde265's threads.h would hide the C library's <threads.h>, which the C++
++# library includes, and no <alloca.h> declares alloca().
++if(CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++  add_definitions(-Dalloca=__builtin_alloca)
++  add_compile_options(-iquote "${PROJECT_SOURCE_DIR}/libde265")
++else()
++  include_directories ("${PROJECT_SOURCE_DIR}/libde265")
++endif()
+ if(MSVC)
+   include_directories ("${PROJECT_SOURCE_DIR}/extra")
+ endif()
+--- a/libde265/CMakeLists.txt	2027-01-01 11:38:21.316416144 +0000
++++ b/libde265/CMakeLists.txt	2027-01-01 11:38:21.316476766 +0000
+@@ -116,7 +116,9 @@
+ 
+ add_library(de265 ${libde265_sources} ${libde265_public_headers} ${ENCODER_OBJECTS} ${X86_OBJECTS} ${ARM32_OBJECTS})
+ target_include_directories(de265 PRIVATE ${CMAKE_BINARY_DIR} ${CMAKE_CURRENT_BINARY_DIR})
+-target_link_libraries(de265 PRIVATE Threads::Threads)
++if(TARGET Threads::Threads)
++  target_link_libraries(de265 PRIVATE Threads::Threads)
++endif()
+ if(UNIX)
+   target_link_libraries(de265 PRIVATE m)
+ endif()
+--- a/libde265/image.cc	2027-01-01 11:38:21.317214564 +0000
++++ b/libde265/image.cc	2027-01-01 11:38:21.317279865 +0000
+@@ -52,6 +52,13 @@
+ #elif defined(_MSC_VER)
+ #define ALLOC_ALIGNED(alignment, size)         _aligned_malloc((size), (alignment))
+ #define FREE_ALIGNED(mem)                      _aligned_free((mem))
++#elif defined(__DOS64__)
++#include <cstdlib>
++static inline void *ALLOC_ALIGNED(size_t alignment, size_t size) {
++    // aligned_alloc() takes a multiple of the alignment.
++    return aligned_alloc(alignment, (size + alignment - 1) / alignment * alignment);
++}
++#define FREE_ALIGNED(mem)                      free((mem))
+ #elif defined(HAVE_POSIX_MEMALIGN)
+ static inline void *ALLOC_ALIGNED(size_t alignment, size_t size) {
+     void *mem = nullptr;
+--- a/libde265/motion.cc	2027-01-01 11:38:21.318034355 +0000
++++ b/libde265/motion.cc	2027-01-01 11:38:21.318135345 +0000
+@@ -26,7 +26,9 @@
+ #include <assert.h>
+ 
+ 
++#ifndef __DOS64__
+ #include <sys/types.h>
++#endif
+ #include <signal.h>
+ #include <string.h>
+ 
+--- a/libde265/intrapred.cc	2027-01-01 11:38:21.319010240 +0000
++++ b/libde265/intrapred.cc	2027-01-01 11:38:21.319062760 +0000
+@@ -25,7 +25,9 @@
+ #include <assert.h>
+ 
+ 
++#ifndef __DOS64__
+ #include <sys/types.h>
++#endif
+ #include <string.h>
+ 
+ 
+--- a/libde265/slice.cc	2027-01-01 11:38:21.319892818 +0000
++++ b/libde265/slice.cc	2027-01-01 11:38:21.320113375 +0000
+@@ -1647,7 +1647,9 @@
+ }
+ 
+ 
++#ifndef __DOS64__
+ #include <sys/types.h>
++#endif
+ #include <signal.h>
+ 
+ static int decode_split_cu_flag(thread_context* tctx,

@@ -3,7 +3,7 @@
 Each of the SDK's optional libraries (`sdk/libraries`, D533) is a package of its own, which puts it in `\DEV` beside
 the SDK. `run.sh` checks by itself the packages and SETUP with the first of them, LIBBZ2, and that programs use
 ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE, PCRE2, EXPAT, CJSON, INIH, PDCURSES,
-LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBSQLITE, LIBXML2 and MINIZIP, and SQLite's shell, the SQLITE package:
+LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDE265, LIBSQLITE, LIBXML2 and MINIZIP, and SQLite's shell, the SQLITE package:
 
     tests/lemu/sdk-libraries/run.sh
 
@@ -58,6 +58,8 @@ What it expects:
    decodes them again, writes and reads an animation, converts with sharp YUV and refuses damaged data. In `\WEBP`,
    with libwebp-test-data's images, `\TESTS\WEBP\DWEBP` writes each in five formats, as `webp-tests.py` takes from
    upstream's `test_dwebp.sh`, with the listed MD5 sums, which the host checks.
+   `\TESTS\DE265CHK` says `de265check: ok`: in `\HEIF`, libde265 decodes its sample stream with worker threads,
+   checking the pictures' hashes, into the frames a build for the host decodes.
    `\TESTS\JPEGCHEK` says `jpegcheck: ok`: libjpeg-turbo's two APIs write images and read them back, in memory and in a
    file, and refuse what is not one. Its own tests of `cjpeg`, `djpeg` and `jpegtran`, in `\TESTS\JPEG`, which
    `jpeg-tests.py` takes from their build, write outputs with upstream's MD5 sums, which the host checks.
@@ -90,6 +92,7 @@ What it expects:
    GIFCHECK, with `-lgif` and `find_package(GIF)`,
    WEBPCHECK, with
    `-IC:\DEV\INCLUDE\WEBP -lwebpmux -lwebpdemux -lwebp -lsharpyuv -lm` and `find_package(WebP CONFIG)`,
+   DE265CHECK, with `CLANG++`, `-lde265` and `find_package(libde265 CONFIG)`,
    JPEGCHECK, with `-lturbojpeg -ljpeg -lz` and `find_package(JPEG)`,
    CJSONTEST, with `-IC:\DEV\INCLUDE\CJSON -lcjson_utils -lcjson -lm` and `find_package(cJSON CONFIG)`, INITEST and INIRTEST, with `-linih` and `-lINIReader -linih` and `find_package(inih
    CONFIG)`, SQLITETEST, with `-lsqlite3 -lm` and `find_package(SQLite3 CONFIG)`, and XML2TEST, with
