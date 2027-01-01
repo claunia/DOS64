@@ -152,3 +152,7 @@
 	path = third_party/kvazaar
 	url = https://github.com/ultravideo/kvazaar.git
 	shallow = true
+[submodule "third_party/libavif"]
+	path = third_party/libavif
+	url = https://github.com/AOMediaCodec/libavif.git
+	shallow = true
