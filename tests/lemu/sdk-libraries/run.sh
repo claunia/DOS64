@@ -27,7 +27,11 @@
 # CMake's own libarchive, which has DOS64's sources of the SDK's, makes and extracts archives too, with "cmake -E tar"
 # and CPack.
 #
-# Usage: tests/lemu/sdk-libraries/run.sh
+# Usage: tests/lemu/sdk-libraries/run.sh [library...]
+#
+# With no library it checks all of them. Given some, by their package's name in any case, such as libjpeg or cjson
+# (sqlite is libsqlite and its shell), it builds, runs and checks only theirs, and SETUP installing them. What is
+# LIBBZ2's alone, its debug package, removing it and SETUP leaving out the SDK, runs when it is among them.
 #
 # Boots a FAT disk of DOS64 made by tests/lemu/vms/make-disk.sh, with every package installed and the repository in
 # \PACKAGES, beside two blank disks that SETUP installs on. AUTOEXEC.BAT does it all, its output sent to COM1, and
@@ -48,6 +52,26 @@ name="sdk-libraries"
 boot="$state/$name.img"
 vars="$state/$name-vars.fd"
 log="$state/$name.log"
+libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cjson inih
+    pdcurses libpng libjpeg libsqlite libxml2 minizip)
+selected=()
+
+for argument in "$@"; do
+    lib="${argument,,}"
+    [ "$lib" = sqlite ] && lib=libsqlite
+
+    if [[ " ${libraries[*]} " != *" $lib "* ]]; then
+        echo "Unknown library $argument; one of: ${libraries[*]}" >&2
+        exit 2
+    fi
+
+    selected+=("$lib")
+done
+
+[ ${#selected[@]} -eq 0 ] && full=1 || full=0
+[ "$full" -eq 1 ] && selected=("${libraries[@]}")
+
+want() { [[ " ${selected[*]} " == *" $1 "* ]]; }
 
 if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
     accel="${ACCEL:--accel kvm -cpu host}"
@@ -60,67 +84,91 @@ cp "${OVMF_VARS:-/usr/share/edk2/x64/OVMF_VARS.4m.fd}" "$vars"
 PRESET="$preset" "$root/tests/lemu/vms/make-disk.sh" "$boot" --size 2048 >/dev/null || exit 1
 mcopy -s -o -Q -i "$boot@@1M" "$root/build/$preset/stage-repository" ::/PACKAGES || exit 1
 mcopy -s -o -Q -i "$boot@@1M" "$root/build/$preset/packages-debug" ::/DBGPKG || exit 1
-mmd -i "$boot@@1M" ::/XML2
-mcopy -s -o -Q -i "$boot@@1M" "$root/third_party/libxml2/test" "$root/third_party/libxml2/result" ::/XML2 || exit 1
-mmd -i "$boot@@1M" ::/PNG
-mcopy -s -o -Q -i "$boot@@1M" "$root/third_party/libpng/contrib/pngsuite" "$root/third_party/libpng/contrib/testpngs" \
-    "$root/third_party/libpng/pngtest.png" ::/PNG || exit 1
-# libjpeg-turbo's tests of its tools, as the build of the tools lists them, and the MD5 sums of what they write.
-mmd -i "$boot@@1M" ::/JPEG ::/JPEG/IMAGES
-mcopy -o -Q -i "$boot@@1M" "$root"/third_party/libjpeg-turbo/testimages/* ::/JPEG/IMAGES || exit 1
-python3 -I "$root/tests/lemu/sdk-libraries/jpeg-tests.py" "$root/build/$preset/sdk/programs/jpegsuite" \
-    "$state/$name-jpeg.bat" "$state/$name-jpeg.sums" || exit 1
-mcopy -o -Q -i "$boot@@1M" "$state/$name-jpeg.bat" ::/JPEG/JT.BAT || exit 1
-mmd -i "$boot@@1M" ::/CJSON
-mcopy -s -o -Q -i "$boot@@1M" "$root/third_party/cjson/tests/inputs" "$root/third_party/cjson/tests/json-patch-tests" \
-    ::/CJSON || exit 1
-mmd -i "$boot@@1M" ::/INIH
-mcopy -s -o -Q -i "$boot@@1M" "$root/third_party/inih/tests" "$root/third_party/inih/examples" ::/INIH || exit 1
-# What DOS64's programs write ends its lines in CR LF, and so must the baselines they are compared with.
-for file in "$root"/third_party/inih/tests/baseline_*.txt "$root"/third_party/inih/examples/cpptest*.txt; do
-    # Not mcopy -t, which ends the file with a Ctrl-Z.
-    sed 's/$/\r/' "$file" >"$state/$name-baseline.txt"
-    mcopy -o -Q -i "$boot@@1M" "$state/$name-baseline.txt" \
-        "::/INIH/$(basename "$(dirname "$file")")/$(basename "$file")" || exit 1
-done
-rm -f "$state/$name-baseline.txt"
+if want libxml2; then
+    mmd -i "$boot@@1M" ::/XML2
+    mcopy -s -o -Q -i "$boot@@1M" "$root/third_party/libxml2/test" "$root/third_party/libxml2/result" ::/XML2 || exit 1
+fi
+
+if want libpng; then
+    mmd -i "$boot@@1M" ::/PNG
+    mcopy -s -o -Q -i "$boot@@1M" "$root/third_party/libpng/contrib/pngsuite" \
+        "$root/third_party/libpng/contrib/testpngs" \
+        "$root/third_party/libpng/pngtest.png" ::/PNG || exit 1
+fi
+
+if want libjpeg; then
+    # libjpeg-turbo's tests of its tools, as the build of the tools lists them, and the MD5 sums of what they write.
+    mmd -i "$boot@@1M" ::/JPEG ::/JPEG/IMAGES
+    mcopy -o -Q -i "$boot@@1M" "$root"/third_party/libjpeg-turbo/testimages/* ::/JPEG/IMAGES || exit 1
+    python3 -I "$root/tests/lemu/sdk-libraries/jpeg-tests.py" "$root/build/$preset/sdk/programs/jpegsuite" \
+        "$state/$name-jpeg.bat" "$state/$name-jpeg.sums" || exit 1
+    mcopy -o -Q -i "$boot@@1M" "$state/$name-jpeg.bat" ::/JPEG/JT.BAT || exit 1
+fi
+
+if want cjson; then
+    mmd -i "$boot@@1M" ::/CJSON
+    mcopy -s -o -Q -i "$boot@@1M" "$root/third_party/cjson/tests/inputs" \
+        "$root/third_party/cjson/tests/json-patch-tests" \
+        ::/CJSON || exit 1
+fi
+
+if want inih; then
+    mmd -i "$boot@@1M" ::/INIH
+    mcopy -s -o -Q -i "$boot@@1M" "$root/third_party/inih/tests" "$root/third_party/inih/examples" ::/INIH || exit 1
+    # What DOS64's programs write ends its lines in CR LF, and so must the baselines they are compared with.
+    for file in "$root"/third_party/inih/tests/baseline_*.txt "$root"/third_party/inih/examples/cpptest*.txt; do
+        # Not mcopy -t, which ends the file with a Ctrl-Z.
+        sed 's/$/\r/' "$file" >"$state/$name-baseline.txt"
+        mcopy -o -Q -i "$boot@@1M" "$state/$name-baseline.txt" \
+            "::/INIH/$(basename "$(dirname "$file")")/$(basename "$file")" || exit 1
+    done
+    rm -f "$state/$name-baseline.txt"
+fi
 
 for disk in with without; do
     rm -f "$state/$name-$disk.img"
     truncate -s 2G "$state/$name-$disk.img"
 done
 
-printf '%s\r\n' 'cmake_minimum_required(VERSION 3.25)' 'project(bz C CXX)' 'find_package(BZip2 REQUIRED)' \
-    'add_executable(bz bz2test.c)' 'target_link_libraries(bz BZip2::BZip2)' \
-    'find_package(zlib-ng REQUIRED)' 'find_package(ZLIB REQUIRED)' 'add_executable(zng zngtest.c)' \
-    'target_link_libraries(zng zlib-ng::zlib ZLIB::ZLIB)' 'find_package(minizip REQUIRED)' \
-    'add_executable(mz mztest.c)' 'target_link_libraries(mz MINIZIP::minizip)' \
-    'find_package(LibLZMA REQUIRED)' 'add_executable(lz lzmatest.c)' \
-    'target_link_libraries(lz LibLZMA::LibLZMA)' \
-    'find_package(lz4 REQUIRED)' 'add_executable(l4 lz4test.c)' \
-    'target_link_libraries(l4 lz4::lz4)' \
-    'find_package(lzo2 REQUIRED)' 'add_executable(lo lzotest.c)' \
-    'target_link_libraries(lo lzo2::lzo2)' 'find_package(brotli REQUIRED)' 'add_executable(br brtest.c)' \
-    'target_link_libraries(br brotli::brotlienc brotli::brotlidec)' \
-    'find_package(LibArchive CONFIG REQUIRED)' 'add_executable(ar arctest.c)' \
-    'target_link_libraries(ar LibArchive::LibArchive)' 'install(FILES arctest.c DESTINATION src)' \
-    'find_package(PCRE2 CONFIG REQUIRED)' 'add_executable(pc pcretest.c)' \
-    'target_link_libraries(pc PCRE2::8BIT PCRE2::32BIT)' \
-    'find_package(expat CONFIG REQUIRED)' 'add_executable(ex exptest.c)' 'target_link_libraries(ex expat::expat)' \
-    'find_package(cJSON CONFIG REQUIRED)' 'add_executable(cj cjsontest.c)' \
-    'target_link_libraries(cj cjson_utils cjson)' \
-    'find_package(inih CONFIG REQUIRED)' 'add_executable(ini initest.c)' 'target_link_libraries(ini inih::inih)' \
-    'add_executable(inir inirtest.cpp)' 'target_link_libraries(inir inih::INIReader)' \
-    'find_package(Curses REQUIRED)' 'add_executable(cu cursestest.c)' \
-    'target_include_directories(cu PRIVATE ${CURSES_INCLUDE_DIRS})' 'target_link_libraries(cu ${CURSES_LIBRARIES})' \
-    'find_package(PNG REQUIRED)' 'add_executable(pg pngcheck.c)' 'target_link_libraries(pg PNG::PNG)' \
-    'find_package(JPEG REQUIRED)' 'find_package(libjpeg-turbo CONFIG REQUIRED)' 'add_executable(jp jpegcheck.c)' \
-    'target_link_libraries(jp JPEG::JPEG libjpeg-turbo::turbojpeg-static)' \
-    'find_package(libxml2 CONFIG REQUIRED)' 'add_executable(xm xml2test.c)' \
-    'target_link_libraries(xm LibXml2::LibXml2)' \
-    'find_package(SQLite3 CONFIG REQUIRED)' 'add_executable(sq sqlitetest.c)' \
-    'target_link_libraries(sq SQLite::SQLite3)' \
-    'set(CPACK_GENERATOR "ZIP;TGZ;TXZ;TZST;7Z")' 'include(CPack)' >"$state/$name-cmake.txt"
+cmake=('cmake_minimum_required(VERSION 3.25)' 'project(bz C CXX)')
+
+want libbz2 && cmake+=('find_package(BZip2 REQUIRED)' 'add_executable(bz bz2test.c)'
+    'target_link_libraries(bz BZip2::BZip2)')
+want zlib-ng && cmake+=('find_package(zlib-ng REQUIRED)' 'find_package(ZLIB REQUIRED)' 'add_executable(zng zngtest.c)'
+    'target_link_libraries(zng zlib-ng::zlib ZLIB::ZLIB)')
+want minizip && cmake+=('find_package(minizip REQUIRED)' 'add_executable(mz mztest.c)'
+    'target_link_libraries(mz MINIZIP::minizip)')
+want liblzma && cmake+=('find_package(LibLZMA REQUIRED)' 'add_executable(lz lzmatest.c)'
+    'target_link_libraries(lz LibLZMA::LibLZMA)')
+want liblz4 && cmake+=('find_package(lz4 REQUIRED)' 'add_executable(l4 lz4test.c)'
+    'target_link_libraries(l4 lz4::lz4)')
+want liblzo && cmake+=('find_package(lzo2 REQUIRED)' 'add_executable(lo lzotest.c)'
+    'target_link_libraries(lo lzo2::lzo2)')
+want brotli && cmake+=('find_package(brotli REQUIRED)' 'add_executable(br brtest.c)'
+    'target_link_libraries(br brotli::brotlienc brotli::brotlidec)')
+want libarchive && cmake+=('find_package(LibArchive CONFIG REQUIRED)' 'add_executable(ar arctest.c)'
+    'target_link_libraries(ar LibArchive::LibArchive)' 'install(FILES arctest.c DESTINATION src)')
+want pcre2 && cmake+=('find_package(PCRE2 CONFIG REQUIRED)' 'add_executable(pc pcretest.c)'
+    'target_link_libraries(pc PCRE2::8BIT PCRE2::32BIT)')
+want expat && cmake+=('find_package(expat CONFIG REQUIRED)' 'add_executable(ex exptest.c)'
+    'target_link_libraries(ex expat::expat)')
+want cjson && cmake+=('find_package(cJSON CONFIG REQUIRED)' 'add_executable(cj cjsontest.c)'
+    'target_link_libraries(cj cjson_utils cjson)')
+want inih && cmake+=('find_package(inih CONFIG REQUIRED)' 'add_executable(ini initest.c)'
+    'target_link_libraries(ini inih::inih)' 'add_executable(inir inirtest.cpp)'
+    'target_link_libraries(inir inih::INIReader)')
+want pdcurses && cmake+=('find_package(Curses REQUIRED)' 'add_executable(cu cursestest.c)'
+    'target_include_directories(cu PRIVATE ${CURSES_INCLUDE_DIRS})' 'target_link_libraries(cu ${CURSES_LIBRARIES})')
+want libpng && cmake+=('find_package(PNG REQUIRED)' 'add_executable(pg pngcheck.c)'
+    'target_link_libraries(pg PNG::PNG)')
+want libjpeg && cmake+=('find_package(JPEG REQUIRED)' 'find_package(libjpeg-turbo CONFIG REQUIRED)'
+    'add_executable(jp jpegcheck.c)' 'target_link_libraries(jp JPEG::JPEG libjpeg-turbo::turbojpeg-static)')
+want libxml2 && cmake+=('find_package(libxml2 CONFIG REQUIRED)' 'add_executable(xm xml2test.c)'
+    'target_link_libraries(xm LibXml2::LibXml2)')
+want libsqlite && cmake+=('find_package(SQLite3 CONFIG REQUIRED)' 'add_executable(sq sqlitetest.c)'
+    'target_link_libraries(sq SQLite::SQLite3)')
+want libarchive && cmake+=('set(CPACK_GENERATOR "ZIP;TGZ;TXZ;TZST;7Z")' 'include(CPack)')
+printf '%s\r\n' "${cmake[@]}" >"$state/$name-cmake.txt"
 # What SQLite's shell does with files: writefile(), readfile(), fsdir() with its modes and times, the timer and .cd.
 printf '%s\r\n' "CREATE TABLE t(a, b);" "INSERT INTO t VALUES(1, 'one'), (2, 'two');" \
     "SELECT 'shell', sum(a), group_concat(b) FROM t;" \
@@ -182,73 +230,111 @@ for test in "${inih_examples[@]}"; do
         "FC /B OUT.TXT ${test#*:}.txt > NUL && ECHO inih ${test%:*} passed > AUX")
 done
 
+# AUTOEXEC.BAT, by phases: what the host built, PKG VERIFY, clang's builds, CMake's and its runs.
+host=()
+clang=()
+built=()
+[ "$full" -eq 1 ] && host+=('C:\TESTS\ZTEST > AUX')
+want libbz2 && host+=('C:\TESTS\BZ2TEST > AUX') &&
+    clang+=('CLANG -o BZ.EXE BZ2TEST.C -lbz2 >& AUX' 'BZ > AUX' 'DEL BZ.EXE') && built+=('B\BZ > AUX')
+want zlib-ng && host+=('C:\TESTS\ZNGTEST > AUX') &&
+    clang+=('CLANG -o ZNG.EXE ZNGTEST.C -lz-ng -lz >& AUX' 'ZNG > AUX') && built+=('B\ZNG > AUX')
+want minizip && host+=('C:\TESTS\MZTEST KEEP > AUX') &&
+    clang+=('MD MZ'
+        'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz >& AUX'
+        'CD MZ' '..\MZ > AUX' 'CD ..') && built+=('CD MZ' '..\B\MZ > AUX' 'CD ..')
+want liblzma && host+=('C:\TESTS\LZMATEST KEEP > AUX') &&
+    clang+=('CLANG -o LZ.EXE LZMATEST.C -llzma >& AUX' 'LZ > AUX') && built+=('B\LZ > AUX')
+want liblz4 && host+=('C:\TESTS\LZ4TEST KEEP > AUX') &&
+    clang+=('CLANG -o L4.EXE LZ4TEST.C -llz4 >& AUX' 'L4 KEEP > AUX') && built+=('B\L4 KEEP > AUX')
+want liblzo && host+=('C:\TESTS\LZOTEST > AUX') &&
+    clang+=('CLANG -o LO.EXE LZOTEST.C -llzo2 >& AUX' 'LO > AUX') && built+=('B\LO > AUX')
+want brotli && host+=('C:\TESTS\BRTEST KEEP > AUX') &&
+    clang+=('CLANG -o BR.EXE BRTEST.C -lbrotlienc -lbrotlidec -lbrotlicommon >& AUX' 'BR KEEP > AUX') &&
+    built+=('B\BR KEEP > AUX')
+want libarchive && host+=('C:\TESTS\ARCTEST > AUX') &&
+    clang+=('CLANG -o AR.EXE ARCTEST.C -larchive -lz -lbz2 -llzma -llz4 -lzstd -lmbedcrypto -lexpat >& AUX'
+        'AR > AUX') && built+=('B\AR KEEP > AUX')
+want pcre2 && host+=('C:\TESTS\PCRETEST > AUX' 'C:\TESTS\PCREJIT > AUX') &&
+    clang+=('CLANG -o PC.EXE PCRETEST.C -lpcre2-8 -lpcre2-32 >& AUX' 'PC > AUX') && built+=('B\PC > AUX')
+want expat && host+=('SET EXPAT_ENTROPY_DEBUG=1' 'C:\TESTS\EXPTEST >& AUX' 'SET EXPAT_ENTROPY_DEBUG='
+    'C:\TESTS\EXPSUITE >& AUX') &&
+    clang+=('CLANG -o EX.EXE EXPTEST.C -lexpat >& AUX' 'EX > AUX') && built+=('B\EX > AUX')
+want cjson && host+=('C:\TESTS\CJSONTEST >& AUX' 'CD C:\CJSON' "${cjson_run[@]}" 'CD C:\BZ') &&
+    clang+=('CLANG -o CJ.EXE CJSONTEST.C -IC:\DEV\INCLUDE\CJSON -lcjson_utils -lcjson -lm >& AUX' 'CJ > AUX') &&
+    built+=('B\CJ > AUX')
+want inih && host+=('C:\TESTS\INITEST >& AUX' 'C:\TESTS\INIRTEST >& AUX' "${inih_run[@]}" 'CD C:\BZ') &&
+    clang+=('CLANG -o INI.EXE INITEST.C -linih >& AUX' 'INI > AUX'
+        'CALL CLANG++ -o INIR.EXE INIRTEST.CPP -lINIReader -linih >& AUX' 'INIR > AUX') &&
+    built+=('B\INI > AUX' 'B\INIR > AUX')
+want pdcurses && host+=('C:\TESTS\CURSESTEST >& AUX') &&
+    clang+=('CLANG -o CU.EXE CURSESTEST.C -lpdcurses >& AUX' 'CU > AUX') && built+=('B\CU > AUX')
+want libpng && host+=('C:\TESTS\PNGCHECK >& AUX' "${png_run[@]}" 'CD C:\BZ') &&
+    clang+=('CLANG -o PG.EXE PNGCHECK.C -lpng -lz -lm >& AUX' 'PG > AUX') && built+=('B\PG > AUX')
+want libjpeg && host+=('C:\TESTS\JPEGCHEK >& AUX' 'CD C:\JPEG' 'CALL JT.BAT' 'ECHO jpeg tests run > AUX'
+    'CD C:\BZ') &&
+    clang+=('CLANG -o JP.EXE JPEGCHECK.C -lturbojpeg -ljpeg -lz >& AUX' 'JP > AUX') && built+=('B\JP > AUX')
+want libsqlite && host+=('C:\TESTS\SQLITETEST >& AUX'
+    'C:\TESTS\SPEEDTST --verify --size 5 SPEED.DB >& AUX && ECHO speedtest1 passed > AUX'
+    'C:\APPS\BIN\SQLITE3 SHELL.DB < SH.SQL >& AUX' 'CD C:\BZ'
+    'C:\APPS\BIN\SQLITE3 SHELL.DB "SELECT count(*) + 40 AS answer FROM t" >& AUX') &&
+    clang+=('CLANG -o SQ.EXE SQLITETEST.C -lsqlite3 -lm >& AUX' 'SQ >& AUX') && built+=('B\SQ >& AUX')
+want libxml2 && host+=('C:\TESTS\XML2TEST >& AUX' 'CD C:\XML2' 'C:\TESTS\XML2RUN >& AUX'
+    'C:\TESTS\XML2PARS >& AUX && ECHO xml2pars passed > AUX' 'C:\TESTS\XML2CAT >& AUX && ECHO xml2cat passed > AUX'
+    'C:\TESTS\XML2API >& AUX && ECHO xml2api passed > AUX' 'C:\TESTS\XML2CHAR >& AUX && ECHO xml2char passed > AUX'
+    'C:\TESTS\XML2DICT >& AUX && ECHO xml2dict passed > AUX' 'CD C:\BZ') &&
+    clang+=('CLANG -o XM.EXE XML2TEST.C -IC:\DEV\INCLUDE\LIBXML2 -lxml2 >& AUX' 'XM > AUX') && built+=('B\XM > AUX')
+
+# PKG VERIFY's names, a few to a command line.
+packages=()
+[ "$full" -eq 1 ] && packages+=(SDK)
+
+for lib in "${selected[@]}"; do
+    packages+=("${lib^^}")
+    [ "$lib" = libsqlite ] && packages+=(SQLITE)
+done
+
+verify=()
+
+for ((first = 0; first < ${#packages[@]}; first += 6)); do
+    verify+=("PKG VERIFY ${packages[*]:first:6} > AUX")
+done
+
+list=('ECHO LIB-LIST > AUX' 'PKG LIST > AUX')
+tar=()
+debug=()
+without=()
+want libbz2 && list+=('PKG OWNER C:\DEV\INCLUDE\BZLIB.H C:\DEV\LIB\LIBBZ2.A C:\DEV\LIB\LIBZ.A > AUX')
+want libarchive && tar=('CMAKE -E tar tf ARCTEST.DIR\SRC.TZS >& AUX' 'CD ARCTEST.DIR'
+    'CMAKE -E tar cf ..\CM.ZIP --format=zip SRC >& AUX' 'CMAKE -E tar cf ..\CM.7Z --format=7zip SRC >& AUX'
+    'CMAKE -E tar cJf ..\CM.TXZ SRC >& AUX' 'CD ..' 'MD CM' 'CD CM' 'CMAKE -E tar xf ..\CM.TXZ >& AUX'
+    'CMAKE -E compare_files SRC\DATA.BIN ..\ARCTEST.DIR\SRC\DATA.BIN && ECHO CMake extracts the same > AUX'
+    'CMAKE -E tar xf ..\CM.7Z >& AUX'
+    'CMAKE -E compare_files SRC\DATA.BIN ..\ARCTEST.DIR\SRC\DATA.BIN && ECHO and from 7z > AUX'
+    'CD ..\B' 'CPACK >& AUX' 'DIR /B bz-* > AUX' 'CD ..')
+want libbz2 && debug=(
+    'ECHO LIB-DEBUG > AUX' 'PKG REPO ADD /DEBUG LIBS C:\DBGPKG >& AUX' 'PKG INSTALL /DEBUG LIBBZ2 /Y >& AUX'
+    'CLANG -g -o BZG.EXE BZ2TEST.C -LC:\DEV\LIB\DEBUG -lbz2 >& AUX' 'DEBUG BZG.EXE < BZG.DBS > AUX' 'ECHO. > AUX'
+    'ECHO LIB-NEEDED > AUX' 'PKG REMOVE SDK /Y >& AUX'
+    'PKG REMOVE LIBBZ2 /Y >& AUX' 'IF EXIST C:\DEV\LIB\LIBBZ2.A ECHO minizip-ng keeps it > AUX'
+    'ECHO LIB-REMOVE > AUX' 'PKG REMOVE MINIZIP LIBARCHIVE LIBBZ2 /Y >& AUX'
+    'IF NOT EXIST C:\DEV\INCLUDE\BZLIB.H IF NOT EXIST C:\DEV\LIB\LIBBZ2.A ECHO its files are gone > AUX'
+    'IF NOT EXIST C:\DEV\LIB\DEBUG\LIBBZ2.A ECHO its debug package is gone > AUX'
+    'PKG VERIFY SDK > AUX' 'CLANG -o HELLO.EXE C:\DEV\SAMPLES\HELLO\HELLO.C >& AUX' 'HELLO > AUX'
+    'CLANG -o BZ.EXE BZ2TEST.C -lbz2 >& AUX' 'IF NOT EXIST BZ.EXE ECHO no library, no program > AUX'
+    'ECHO LIB-INSTALL > AUX' 'PKG INSTALL LIBBZ2 /Y >& AUX'
+    'CLANG -o BZ.EXE BZ2TEST.C -lbz2 >& AUX' 'BZ > AUX')
+
+if want libbz2 || want libsqlite; then
+    without=('ECHO LIB-SETUP-WITHOUT > AUX' 'SETUP /DISK:3 /NOBOOT /WITHOUT:SDK /Y >& AUX')
+fi
+
 printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD C:\BZ' \
-    'ECHO LIB-HOST > AUX' 'C:\TESTS\ZTEST > AUX' 'C:\TESTS\BZ2TEST > AUX' 'C:\TESTS\ZNGTEST > AUX' \
-    'C:\TESTS\MZTEST KEEP > AUX' 'C:\TESTS\LZMATEST KEEP > AUX' 'C:\TESTS\LZ4TEST KEEP > AUX' \
-    'C:\TESTS\LZOTEST > AUX' 'C:\TESTS\BRTEST KEEP > AUX' 'C:\TESTS\ARCTEST > AUX' \
-    'C:\TESTS\PCRETEST > AUX' 'C:\TESTS\PCREJIT > AUX' \
-    'SET EXPAT_ENTROPY_DEBUG=1' 'C:\TESTS\EXPTEST >& AUX' 'SET EXPAT_ENTROPY_DEBUG=' 'C:\TESTS\EXPSUITE >& AUX' \
-    'C:\TESTS\CJSONTEST >& AUX' 'CD C:\CJSON' "${cjson_run[@]}" 'CD C:\BZ' \
-    'C:\TESTS\INITEST >& AUX' 'C:\TESTS\INIRTEST >& AUX' "${inih_run[@]}" 'CD C:\BZ' \
-    'C:\TESTS\CURSESTEST >& AUX' \
-    'C:\TESTS\PNGCHECK >& AUX' "${png_run[@]}" 'CD C:\BZ' \
-    'C:\TESTS\JPEGCHEK >& AUX' 'CD C:\JPEG' 'CALL JT.BAT' 'ECHO jpeg tests run > AUX' 'CD C:\BZ' \
-    'C:\TESTS\SQLITETEST >& AUX' \
-    'C:\TESTS\SPEEDTST --verify --size 5 SPEED.DB >& AUX && ECHO speedtest1 passed > AUX' \
-    'C:\APPS\BIN\SQLITE3 SHELL.DB < SH.SQL >& AUX' 'CD C:\BZ' \
-    'C:\APPS\BIN\SQLITE3 SHELL.DB "SELECT count(*) + 40 AS answer FROM t" >& AUX' \
-    'C:\TESTS\XML2TEST >& AUX' 'CD C:\XML2' 'C:\TESTS\XML2RUN >& AUX' \
-    'C:\TESTS\XML2PARS >& AUX && ECHO xml2pars passed > AUX' 'C:\TESTS\XML2CAT >& AUX && ECHO xml2cat passed > AUX' \
-    'C:\TESTS\XML2API >& AUX && ECHO xml2api passed > AUX' 'C:\TESTS\XML2CHAR >& AUX && ECHO xml2char passed > AUX' \
-    'C:\TESTS\XML2DICT >& AUX && ECHO xml2dict passed > AUX' 'CD C:\BZ' \
-    'ECHO LIB-LIST > AUX' 'PKG LIST > AUX' \
-    'PKG OWNER C:\DEV\INCLUDE\BZLIB.H C:\DEV\LIB\LIBBZ2.A C:\DEV\LIB\LIBZ.A > AUX' \
-    'PKG VERIFY SDK LIBBZ2 ZLIB-NG LIBLZMA LIBLZ4 LIBLZO BROTLI LIBARCHIVE PCRE2 > AUX' \
-    'PKG VERIFY EXPAT CJSON INIH LIBXML2 MINIZIP > AUX' \
-    'PKG VERIFY LIBSQLITE SQLITE PDCURSES LIBPNG LIBJPEG > AUX' \
-    'ECHO LIB-CLANG > AUX' 'CLANG -o BZ.EXE BZ2TEST.C -lbz2 >& AUX' 'BZ > AUX' 'DEL BZ.EXE' \
-    'CLANG -o ZNG.EXE ZNGTEST.C -lz-ng -lz >& AUX' 'ZNG > AUX' 'MD MZ' \
-    'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz >& AUX' \
-    'CD MZ' '..\MZ > AUX' 'CD ..' 'CLANG -o LZ.EXE LZMATEST.C -llzma >& AUX' 'LZ > AUX' \
-    'CLANG -o L4.EXE LZ4TEST.C -llz4 >& AUX' 'L4 KEEP > AUX' \
-    'CLANG -o LO.EXE LZOTEST.C -llzo2 >& AUX' 'LO > AUX' \
-    'CLANG -o BR.EXE BRTEST.C -lbrotlienc -lbrotlidec -lbrotlicommon >& AUX' 'BR KEEP > AUX' \
-    'CLANG -o AR.EXE ARCTEST.C -larchive -lz -lbz2 -llzma -llz4 -lzstd -lmbedcrypto -lexpat >& AUX' 'AR > AUX' \
-    'CLANG -o PC.EXE PCRETEST.C -lpcre2-8 -lpcre2-32 >& AUX' 'PC > AUX' \
-    'CLANG -o EX.EXE EXPTEST.C -lexpat >& AUX' 'EX > AUX' \
-    'CLANG -o CJ.EXE CJSONTEST.C -IC:\DEV\INCLUDE\CJSON -lcjson_utils -lcjson -lm >& AUX' 'CJ > AUX' \
-    'CLANG -o INI.EXE INITEST.C -linih >& AUX' 'INI > AUX' \
-    'CALL CLANG++ -o INIR.EXE INIRTEST.CPP -lINIReader -linih >& AUX' 'INIR > AUX' \
-    'CLANG -o CU.EXE CURSESTEST.C -lpdcurses >& AUX' 'CU > AUX' \
-    'CLANG -o PG.EXE PNGCHECK.C -lpng -lz -lm >& AUX' 'PG > AUX' \
-    'CLANG -o JP.EXE JPEGCHECK.C -lturbojpeg -ljpeg -lz >& AUX' 'JP > AUX' \
-    'CLANG -o SQ.EXE SQLITETEST.C -lsqlite3 -lm >& AUX' 'SQ >& AUX' \
-    'CLANG -o XM.EXE XML2TEST.C -IC:\DEV\INCLUDE\LIBXML2 -lxml2 >& AUX' 'XM > AUX' \
-    'ECHO LIB-CMAKE > AUX' 'CMAKE -G Ninja -B B >& AUX' 'NINJA -C B >& AUX' 'B\BZ > AUX' 'B\ZNG > AUX' \
-    'CD MZ' '..\B\MZ > AUX' 'CD ..' 'B\LZ > AUX' \
-    'B\L4 KEEP > AUX' 'B\LO > AUX' 'B\BR KEEP > AUX' \
-    'B\AR KEEP > AUX' 'B\PC > AUX' 'B\EX > AUX' 'B\CJ > AUX' 'B\INI > AUX' 'B\INIR > AUX' 'B\CU > AUX' 'B\PG > AUX' 'B\JP > AUX' \
-    'B\SQ >& AUX' 'B\XM > AUX' \
-    'ECHO LIB-TAR > AUX' 'CMAKE -E tar tf ARCTEST.DIR\SRC.TZS >& AUX' 'CD ARCTEST.DIR' \
-    'CMAKE -E tar cf ..\CM.ZIP --format=zip SRC >& AUX' 'CMAKE -E tar cf ..\CM.7Z --format=7zip SRC >& AUX' \
-    'CMAKE -E tar cJf ..\CM.TXZ SRC >& AUX' 'CD ..' 'MD CM' 'CD CM' 'CMAKE -E tar xf ..\CM.TXZ >& AUX' \
-    'CMAKE -E compare_files SRC\DATA.BIN ..\ARCTEST.DIR\SRC\DATA.BIN && ECHO CMake extracts the same > AUX' \
-    'CMAKE -E tar xf ..\CM.7Z >& AUX' \
-    'CMAKE -E compare_files SRC\DATA.BIN ..\ARCTEST.DIR\SRC\DATA.BIN && ECHO and from 7z > AUX' \
-    'CD ..\B' 'CPACK >& AUX' 'DIR /B bz-* > AUX' 'CD ..' \
-    'ECHO LIB-DEBUG > AUX' 'PKG REPO ADD /DEBUG LIBS C:\DBGPKG >& AUX' 'PKG INSTALL /DEBUG LIBBZ2 /Y >& AUX' \
-    'CLANG -g -o BZG.EXE BZ2TEST.C -LC:\DEV\LIB\DEBUG -lbz2 >& AUX' 'DEBUG BZG.EXE < BZG.DBS > AUX' 'ECHO. > AUX' \
-    'ECHO LIB-NEEDED > AUX' 'PKG REMOVE SDK /Y >& AUX' \
-    'PKG REMOVE LIBBZ2 /Y >& AUX' 'IF EXIST C:\DEV\LIB\LIBBZ2.A ECHO minizip-ng keeps it > AUX' \
-    'ECHO LIB-REMOVE > AUX' 'PKG REMOVE MINIZIP LIBARCHIVE LIBBZ2 /Y >& AUX' \
-    'IF NOT EXIST C:\DEV\INCLUDE\BZLIB.H IF NOT EXIST C:\DEV\LIB\LIBBZ2.A ECHO its files are gone > AUX' \
-    'IF NOT EXIST C:\DEV\LIB\DEBUG\LIBBZ2.A ECHO its debug package is gone > AUX' \
-    'PKG VERIFY SDK > AUX' 'CLANG -o HELLO.EXE C:\DEV\SAMPLES\HELLO\HELLO.C >& AUX' 'HELLO > AUX' \
-    'CLANG -o BZ.EXE BZ2TEST.C -lbz2 >& AUX' 'IF NOT EXIST BZ.EXE ECHO no library, no program > AUX' \
-    'ECHO LIB-INSTALL > AUX' 'PKG INSTALL LIBBZ2 /Y >& AUX' \
-    'CLANG -o BZ.EXE BZ2TEST.C -lbz2 >& AUX' 'BZ > AUX' \
-    'ECHO LIB-SETUP-WITH > AUX' 'SETUP /DISK:2 /NOBOOT /Y >& AUX' \
-    'ECHO LIB-SETUP-WITHOUT > AUX' 'SETUP /DISK:3 /NOBOOT /WITHOUT:SDK /Y >& AUX' \
+    'ECHO LIB-HOST > AUX' "${host[@]}" "${list[@]}" "${verify[@]}" \
+    'ECHO LIB-CLANG > AUX' "${clang[@]}" \
+    'ECHO LIB-CMAKE > AUX' 'CMAKE -G Ninja -B B >& AUX' 'NINJA -C B >& AUX' "${built[@]}" \
+    'ECHO LIB-TAR > AUX' "${tar[@]}" "${debug[@]}" \
+    'ECHO LIB-SETUP-WITH > AUX' 'SETUP /DISK:2 /NOBOOT /Y >& AUX' "${without[@]}" \
     'ECHO LIB-END > AUX' 'REBOOT /P' >"$state/$name-autoexec.bat"
 printf '%s\r\n' '.BP BZ2_bzopen' 'G' '.K' 'Q' >"$state/$name-debug.txt"
 mmd -i "$boot@@1M" ::/BZ 2>/dev/null
@@ -303,160 +389,174 @@ check() # <what> <first mark> <last mark> <pattern>
     fi
 }
 
-check "the SDK's own zlib and Zstandard" LIB-HOST LIB-LIST '^ztest: ok'
-check "a program built on the host" LIB-HOST LIB-LIST '^bz2test: ok'
-check "and zlib-ng's" LIB-HOST LIB-LIST '^zngtest: ok'
-check "and liblzma's" LIB-HOST LIB-LIST '^lzmatest: ok'
-check "and liblz4's" LIB-HOST LIB-LIST '^lz4test: ok'
-check "and liblzo2's" LIB-HOST LIB-LIST '^lzotest: ok'
-check "and Brotli's" LIB-HOST LIB-LIST '^brtest: ok'
-check "and libarchive's" LIB-HOST LIB-LIST '^arctest: ok'
-check "and PCRE2's" LIB-HOST LIB-LIST '^pcretest: ok'
-check "PCRE2's own of its compiler" LIB-HOST LIB-LIST '^All JIT regression tests are successfully passed'
-check "with wrong UTF-8" LIB-HOST LIB-LIST '^All invalid UTF8 JIT regression tests are successfully passed'
-check "and wrong UTF-32" LIB-HOST LIB-LIST '^All invalid UTF32 JIT regression tests are successfully passed'
-check "and Expat's" LIB-HOST LIB-LIST '^exptest: ok'
-check "whose salt is DOS64's random numbers" LIB-HOST LIB-LIST '^expat: Entropy: RANDOM\$'
-check "Expat's own tests" LIB-HOST LIB-LIST '^100%: Checks: [0-9]+, Failed: 0'
-check "and cJSON's" LIB-HOST LIB-LIST '^cjsontest: ok'
+[ "$full" -eq 1 ] && check "the SDK's own zlib and Zstandard" LIB-HOST LIB-LIST '^ztest: ok'
+want libbz2 && check "a program built on the host" LIB-HOST LIB-LIST '^bz2test: ok'
+want zlib-ng && check "and zlib-ng's" LIB-HOST LIB-LIST '^zngtest: ok'
+want liblzma && check "and liblzma's" LIB-HOST LIB-LIST '^lzmatest: ok'
+want liblz4 && check "and liblz4's" LIB-HOST LIB-LIST '^lz4test: ok'
+want liblzo && check "and liblzo2's" LIB-HOST LIB-LIST '^lzotest: ok'
+want brotli && check "and Brotli's" LIB-HOST LIB-LIST '^brtest: ok'
+want libarchive && check "and libarchive's" LIB-HOST LIB-LIST '^arctest: ok'
+want pcre2 && check "and PCRE2's" LIB-HOST LIB-LIST '^pcretest: ok'
+want pcre2 && check "PCRE2's own of its compiler" LIB-HOST LIB-LIST '^All JIT regression tests are successfully passed'
+want pcre2 && check "with wrong UTF-8" \
+    LIB-HOST LIB-LIST '^All invalid UTF8 JIT regression tests are successfully passed'
+want pcre2 && check "and wrong UTF-32" \
+    LIB-HOST LIB-LIST '^All invalid UTF32 JIT regression tests are successfully passed'
+want expat && check "and Expat's" LIB-HOST LIB-LIST '^exptest: ok'
+want expat && check "whose salt is DOS64's random numbers" LIB-HOST LIB-LIST '^expat: Entropy: RANDOM\$'
+want expat && check "Expat's own tests" LIB-HOST LIB-LIST '^100%: Checks: [0-9]+, Failed: 0'
+want cjson && check "and cJSON's" LIB-HOST LIB-LIST '^cjsontest: ok'
 
-for test in "${cjson_suite[@]}"; do
-    check "cJSON's own $test" LIB-HOST LIB-LIST "^cjson $test passed"
-done
-
-check "and inih's" LIB-HOST LIB-LIST '^initest: ok'
-check "and INIReader's" LIB-HOST LIB-LIST '^inirtest: ok'
-
-for test in "${inih_tests[@]}" "${inih_examples[@]%:*}"; do
-    check "inih's own $test" LIB-HOST LIB-LIST "^inih $test passed"
-done
-
-check "and PDCurses'" LIB-HOST LIB-LIST '^cursestest: ok'
-check "and libpng's" LIB-HOST LIB-LIST '^pngcheck: ok'
-
-for test in pngtest pnggetset discard save "${png_valid[@]%%:*}"; do
-    check "libpng's own $test" LIB-HOST LIB-LIST "^png $test passed"
-done
-
-check "its pngstest and pngimage read every image" LIB-HOST LIB-LIST '^png images read'
-expect_no_png_failure() { ! part LIB-HOST LIB-LIST | grep '^png failed' >/dev/null; }
-
-if expect_no_png_failure; then
-    echo "ok   with none refused"
-else
-    echo "FAIL with none refused"
-    failures=$((failures + 1))
+if want cjson; then
+    for test in "${cjson_suite[@]}"; do
+        check "cJSON's own $test" LIB-HOST LIB-LIST "^cjson $test passed"
+    done
 fi
 
-check "and libjpeg-turbo's" LIB-HOST LIB-LIST '^jpegcheck: ok'
-check "libjpeg-turbo's own tests of its tools run" LIB-HOST LIB-LIST '^jpeg tests run'
-rm -rf "$state/$name-jpeg"
-mkdir "$state/$name-jpeg"
-mcopy -n -Q -i "$boot@@1M" '::/JPEG/R/*' "$state/$name-jpeg" 2>/dev/null
-wrong=0
+want inih && check "and inih's" LIB-HOST LIB-LIST '^initest: ok'
+want inih && check "and INIReader's" LIB-HOST LIB-LIST '^inirtest: ok'
 
-while read -r sum number what || [ -n "$sum" ]; do
-    if [ "$(md5sum "$state/$name-jpeg/$number" 2>/dev/null | cut -d' ' -f1)" != "$sum" ]; then
-        echo "     wrong output: $what"
-        wrong=$((wrong + 1))
+if want inih; then
+    for test in "${inih_tests[@]}" "${inih_examples[@]%:*}"; do
+        check "inih's own $test" LIB-HOST LIB-LIST "^inih $test passed"
+    done
+fi
+
+want pdcurses && check "and PDCurses'" LIB-HOST LIB-LIST '^cursestest: ok'
+want libpng && check "and libpng's" LIB-HOST LIB-LIST '^pngcheck: ok'
+
+if want libpng; then
+    for test in pngtest pnggetset discard save "${png_valid[@]%%:*}"; do
+        check "libpng's own $test" LIB-HOST LIB-LIST "^png $test passed"
+    done
+
+    check "its pngstest and pngimage read every image" LIB-HOST LIB-LIST '^png images read'
+    expect_no_png_failure() { ! part LIB-HOST LIB-LIST | grep '^png failed' >/dev/null; }
+
+    if expect_no_png_failure; then
+        echo "ok   with none refused"
+    else
+        echo "FAIL with none refused"
+        failures=$((failures + 1))
     fi
-done <"$state/$name-jpeg.sums"
-
-if [ "$wrong" -eq 0 ] && [ -s "$state/$name-jpeg.sums" ]; then
-    echo "ok   and write what they write everywhere"
-else
-    echo "FAIL and write what they write everywhere"
-    failures=$((failures + 1))
 fi
 
-rm -rf "$state/$name-jpeg"
-check "and SQLite's" LIB-HOST LIB-LIST '^sqlitetest: ok'
-check "SQLite's speedtest1, verifying" LIB-HOST LIB-LIST '^speedtest1 passed'
-check "its shell asks a database" LIB-HOST LIB-LIST '^shell\|3\|one,two'
-check "writes a file, and its directories" LIB-HOST LIB-LIST '^wrote\|5'
-check "reads it back" LIB-HOST LIB-LIST '^read\|DOS64'
-check "lists a directory tree" LIB-HOST LIB-LIST '^found\|3'
-check "with modes" LIB-HOST LIB-LIST '^mode\|-rw-rw-rw-'
-check "gives a file a time, and reads it" LIB-HOST LIB-LIST '^stamp\|1000000000'
-check "times a query" LIB-HOST LIB-LIST '^Run Time: real [0-9.]+'
-check "and changes directory" LIB-HOST LIB-LIST '^here\|5'
-check "its command line takes SQL" LIB-HOST LIB-LIST '^42'
-check "and libxml2's" LIB-HOST LIB-LIST '^xml2test: ok'
-check "libxml2's own regression tests" LIB-HOST LIB-LIST '^Total [0-9]{4} tests, no errors'
+want libjpeg && check "and libjpeg-turbo's" LIB-HOST LIB-LIST '^jpegcheck: ok'
+if want libjpeg; then
+    check "libjpeg-turbo's own tests of its tools run" LIB-HOST LIB-LIST '^jpeg tests run'
+    rm -rf "$state/$name-jpeg"
+    mkdir "$state/$name-jpeg"
+    mcopy -n -Q -i "$boot@@1M" '::/JPEG/R/*' "$state/$name-jpeg" 2>/dev/null
+    wrong=0
 
-for test in pars cat api char dict; do
-    check "and its $test ones" LIB-HOST LIB-LIST "^xml2$test passed"
-done
+    while read -r sum number what || [ -n "$sum" ]; do
+        if [ "$(md5sum "$state/$name-jpeg/$number" 2>/dev/null | cut -d' ' -f1)" != "$sum" ]; then
+            echo "     wrong output: $what"
+            wrong=$((wrong + 1))
+        fi
+    done <"$state/$name-jpeg.sums"
 
-check "and minizip-ng's" LIB-HOST LIB-LIST '^mztest: ok'
-check "zlib-ng's package is installed" LIB-LIST LIB-CLANG '^ *ZLIB-NG '
-check "and liblzma's" LIB-LIST LIB-CLANG '^ *LIBLZMA '
-check "and liblz4's" LIB-LIST LIB-CLANG '^ *LIBLZ4 '
-check "and liblzo2's" LIB-LIST LIB-CLANG '^ *LIBLZO '
-check "and Brotli's" LIB-LIST LIB-CLANG '^ *BROTLI '
-check "and libarchive's" LIB-LIST LIB-CLANG '^ *LIBARCHIVE '
-check "and PCRE2's" LIB-LIST LIB-CLANG '^ *PCRE2 '
-check "and Expat's" LIB-LIST LIB-CLANG '^ *EXPAT '
-check "and cJSON's" LIB-LIST LIB-CLANG '^ *CJSON '
-check "and inih's" LIB-LIST LIB-CLANG '^ *INIH '
-check "and libxml2's" LIB-LIST LIB-CLANG '^ *LIBXML2 '
-check "and PDCurses'" LIB-LIST LIB-CLANG '^ *PDCURSES '
-check "and libpng's" LIB-LIST LIB-CLANG '^ *LIBPNG '
-check "and libjpeg-turbo's" LIB-LIST LIB-CLANG '^ *LIBJPEG '
-check "and SQLite's" LIB-LIST LIB-CLANG '^ *LIBSQLITE '
-check "and SQLite's shell" LIB-LIST LIB-CLANG '^ *SQLITE '
-check "and minizip-ng's" LIB-LIST LIB-CLANG '^ *MINIZIP '
-check "the package is installed" LIB-LIST LIB-CLANG '^ *LIBBZ2 '
-check "the header is the library's" LIB-LIST LIB-CLANG 'BZLIB\.H.*LIBBZ2|LIBBZ2.*BZLIB\.H'
-check "zlib is the SDK's" LIB-LIST LIB-CLANG 'LIBZ\.A.*SDK|SDK.*LIBZ\.A'
-check "clang links it" LIB-CLANG LIB-CMAKE '^bz2test: ok'
-check "and zlib-ng" LIB-CLANG LIB-CMAKE '^zngtest: ok'
-check "and liblzma" LIB-CLANG LIB-CMAKE '^lzmatest: ok'
-check "and liblz4" LIB-CLANG LIB-CMAKE '^lz4test: ok'
-check "and liblzo2" LIB-CLANG LIB-CMAKE '^lzotest: ok'
-check "and Brotli" LIB-CLANG LIB-CMAKE '^brtest: ok'
-check "and libarchive" LIB-CLANG LIB-CMAKE '^arctest: ok'
-check "and PCRE2" LIB-CLANG LIB-CMAKE '^pcretest: ok'
-check "and Expat" LIB-CLANG LIB-CMAKE '^exptest: ok'
-check "and cJSON" LIB-CLANG LIB-CMAKE '^cjsontest: ok'
-check "and inih" LIB-CLANG LIB-CMAKE '^initest: ok'
-check "and INIReader" LIB-CLANG LIB-CMAKE '^inirtest: ok'
-check "and libxml2" LIB-CLANG LIB-CMAKE '^xml2test: ok'
-check "and PDCurses" LIB-CLANG LIB-CMAKE '^cursestest: ok'
-check "and libpng" LIB-CLANG LIB-CMAKE '^pngcheck: ok'
-check "and libjpeg-turbo" LIB-CLANG LIB-CMAKE '^jpegcheck: ok'
-check "and SQLite" LIB-CLANG LIB-CMAKE '^sqlitetest: ok'
-check "and minizip-ng" LIB-CLANG LIB-CMAKE '^mztest: ok'
-check "CMake finds it" LIB-CMAKE LIB-TAR '^bz2test: ok'
-check "and zlib-ng" LIB-CMAKE LIB-TAR '^zngtest: ok'
-check "and liblzma" LIB-CMAKE LIB-TAR '^lzmatest: ok'
-check "and liblz4" LIB-CMAKE LIB-TAR '^lz4test: ok'
-check "and liblzo2" LIB-CMAKE LIB-TAR '^lzotest: ok'
-check "and Brotli" LIB-CMAKE LIB-TAR '^brtest: ok'
-check "and libarchive" LIB-CMAKE LIB-TAR '^arctest: ok'
-check "and PCRE2" LIB-CMAKE LIB-TAR '^pcretest: ok'
-check "and Expat" LIB-CMAKE LIB-TAR '^exptest: ok'
-check "and cJSON" LIB-CMAKE LIB-TAR '^cjsontest: ok'
-check "and inih" LIB-CMAKE LIB-TAR '^initest: ok'
-check "and INIReader" LIB-CMAKE LIB-TAR '^inirtest: ok'
-check "and libxml2" LIB-CMAKE LIB-TAR '^xml2test: ok'
-check "and PDCurses, as FindCurses finds it" LIB-CMAKE LIB-TAR '^cursestest: ok'
-check "and libpng, as FindPNG finds it" LIB-CMAKE LIB-TAR '^pngcheck: ok'
-check "and libjpeg-turbo" LIB-CMAKE LIB-TAR '^jpegcheck: ok'
-check "and SQLite" LIB-CMAKE LIB-TAR '^sqlitetest: ok'
-check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-TAR '^mztest: ok'
-check "CMake lists libarchive's archive" LIB-TAR LIB-DEBUG '^SRC/READONLY\.TXT'
-check "and extracts its own" LIB-TAR LIB-DEBUG '^CMake extracts the same'
-check "and a 7z one" LIB-TAR LIB-DEBUG '^and from 7z'
-check "CPack makes its packages" LIB-TAR LIB-DEBUG '^bz-0\.1\.1-DOS64\.tar\.zst'
-check "DEBUG stops in the library, at its source's line" LIB-DEBUG LIB-NEEDED 'BZ2_bzopen.*bzlib\.c:[0-9]+'
-check "the SDK stays while it is there" LIB-NEEDED LIB-REMOVE 'LIBBZ2'
-check "and it while minizip-ng is" LIB-NEEDED LIB-REMOVE '^minizip-ng keeps it'
-check "removed, its files are gone" LIB-REMOVE LIB-INSTALL '^its files are gone'
-check "and its debug package's" LIB-REMOVE LIB-INSTALL '^its debug package is gone'
-check "the SDK works without it" LIB-REMOVE LIB-INSTALL '^Hello from DOS64!'
-check "nothing links it then" LIB-REMOVE LIB-INSTALL '^no library, no program'
-check "installed again, clang links it" LIB-INSTALL LIB-SETUP-WITH '^bz2test: ok'
+    if [ "$wrong" -eq 0 ] && [ -s "$state/$name-jpeg.sums" ]; then
+        echo "ok   and write what they write everywhere"
+    else
+        echo "FAIL and write what they write everywhere"
+        failures=$((failures + 1))
+    fi
+
+    rm -rf "$state/$name-jpeg"
+fi
+
+want libsqlite && check "and SQLite's" LIB-HOST LIB-LIST '^sqlitetest: ok'
+want libsqlite && check "SQLite's speedtest1, verifying" LIB-HOST LIB-LIST '^speedtest1 passed'
+want libsqlite && check "its shell asks a database" LIB-HOST LIB-LIST '^shell\|3\|one,two'
+want libsqlite && check "writes a file, and its directories" LIB-HOST LIB-LIST '^wrote\|5'
+want libsqlite && check "reads it back" LIB-HOST LIB-LIST '^read\|DOS64'
+want libsqlite && check "lists a directory tree" LIB-HOST LIB-LIST '^found\|3'
+want libsqlite && check "with modes" LIB-HOST LIB-LIST '^mode\|-rw-rw-rw-'
+want libsqlite && check "gives a file a time, and reads it" LIB-HOST LIB-LIST '^stamp\|1000000000'
+want libsqlite && check "times a query" LIB-HOST LIB-LIST '^Run Time: real [0-9.]+'
+want libsqlite && check "and changes directory" LIB-HOST LIB-LIST '^here\|5'
+want libsqlite && check "its command line takes SQL" LIB-HOST LIB-LIST '^42'
+want libxml2 && check "and libxml2's" LIB-HOST LIB-LIST '^xml2test: ok'
+want libxml2 && check "libxml2's own regression tests" LIB-HOST LIB-LIST '^Total [0-9]{4} tests, no errors'
+
+if want libxml2; then
+    for test in pars cat api char dict; do
+        check "and its $test ones" LIB-HOST LIB-LIST "^xml2$test passed"
+    done
+fi
+
+want minizip && check "and minizip-ng's" LIB-HOST LIB-LIST '^mztest: ok'
+want zlib-ng && check "zlib-ng's package is installed" LIB-LIST LIB-CLANG '^ *ZLIB-NG '
+want liblzma && check "and liblzma's" LIB-LIST LIB-CLANG '^ *LIBLZMA '
+want liblz4 && check "and liblz4's" LIB-LIST LIB-CLANG '^ *LIBLZ4 '
+want liblzo && check "and liblzo2's" LIB-LIST LIB-CLANG '^ *LIBLZO '
+want brotli && check "and Brotli's" LIB-LIST LIB-CLANG '^ *BROTLI '
+want libarchive && check "and libarchive's" LIB-LIST LIB-CLANG '^ *LIBARCHIVE '
+want pcre2 && check "and PCRE2's" LIB-LIST LIB-CLANG '^ *PCRE2 '
+want expat && check "and Expat's" LIB-LIST LIB-CLANG '^ *EXPAT '
+want cjson && check "and cJSON's" LIB-LIST LIB-CLANG '^ *CJSON '
+want inih && check "and inih's" LIB-LIST LIB-CLANG '^ *INIH '
+want libxml2 && check "and libxml2's" LIB-LIST LIB-CLANG '^ *LIBXML2 '
+want pdcurses && check "and PDCurses'" LIB-LIST LIB-CLANG '^ *PDCURSES '
+want libpng && check "and libpng's" LIB-LIST LIB-CLANG '^ *LIBPNG '
+want libjpeg && check "and libjpeg-turbo's" LIB-LIST LIB-CLANG '^ *LIBJPEG '
+want libsqlite && check "and SQLite's" LIB-LIST LIB-CLANG '^ *LIBSQLITE '
+want libsqlite && check "and SQLite's shell" LIB-LIST LIB-CLANG '^ *SQLITE '
+want minizip && check "and minizip-ng's" LIB-LIST LIB-CLANG '^ *MINIZIP '
+want libbz2 && check "the package is installed" LIB-LIST LIB-CLANG '^ *LIBBZ2 '
+want libbz2 && check "the header is the library's" LIB-LIST LIB-CLANG 'BZLIB\.H.*LIBBZ2|LIBBZ2.*BZLIB\.H'
+want libbz2 && check "zlib is the SDK's" LIB-LIST LIB-CLANG 'LIBZ\.A.*SDK|SDK.*LIBZ\.A'
+want libbz2 && check "clang links it" LIB-CLANG LIB-CMAKE '^bz2test: ok'
+want zlib-ng && check "and zlib-ng" LIB-CLANG LIB-CMAKE '^zngtest: ok'
+want liblzma && check "and liblzma" LIB-CLANG LIB-CMAKE '^lzmatest: ok'
+want liblz4 && check "and liblz4" LIB-CLANG LIB-CMAKE '^lz4test: ok'
+want liblzo && check "and liblzo2" LIB-CLANG LIB-CMAKE '^lzotest: ok'
+want brotli && check "and Brotli" LIB-CLANG LIB-CMAKE '^brtest: ok'
+want libarchive && check "and libarchive" LIB-CLANG LIB-CMAKE '^arctest: ok'
+want pcre2 && check "and PCRE2" LIB-CLANG LIB-CMAKE '^pcretest: ok'
+want expat && check "and Expat" LIB-CLANG LIB-CMAKE '^exptest: ok'
+want cjson && check "and cJSON" LIB-CLANG LIB-CMAKE '^cjsontest: ok'
+want inih && check "and inih" LIB-CLANG LIB-CMAKE '^initest: ok'
+want inih && check "and INIReader" LIB-CLANG LIB-CMAKE '^inirtest: ok'
+want libxml2 && check "and libxml2" LIB-CLANG LIB-CMAKE '^xml2test: ok'
+want pdcurses && check "and PDCurses" LIB-CLANG LIB-CMAKE '^cursestest: ok'
+want libpng && check "and libpng" LIB-CLANG LIB-CMAKE '^pngcheck: ok'
+want libjpeg && check "and libjpeg-turbo" LIB-CLANG LIB-CMAKE '^jpegcheck: ok'
+want libsqlite && check "and SQLite" LIB-CLANG LIB-CMAKE '^sqlitetest: ok'
+want minizip && check "and minizip-ng" LIB-CLANG LIB-CMAKE '^mztest: ok'
+want libbz2 && check "CMake finds it" LIB-CMAKE LIB-TAR '^bz2test: ok'
+want zlib-ng && check "and zlib-ng" LIB-CMAKE LIB-TAR '^zngtest: ok'
+want liblzma && check "and liblzma" LIB-CMAKE LIB-TAR '^lzmatest: ok'
+want liblz4 && check "and liblz4" LIB-CMAKE LIB-TAR '^lz4test: ok'
+want liblzo && check "and liblzo2" LIB-CMAKE LIB-TAR '^lzotest: ok'
+want brotli && check "and Brotli" LIB-CMAKE LIB-TAR '^brtest: ok'
+want libarchive && check "and libarchive" LIB-CMAKE LIB-TAR '^arctest: ok'
+want pcre2 && check "and PCRE2" LIB-CMAKE LIB-TAR '^pcretest: ok'
+want expat && check "and Expat" LIB-CMAKE LIB-TAR '^exptest: ok'
+want cjson && check "and cJSON" LIB-CMAKE LIB-TAR '^cjsontest: ok'
+want inih && check "and inih" LIB-CMAKE LIB-TAR '^initest: ok'
+want inih && check "and INIReader" LIB-CMAKE LIB-TAR '^inirtest: ok'
+want libxml2 && check "and libxml2" LIB-CMAKE LIB-TAR '^xml2test: ok'
+want pdcurses && check "and PDCurses, as FindCurses finds it" LIB-CMAKE LIB-TAR '^cursestest: ok'
+want libpng && check "and libpng, as FindPNG finds it" LIB-CMAKE LIB-TAR '^pngcheck: ok'
+want libjpeg && check "and libjpeg-turbo" LIB-CMAKE LIB-TAR '^jpegcheck: ok'
+want libsqlite && check "and SQLite" LIB-CMAKE LIB-TAR '^sqlitetest: ok'
+want minizip && check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-TAR '^mztest: ok'
+want libarchive && check "CMake lists libarchive's archive" LIB-TAR LIB-DEBUG '^SRC/READONLY\.TXT'
+want libarchive && check "and extracts its own" LIB-TAR LIB-DEBUG '^CMake extracts the same'
+want libarchive && check "and a 7z one" LIB-TAR LIB-DEBUG '^and from 7z'
+want libarchive && check "CPack makes its packages" LIB-TAR LIB-DEBUG '^bz-0\.1\.1-DOS64\.tar\.zst'
+want libbz2 && check "DEBUG stops in the library, at its source's line" \
+    LIB-DEBUG LIB-NEEDED 'BZ2_bzopen.*bzlib\.c:[0-9]+'
+want libbz2 && check "the SDK stays while it is there" LIB-NEEDED LIB-REMOVE 'LIBBZ2'
+want libbz2 && check "and it while minizip-ng is" LIB-NEEDED LIB-REMOVE '^minizip-ng keeps it'
+want libbz2 && check "removed, its files are gone" LIB-REMOVE LIB-INSTALL '^its files are gone'
+want libbz2 && check "and its debug package's" LIB-REMOVE LIB-INSTALL '^its debug package is gone'
+want libbz2 && check "the SDK works without it" LIB-REMOVE LIB-INSTALL '^Hello from DOS64!'
+want libbz2 && check "nothing links it then" LIB-REMOVE LIB-INSTALL '^no library, no program'
+want libbz2 && check "installed again, clang links it" LIB-INSTALL LIB-SETUP-WITH '^bz2test: ok'
 
 # What SETUP installed: the first partition of each disk is where its files are, or the one after the EFI System's.
 has() # <disk> <file>
@@ -500,33 +600,33 @@ appsinpath() # <disk>
 }
 
 expect "SETUP installs the SDK" has with DEV/BIN/CLANG.EXE
-expect "and the library" has with DEV/LIB/libbz2.a
-expect "and zlib-ng" has with DEV/LIB/libz-ng.a
-expect "and liblzma" has with DEV/LIB/liblzma.a
-expect "and liblz4" has with DEV/LIB/liblz4.a
-expect "and liblzo2" has with DEV/LIB/liblzo2.a
-expect "and Brotli" has with DEV/LIB/libbrotlienc.a
-expect "and libarchive" has with DEV/LIB/libarchive.a
-expect "and PCRE2" has with DEV/LIB/libpcre2-8.a
-expect "and Expat" has with DEV/LIB/libexpat.a
-expect "and cJSON" has with DEV/LIB/libcjson.a
-expect "and inih" has with DEV/LIB/libinih.a
-expect "and PDCurses" has with DEV/LIB/libpdcurses.a
-expect "and libpng" has with DEV/LIB/libpng16.a
-expect "and libjpeg-turbo" has with DEV/LIB/libturbojpeg.a
-expect "and libxml2" has with DEV/LIB/libxml2.a
-expect "and minizip-ng" has with DEV/LIB/libminizip.a
-expect "and SQLite" has with DEV/LIB/libsqlite3.a
-expect "and its shell" has with APPS/BIN/SQLITE3.EXE
-expect "which is there without the SDK" has without APPS/BIN/SQLITE3.EXE
-expect "with \APPS\BIN in the PATH" appsinpath without
-expect "SETUP /WITHOUT:SDK installs DOS64" has without DOS64.SYS
-expect "and not the SDK" lacks without DEV/BIN/CLANG.EXE
-expect "nor the library" lacks without DEV/LIB/libbz2.a
+want libbz2 && expect "and the library" has with DEV/LIB/libbz2.a
+want zlib-ng && expect "and zlib-ng" has with DEV/LIB/libz-ng.a
+want liblzma && expect "and liblzma" has with DEV/LIB/liblzma.a
+want liblz4 && expect "and liblz4" has with DEV/LIB/liblz4.a
+want liblzo && expect "and liblzo2" has with DEV/LIB/liblzo2.a
+want brotli && expect "and Brotli" has with DEV/LIB/libbrotlienc.a
+want libarchive && expect "and libarchive" has with DEV/LIB/libarchive.a
+want pcre2 && expect "and PCRE2" has with DEV/LIB/libpcre2-8.a
+want expat && expect "and Expat" has with DEV/LIB/libexpat.a
+want cjson && expect "and cJSON" has with DEV/LIB/libcjson.a
+want inih && expect "and inih" has with DEV/LIB/libinih.a
+want pdcurses && expect "and PDCurses" has with DEV/LIB/libpdcurses.a
+want libpng && expect "and libpng" has with DEV/LIB/libpng16.a
+want libjpeg && expect "and libjpeg-turbo" has with DEV/LIB/libturbojpeg.a
+want libxml2 && expect "and libxml2" has with DEV/LIB/libxml2.a
+want minizip && expect "and minizip-ng" has with DEV/LIB/libminizip.a
+want libsqlite && expect "and SQLite" has with DEV/LIB/libsqlite3.a
+want libsqlite && expect "and its shell" has with APPS/BIN/SQLITE3.EXE
+want libsqlite && expect "which is there without the SDK" has without APPS/BIN/SQLITE3.EXE
+want libsqlite && expect "with \APPS\BIN in the PATH" appsinpath without
+{ want libbz2 || want libsqlite; } && expect "SETUP /WITHOUT:SDK installs DOS64" has without DOS64.SYS
+{ want libbz2 || want libsqlite; } && expect "and not the SDK" lacks without DEV/BIN/CLANG.EXE
+want libbz2 && expect "nor the library" lacks without DEV/LIB/libbz2.a
 
 # The archives that \TESTS\MZTEST left, read by the host's 7-Zip, which knows none of its mistakes. Its zstd is only in
 # some builds of it, and is left out.
-if command -v 7z >/dev/null; then
+if want minizip && command -v 7z >/dev/null; then
     rm -rf "$state/$name-zips"
     mkdir "$state/$name-zips"
     mcopy -s -n -Q -i "$boot@@1M" ::/BZ/MZTEST.DIR "$state/$name-zips" || true
@@ -539,7 +639,7 @@ if command -v 7z >/dev/null; then
 fi
 
 # And the files LZMATEST left, read by the host's xz.
-if command -v xz >/dev/null; then
+if want liblzma && command -v xz >/dev/null; then
     for file in LZMATEST.XZ LZMATEST.LZM; do
         mcopy -n -Q -i "$boot@@1M" "::/BZ/$file" "$state/$name-$file"
         expect "xz reads $file" xz -t --format=auto "$state/$name-$file"
@@ -547,13 +647,13 @@ if command -v xz >/dev/null; then
     done
 fi
 
-if command -v lz4 >/dev/null; then
+if want liblz4 && command -v lz4 >/dev/null; then
     mcopy -n -Q -i "$boot@@1M" ::/BZ/LZ4TEST.LZ4 "$state/$name.lz4"
     expect "lz4 reads LZ4TEST.LZ4" lz4 -t -q "$state/$name.lz4"
     rm -f "$state/$name.lz4"
 fi
 
-if command -v brotli >/dev/null; then
+if want brotli && command -v brotli >/dev/null; then
     mcopy -n -Q -i "$boot@@1M" ::/BZ/BRTEST.BR "$state/$name.br"
     expect "brotli reads BRTEST.BR" brotli -t "$state/$name.br"
     rm -f "$state/$name.br"
@@ -561,7 +661,7 @@ fi
 
 # What libarchive wrote, the SDK's and CMake's, read by the host's 7-Zip and, for the formats it lacks, bsdtar. The text
 # of an mtree specification names the files beside it.
-if command -v 7z >/dev/null; then
+if want libarchive && command -v 7z >/dev/null; then
     rm -rf "$state/$name-archives"
     mkdir "$state/$name-archives"
     mcopy -s -n -Q -i "$boot@@1M" ::/BZ/ARCTEST.DIR ::/BZ/CM.ZIP ::/BZ/CM.7Z ::/BZ/CM.TXZ \

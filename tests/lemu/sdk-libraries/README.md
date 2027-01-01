@@ -7,6 +7,14 @@ LIBPNG, LIBJPEG, LIBSQLITE, LIBXML2 and MINIZIP, and SQLite's shell, the SQLITE 
 
     tests/lemu/sdk-libraries/run.sh
 
+Given libraries, by their package's name, it builds, runs and checks only theirs, and SETUP installing them:
+
+    tests/lemu/sdk-libraries/run.sh libjpeg
+
+`sqlite` is `libsqlite` and its shell. What is LIBBZ2's alone, its debug package, removing it and SETUP leaving out the
+SDK, runs with it; SETUP leaving out the SDK also runs with `sqlite`. A library just added is checked this way. What
+follows is what the run of all of them expects.
+
 It boots a FAT disk with every package installed, `\PACKAGES` and the debug packages' repository, and two blank disks.
 What it expects:
 
@@ -86,7 +94,8 @@ What it expects:
 6. `SETUP /DISK:2` installs the SDK and the libraries, and `SETUP /DISK:3 /WITHOUT:SDK` neither. Both install
    SQLite's shell, and add `\APPS\BIN` to the PATH of their `AUTOEXEC.BAT`.
 
-A library added later gets its test program in `tests/sdk/`, staged in `\TESTS` and run here as BZ2TEST is.
+A library added later gets its test program in `tests/sdk/`, staged in `\TESTS` and run here as BZ2TEST is,
+under its name in `run.sh`'s list of libraries.
 
 zlib-ng chooses its vector code by the processor. This runs it all on one without SSSE3 or AVX:
 
