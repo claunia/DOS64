@@ -76,6 +76,8 @@ endforeach()
 want_tree("${LLVM}/lib/clang" LIB/clang/)
 want_tree("${SYSROOT}/include" INCLUDE/)
 want_tree("${SYSROOT}/lib" LIB/)
+# The programs of the optional libraries, which their packages have.
+want_tree("${SYSROOT}/bin" BIN/)
 
 # Copy what is new or changed.
 set(changed FALSE)

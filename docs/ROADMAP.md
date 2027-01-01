@@ -3729,6 +3729,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
 - [x] giflib (MIT) for GIF images (D556)
 - [x] libwebp (BSD-3-Clause), with its SIMD code and threads, for WebP images (D557)
 - [x] libheif (LGPL-3.0-or-later) and libde265, for HEIF and HEIC images (D558)
+- [x] Programs of the SDK's libraries in `\DEV\BIN`, in their packages (D559)
 - [ ] The stb headers (MIT or public domain), `stb_image`, `stb_image_write`,
       `stb_vorbis`, for programs that want one header
 - [ ] FreeType (FreeType License) and HarfBuzz (MIT): hinted fonts and text shaping for the programs and ports that

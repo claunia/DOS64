@@ -15996,3 +15996,10 @@ records the libraries it needs by name. One patch fixes libheif itself: a sequen
 `heif_error` of no message, which its API says every one has. libheif's own tests run on DOS64 as two programs, without
 those of the codecs it does not have; libde265 has none, and what both decode is compared with what builds of them for
 the host decode.
+
+### D559: A library of the SDK has its programs in \DEV\BIN
+
+The command-line programs that come with a library, such as libwebp's `cwebp`, are part of its package, in `\DEV\BIN`,
+where the SDK's other tools are and where `PATH` finds them after `DEVVARS`. A library's build installs them in `bin`,
+beside `include` and `lib`: they are stripped of their debugging information, renamed to upper case, and listed with the
+library's other files. Each is ported as the library is.

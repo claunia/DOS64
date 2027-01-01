@@ -18,8 +18,9 @@
 #   -DSTAMP=<file>       touched when anything of the library changed, for what links it to depend on
 #   -DLICENSES=<files>   its license texts, for sysroot/share/licenses; its package takes them from its definition
 #
-# Only what changed is copied, and what the library no longer has is removed. It fails when the library installs
-# something outside include and lib, which are all \DEV has of a library, or a file that the SDK or another library
+# Only what changed is copied, and what the library no longer has is removed. The library's programs, which it installs
+# in bin, go in \DEV\BIN in upper case, as the rest of it, and without their debugging information. It fails when the
+# library installs something outside include, lib and the programs of bin, or a file that the SDK or another library
 # has, whatever its case, as DOS64's file systems ignore it.
 
 cmake_minimum_required(VERSION 3.20)
@@ -42,6 +43,22 @@ execute_process(COMMAND "${CMAKE_COMMAND}" "-DDIRECTORY=${ROOT}/lib/pkgconfig" "
                         -P "${CMAKE_CURRENT_LIST_DIR}/RelocatePkgConfig.cmake"
                 COMMAND_ERROR_IS_FATAL ANY)
 
+file(GLOB programs RELATIVE "${ROOT}/bin" "${ROOT}/bin/*")
+
+foreach(program IN LISTS programs)
+    if(NOT program MATCHES "\\.[Ee][Xx][Ee]$")
+        message(FATAL_ERROR "${NAME} installs bin/${program}: a library of the SDK has only programs in bin")
+    endif()
+
+    string(TOUPPER "${program}" upper)
+
+    if(NOT program STREQUAL upper)
+        file(RENAME "${ROOT}/bin/${program}" "${ROOT}/bin/${upper}")
+    endif()
+
+    execute_process(COMMAND "${OBJCOPY}" --strip-debug "${ROOT}/bin/${upper}" COMMAND_ERROR_IS_FATAL ANY)
+endforeach()
+
 file(GLOB_RECURSE has LIST_DIRECTORIES false RELATIVE "${ROOT}" "${ROOT}/*")
 list(SORT has)
 
@@ -51,7 +68,7 @@ endif()
 
 # What the sysroot has that is not this library's.
 file(GLOB_RECURSE others LIST_DIRECTORIES false RELATIVE "${SYSROOT}"
-     "${SYSROOT}/include/*" "${SYSROOT}/lib/*")
+     "${SYSROOT}/include/*" "${SYSROOT}/lib/*" "${SYSROOT}/bin/*")
 
 if(had)
     list(REMOVE_ITEM others ${had})
@@ -60,8 +77,8 @@ endif()
 list(TRANSFORM others TOLOWER)
 
 foreach(file IN LISTS has)
-    if(NOT file MATCHES "^(include|lib)/")
-        message(FATAL_ERROR "${NAME} installs ${file}: a library of the SDK has only include and lib")
+    if(NOT file MATCHES "^(include|lib|bin)/")
+        message(FATAL_ERROR "${NAME} installs ${file}: a library of the SDK has only include, lib and bin")
     endif()
 
     string(TOLOWER "${file}" lower)

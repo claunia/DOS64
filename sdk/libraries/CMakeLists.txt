@@ -22,10 +22,10 @@ find_program(DOS64_LLVM_OBJCOPY NAMES llvm-objcopy REQUIRED)
 
 # Builds an optional library of the SDK with the SDK, installs it in the sysroot, and lists its files for its package.
 #
-# The project in <directory> installs its headers in include, and its static library, CMake package and pkg-config file
-# in lib, and nothing else, or, when it also installs other things, INSTALL_COMPONENTS names the parts of its install
-# that are those. LICENSES are its license texts, CMAKE_ARGS configure it further, and LIBRARIES are the
-# optional libraries it is built with, by name, which its package must depend on.
+# The project in <directory> installs its headers in include, its static library, CMake package and pkg-config file in
+# lib, and its programs, when it has any, in bin (D559), and nothing else, or, when it also installs other things,
+# INSTALL_COMPONENTS names the parts of its install that are those. LICENSES are its license texts, CMAKE_ARGS configure
+# it further, and LIBRARIES are the optional libraries it is built with, by name, which its package must depend on.
 #
 # It is built optimized and with debugging information, which its debug package, NAME-DBG, has: its archives as they
 # were built go in \DEV\LIB\DEBUG, and those of the sysroot and of NAME have the same code without it.
@@ -108,7 +108,8 @@ function(dos64_add_sdk_library name directory)
         LIST_SEPARATOR |
         CMAKE_ARGS "-DCMAKE_TOOLCHAIN_FILE=${DOS64_SDK_TOOLCHAIN}" "-DDOS64_SDK_BIN=${DOS64_SDK_HOST}/bin"
                    "-DDOS64_SYSROOT=${DOS64_SYSROOT}" ${sdk_ccache}
-                   "-DCMAKE_INSTALL_PREFIX=${root}" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release
+                   "-DCMAKE_INSTALL_PREFIX=${root}" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_BINDIR=bin
+                   -DCMAKE_BUILD_TYPE=Release
                    -DBUILD_SHARED_LIBS=OFF ${debug} ${library_CMAKE_ARGS}
         INSTALL_COMMAND "${CMAKE_COMMAND}" -E rm -rf "${root}"
                 ${install}
