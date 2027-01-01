@@ -140,3 +140,7 @@
 	path = third_party/libheif
 	url = https://github.com/strukturag/libheif.git
 	shallow = true
+[submodule "third_party/dav1d"]
+	path = third_party/dav1d
+	url = https://code.videolan.org/videolan/dav1d.git
+	shallow = true
