@@ -3756,8 +3756,6 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
   - [x] libvorbis, in `LIBVORBIS`
   - [x] FLAC: libFLAC and libFLAC++ in `LIBFLAC`, and `flac` and `metaflac` in a package of their own, `FLAC` (D569)
   - [x] Opus and opusfile, in `LIBOPUS` and `OPUSFILE`
-  - [ ] opusfile's `libopusurl`, which reads over HTTP and HTTPS: its sockets on DOS64's, and its TLS on mbedTLS in place
-        of OpenSSL, in `OPUSFILE`
   - [ ] dr_libs
 - [ ] libxmp (MIT): MOD, S3M, XM, IT and the other tracker modules, for games and players
 - [ ] SpeexDSP (BSD-3-Clause, already a submodule for the VDM): resampling and echo cancelling
