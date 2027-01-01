@@ -3,7 +3,7 @@
 Each of the SDK's optional libraries (`sdk/libraries`, D533) is a package of its own, which puts it in `\DEV` beside
 the SDK. `run.sh` checks by itself the packages and SETUP with the first of them, LIBBZ2, and that programs use
 ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE, PCRE2, EXPAT, CJSON, INIH, PDCURSES,
-LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDAV1D, LIBDE265, LIBHEIF, LIBSQLITE, LIBXML2, MINIZIP, FREETYPE and HARFBUZZ, and SQLite's shell, the
+LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDAV1D, LIBDE265, LIBHEIF, LIBSQLITE, LIBXML2, MINIZIP, FREETYPE, HARFBUZZ and LIBOGG, and SQLite's shell, the
 SQLITE package, and that SETUP installs each one's documentation in `\DEV\DOCS`:
 
     tests/lemu/sdk-libraries/run.sh
@@ -30,6 +30,8 @@ What it expects:
    `\TESTS\HBTEST` says `hbtest: ok`: HarfBuzz shapes Latin text with kerning, Hebrew and a combining accent, alike with
    its own font functions and FreeType's and from several threads, subsets a font, and draws a glyph as pixels and as
    SVG.
+   `\TESTS\OGGTEST` says `oggtest: ok`: libogg's pages carry packets to a file and back, a damaged page loses only
+   what is on it, and bits are packed both ways round.
    `MINIZIP` archives a directory and a wildcard's files, with AES too, and extracts what it archived.
    `\TESTS\MZTEST` says `mztest: ok`: minizip-ng archives files with each method, encrypted both ways
    and not, and extracts them with their names, dates and attributes; names in code page 437, the old minizip API and

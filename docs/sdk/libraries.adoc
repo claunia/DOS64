@@ -573,3 +573,16 @@ Manual:: https://harfbuzz.github.io/
 On DOS64:: It shapes text of every script it knows, with its own font functions or FreeType's, subsets fonts, draws
 glyphs as pixels and PNG pictures, and as SVG and PDF. Its objects can be shared between C11 threads. The library for
 GPUs is not there, nor are `hb-shape`, `hb-view` and HarfBuzz's other programs, which need GLib.
+
+=== libogg
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBOGG
+Version:: 1.3.6
+Licence:: BSD-3-Clause
+Headers:: `<ogg/ogg.h>`
+Linking:: `-logg`; in CMake, `find_package(Ogg CONFIG)` and its `Ogg::ogg` target; or pkg-config's `ogg`.
+Manual:: In `\DEV\DOCS\LIBOGG`, and https://xiph.org/ogg/doc/
+On DOS64:: The whole library is there. It packs packets into pages and back and does no decoding: what is in the
+packets, such as Vorbis or Opus sound, needs that format's library. It reads and writes no files itself, so a program
+opens them in binary mode.

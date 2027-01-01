@@ -325,6 +325,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(hbtest "${PROJECT_SOURCE_DIR}/tests/sdk/hbtest" HBTEST.EXE LIBRARIES HARFBUZZ)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/hbtest/HBTEST.EXE" DESTINATION TESTS/HBTEST.EXE
                      DEPENDS sdk-program-hbtest)
+    dos64_add_sdk_program(oggtest "${PROJECT_SOURCE_DIR}/tests/sdk/oggtest" OGGTEST.EXE LIBRARIES LIBOGG)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/oggtest/OGGTEST.EXE" DESTINATION TESTS/OGGTEST.EXE
+                     DEPENDS sdk-program-oggtest)
     dos64_add_sdk_program(mztest "${PROJECT_SOURCE_DIR}/tests/sdk/mztest" MZTEST.EXE LIBRARIES MINIZIP)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mztest/MZTEST.EXE" DESTINATION TESTS/MZTEST.EXE
                      DEPENDS sdk-program-mztest)

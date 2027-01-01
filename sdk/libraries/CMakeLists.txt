@@ -530,6 +530,17 @@ dos64_add_sdk_library(HARFBUZZ "${CMAKE_CURRENT_SOURCE_DIR}/harfbuzz"
                       DOCS "${PROJECT_SOURCE_DIR}/third_party/harfbuzz/README.md"
                            "${PROJECT_SOURCE_DIR}/third_party/harfbuzz/NEWS")
 
+set(docs_libogg
+    README.md CHANGES doc/libogg doc/framing.html doc/oggstream.html doc/rfc3533.txt)
+list(TRANSFORM docs_libogg PREPEND "${PROJECT_SOURCE_DIR}/third_party/libogg/")
+
+# libogg, for Ogg streams, by its own CMake build. Its header would include <sys/types.h>, which DOS64 does not have,
+# and is left with an empty condition when the check does not find it.
+dos64_add_sdk_library(LIBOGG "${PROJECT_SOURCE_DIR}/third_party/libogg"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/libogg/COPYING"
+                      CMAKE_ARGS -DINSTALL_DOCS=OFF -DINCLUDE_SYS_TYPES_H=0
+                      DOCS ${docs_libogg})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)
