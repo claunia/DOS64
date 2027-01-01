@@ -128,3 +128,7 @@
 	path = third_party/libwebp
 	url = https://github.com/webmproject/libwebp.git
 	shallow = true
+[submodule "third_party/libwebp-test-data"]
+	path = third_party/libwebp-test-data
+	url = https://chromium.googlesource.com/webm/libwebp-test-data
+	shallow = true
