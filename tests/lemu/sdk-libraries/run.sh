@@ -21,9 +21,10 @@
 # with PKG, programs built with it on DOS64 by clang and by CMake, its debug package showing its source's lines in
 # DEBUG, and SETUP installing it, or leaving it out with the SDK; and ZLIB-NG, LIBLZMA,
 # LIBLZ4, LIBLZO, BROTLI, PCRE2, EXPAT, CJSON, INIH, PDCURSES,
-# LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDAV1D, LIBAOM, LIBDE265, LIBKVAZAAR, LIBAVIF, LIBHEIF, LIBSQLITE, LIBXML2, LIBARCHIVE and MINIZIP, which need
-# LIBBZ2, used by programs built the same ways. libpng's, libjpeg-turbo's, libxml2's, cJSON's and inih's own tests are run on their
-# documents, SQLite's speedtest1 checks its results, and its shell, the SQLITE package's, is used on files.
+# LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDAV1D, LIBAOM, LIBDE265, LIBKVAZAAR, LIBAVIF, LIBHEIF, LIBSQLITE, LIBXML2,
+# LIBARCHIVE and MINIZIP, which need LIBBZ2, used by programs built the same ways. libpng's, libjpeg-turbo's, libxml2's,
+# cJSON's and inih's own tests are run on their documents, SQLite's speedtest1 checks its results, and its shell, the
+# SQLITE package's, is used on files.
 # CMake's own libarchive, which has DOS64's sources of the SDK's, makes and extracts archives too, with "cmake -E tar"
 # and CPack.
 #
@@ -284,7 +285,8 @@ png_run=('CD C:\PNG' 'C:\TESTS\PNG\pngtest --strict pngtest.png >& AUX && ECHO p
     'C:\TESTS\PNG\pnggetset >& NUL && ECHO png pnggetset passed > AUX')
 
 for handling in discard save; do
-    png_run+=("C:\\TESTS\\PNG\\pngunknown --strict default=$handling pngtest.png >& AUX && ECHO png $handling passed > AUX")
+    png_run+=("C:\\TESTS\\PNG\\pngunknown --strict default=$handling pngtest.png >& AUX"\
+" && ECHO png $handling passed > AUX")
 done
 
 png_valid=(standard:--standard 'progressive:--standard --progressive-read --interlace' size:--size
@@ -294,7 +296,8 @@ for test in "${png_valid[@]}"; do
     png_run+=("C:\\TESTS\\PNG\\pngvalid ${test#*:} >& AUX && ECHO png ${test%%:*} passed > AUX")
 done
 
-png_run+=('CD testpngs' 'FOR %%F IN (*.png) DO C:\TESTS\PNG\pngstest --log %%F >& ..\OUT.TXT || ECHO png failed %%F > AUX'
+png_run+=('CD testpngs'
+    'FOR %%F IN (*.png) DO C:\TESTS\PNG\pngstest --log %%F >& ..\OUT.TXT || ECHO png failed %%F > AUX'
     'CD ..\pngsuite'
     'FOR %%F IN (*.png) DO C:\TESTS\PNG\pngimage --list-combos --log %%F >& ..\OUT.TXT || ECHO png failed %%F > AUX'
     'ECHO png images read > AUX')
@@ -364,7 +367,8 @@ want giflib && host+=('C:\\TESTS\\GIFCHECK >& AUX' 'CD C:\\GIF' 'CALL GT.BAT' 'E
     clang+=('CLANG -o GF.EXE GIFCHECK.C -lgif >& AUX' 'GF > AUX') && built+=('B\\GF > AUX')
 want libwebp && host+=('C:\\TESTS\\WEBPCHEK >& AUX' 'CD C:\\WEBP' 'CALL WT.BAT' 'ECHO webp tests run > AUX'
     'CD C:\\BZ') &&
-    clang+=('CLANG -o WP.EXE WEBPCHECK.C -IC:\\DEV\\INCLUDE\\WEBP -lwebpmux -lwebpdemux -lwebp -lsharpyuv -lm >& AUX' 'WP > AUX') &&
+    clang+=('CLANG -o WP.EXE WEBPCHECK.C -IC:\\DEV\\INCLUDE\\WEBP -lwebpmux -lwebpdemux -lwebp -lsharpyuv -lm >& AUX'
+        'WP > AUX') &&
     built+=('B\\WP > AUX')
 want libjpeg && host+=('C:\TESTS\JPEGCHEK >& AUX' 'CD C:\JPEG' 'CALL JT.BAT' 'ECHO jpeg tests run > AUX'
     # Its programs' standard input and output, redirected, are binary.
@@ -415,8 +419,8 @@ want libavif && host+=('CD C:\\AV1' 'C:\\TESTS\\AVIFCHCK >& AUX'
     built+=('B\\AV > AUX')
 want libheif && host+=('CD C:\\HEIF' 'C:\\TESTS\\HEIFCHEK >& AUX' 'C:\\TESTS\\HEIFSUIT --colour-mode none >& AUX'
     'ECHO heif tests two > AUX' 'C:\\TESTS\\HEIFSUI2 --colour-mode none >& AUX' 'CD C:\\BZ') &&
-    clang+=('CALL CLANG++ -o HF.EXE HEIFCHECK.CPP -lheif -lde265 -lkvazaar -ldav1d -laom -ljpeg -lsharpyuv -lz >& AUX' 'CD C:\\HEIF'
-        'C:\\BZ\\HF > AUX' 'CD C:\\BZ') &&
+    clang+=('CALL CLANG++ -o HF.EXE HEIFCHECK.CPP -lheif -lde265 -lkvazaar -ldav1d -laom -ljpeg -lsharpyuv -lz >& AUX'
+        'CD C:\\HEIF' 'C:\\BZ\\HF > AUX' 'CD C:\\BZ') &&
     built+=('CD C:\\HEIF' 'C:\\BZ\\B\\HF > AUX' 'CD C:\\BZ')
 want libsqlite && host+=('C:\TESTS\SQLITETEST >& AUX'
     'C:\TESTS\SPEEDTST --verify --size 5 SPEED.DB >& AUX && ECHO speedtest1 passed > AUX'

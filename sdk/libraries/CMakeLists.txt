@@ -313,8 +313,8 @@ add_dependencies(sdk-library-libdav1d sdk-host-nasm)
 # libaom, the Alliance for Open Media's AV1 encoder and decoder, and its programs, AOMENC.EXE and AOMDEC.EXE, on a
 # copy of the release with DOS64's patch. Its run-time dispatch is written by the host's Perl.
 set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/libaom")
-set(DIRECTORIES CMakeLists.txt CHANGELOG aom aom_dsp aom_mem aom_ports aom_scale aom_util apps av1 cmake common examples stats
-    test third_party)
+set(DIRECTORIES CMakeLists.txt CHANGELOG aom aom_dsp aom_mem aom_ports aom_scale aom_util apps av1 cmake common examples
+    stats test third_party)
 set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/libaom/patches")
 set(DESTINATION "${DOS64_SDK_DIR}/libraries/libaom/source")
 file(GLOB aom_patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
@@ -379,7 +379,8 @@ dos64_add_sdk_library(LIBKVAZAAR "${CMAKE_CURRENT_SOURCE_DIR}/kvazaar"
                       DOCS ${docs_libkvazaar})
 
 # libheif, for HEIF images: HEIC, decoded by libde265 and encoded by kvazaar, AVIF, decoded by dav1d and encoded by
-# libaom, JPEG ones by libjpeg-turbo, and uncompressed ones, with libsharpyuv for its colour conversion. DOS64 loads no libraries at run time, so its codecs are built in.
+# libaom, JPEG ones by libjpeg-turbo, and uncompressed ones, with libsharpyuv for its colour conversion. DOS64 loads no
+# libraries at run time, so its codecs are built in.
 set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/libheif")
 set(DIRECTORIES CMakeLists.txt cmake libheif libheif.pc.in gnome)
 set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/libheif/patches")
@@ -400,8 +401,8 @@ list(APPEND heif_options -DWITH_KVAZAAR=ON -DWITH_KVAZAAR_PLUGIN=OFF -DWITH_DAV1
      -DWITH_AOM_DECODER=ON -DWITH_AOM_DECODER_PLUGIN=OFF -DWITH_AOM_ENCODER=ON -DWITH_AOM_ENCODER_PLUGIN=OFF
      -DKVAZAAR_LIBRARY=kvazaar -DDAV1D_LIBRARY=dav1d -DAOM_LIBRARY=aom -DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON)
 
-foreach(option X265 X264 UVG266 VVDEC VVENC OpenH264_DECODER SvtEnc RAV1E OpenJPEG_ENCODER OpenJPEG_DECODER FFMPEG_DECODER OPENJPH_ENCODER
-               EXAMPLES GDK_PIXBUF)
+foreach(option X265 X264 UVG266 VVDEC VVENC OpenH264_DECODER SvtEnc RAV1E OpenJPEG_ENCODER OpenJPEG_DECODER
+               FFMPEG_DECODER OPENJPH_ENCODER EXAMPLES GDK_PIXBUF)
     list(APPEND heif_options -DWITH_${option}=OFF)
 endforeach()
 
@@ -462,8 +463,8 @@ dos64_add_sdk_library(LIBXML2 "${CMAKE_CURRENT_SOURCE_DIR}/libxml2"
                       DOCS ${docs_libxml2})
 
 # libavif, for AVIF images, decoded by dav1d and encoded by libaom, with its programs, AVIFENC.EXE, AVIFDEC.EXE and
-# AVIFGAINMAPUTIL.EXE, on a copy of the release with DOS64's patch. The last one's options are read by libargparse, which
-# upstream's build would download. pkg-config would find the host's libraries.
+# AVIFGAINMAPUTIL.EXE, on a copy of the release with DOS64's patch. The last one's options are read by libargparse,
+# which upstream's build would download. pkg-config would find the host's libraries.
 set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/libavif")
 set(DIRECTORIES CMakeLists.txt cmake include src apps contrib third_party libavif.pc.cmake LICENSE)
 set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/libavif/patches")
