@@ -1003,6 +1003,20 @@ static install_status from_pkg(pkg_status status)
     }
 }
 
+/** Whether @p path, a file of a package, is in \APPS\BIN. */
+static bool in_apps_bin(const char *path)
+{
+    static const char directory[] = "APPS\\BIN\\";
+
+    if(*path == '\\' || *path == '/') path++;
+
+    for(size_t i = 0; directory[i]; i++, path++)
+        if(directory[i] == '\\' ? *path != '\\' && *path != '/' : toupper((unsigned char)*path) != directory[i])
+            return false;
+
+    return true;
+}
+
 /** Installs @p c's package, checked, on the volume, recording it in @p db. */
 static install_status install_one(install_job *job, const install_set *set, const install_component *c,
                                   const pkg_target *target, pkg_db *db)
@@ -1048,6 +1062,9 @@ static install_status install_one(install_job *job, const install_set *set, cons
     }
 
     if(status != INSTALL_OK) fail(job, report.failed[0] ? report.failed : c->entry->name, status);
+
+    for(uint32_t f = 0; status == INSTALL_OK && !job->apps_bin && f < c->manifest.file_count; f++)
+        job->apps_bin = in_apps_bin(c->manifest.files[f].path);
 
     pkg_report_free(&report);
     return status;
@@ -1206,7 +1223,8 @@ install_status install_first_boot(install_job *job)
     if(!read_text(volume, INSTALL_AUTOEXEC, &old, &length)) return INSTALL_NO_MEMORY;
 
     // Its line goes at the end, once: a file that has it already, from an installation before, keeps it as it is.
-    size_t size = length + sizeof("@ECHO OFF\r\n") + sizeof(INSTALL_FIRST_BOOT_LINE "\r\n") + 2;
+    size_t size = length + sizeof("@ECHO OFF\r\n") + sizeof(INSTALL_APPS_PATH_LINE "\r\n") +
+                  sizeof(INSTALL_FIRST_BOOT_LINE "\r\n") + 2;
     char  *text = malloc(size);
     size_t used = 0;
 
@@ -1221,6 +1239,14 @@ install_status install_first_boot(install_job *job)
     used = length;
 
     if(!old) used += (size_t)snprintf(text + used, size - used, "@ECHO OFF\r\n");
+
+    // The additional programs are found from the first start, as if PKG had installed them.
+    if(job->apps_bin && !holds_folded(text, used, INSTALL_APPS_PATH_LINE))
+    {
+        if(used && text[used - 1] != '\n') used += (size_t)snprintf(text + used, size - used, "\r\n");
+
+        used += (size_t)snprintf(text + used, size - used, "%s\r\n", INSTALL_APPS_PATH_LINE);
+    }
 
     if(!holds_folded(text, used, INSTALL_FIRST_BOOT))
     {

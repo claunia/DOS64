@@ -70,6 +70,8 @@ extern "C"
 #define INSTALL_FIRST_BOOT      "1STBOOT"
 #define INSTALL_FIRST_BOOT_LINE "IF EXIST C:\\1STBOOT CONFIGURE"
 #define INSTALL_AUTOEXEC        "AUTOEXEC.BAT"
+/** PKG's own line for the additional programs (D247), which it takes out with the last of them. */
+#define INSTALL_APPS_PATH_LINE  "PATH %PATH%;C:\\APPS\\BIN"
 #define INSTALL_CONFIG          "CONFIG.SYS"
 
 /// The most packages SETUP offers.
@@ -206,6 +208,7 @@ extern "C"
         void                 *context;
         uint64_t              done, total;          ///< Bytes written, and to write, for the progress callback.
         char                  failed[FS_PATH_MAX];  ///< The package or path that could not be installed.
+        bool                  apps_bin;             ///< A package installed has programs in \APPS\BIN.
     } install_job;
 
     /**
@@ -221,7 +224,8 @@ extern "C"
     /**
      * Prepares the first start of the DOS64 installed on the job's volume: AUTOEXEC.BAT, made when there is none, gets
      * INSTALL_FIRST_BOOT_LINE at its end, unless it names INSTALL_FIRST_BOOT already, and INSTALL_FIRST_BOOT is made in
-     * the root. CONFIGURE, run by that line while the file is there, takes both away when it is left.
+     * the root. CONFIGURE, run by that line while the file is there, takes both away when it is left. When
+     * install_packages() installed programs in \APPS\BIN, INSTALL_APPS_PATH_LINE goes before it.
      */
     install_status install_first_boot(install_job *job);
 

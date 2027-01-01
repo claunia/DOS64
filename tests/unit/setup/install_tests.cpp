@@ -777,6 +777,37 @@ TEST_P(SetupInstallOn, OverAnInstallation)
     EXPECT_TRUE(GetParam() == LAYOUT_EXFAT ? fsck_exfat_clean(part) : fsck_fat_clean(part));
 }
 
+TEST_P(SetupInstallOn, FirstBootAddsAppsToThePath)
+{
+    Source source;
+    Read   read(source);
+
+    ASSERT_EQ(read.status, INSTALL_OK) << read.failed;
+    chosen_only(&read.set, {"DOS64"});
+
+    Installed disk(GetParam() == LAYOUT_FAT32 ? 80 : 40, GetParam());
+
+    ASSERT_EQ(disk.run(source, &read.set), INSTALL_OK);
+
+    VolumeSource from(source.volume);
+    install_job  job{};
+    fs_volume   *system = mount_any(&disk.system_device);
+
+    job.source   = &from.source;
+    job.volume   = system;
+    job.apps_bin = true;
+
+    ASSERT_EQ(install_first_boot(&job), INSTALL_OK);
+    EXPECT_EQ(get(system, "AUTOEXEC.BAT"),
+              "@ECHO OFF\r\nPATH %PATH%;C:\\APPS\\BIN\r\nIF EXIST C:\\1STBOOT CONFIGURE\r\n");
+
+    // Once is enough, for both lines.
+    ASSERT_EQ(install_first_boot(&job), INSTALL_OK);
+    EXPECT_EQ(get(system, "AUTOEXEC.BAT"),
+              "@ECHO OFF\r\nPATH %PATH%;C:\\APPS\\BIN\r\nIF EXIST C:\\1STBOOT CONFIGURE\r\n");
+    fs_unmount(system);
+}
+
 TEST_P(SetupInstallOn, FirstBoot)
 {
     Source source;

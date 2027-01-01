@@ -15920,3 +15920,10 @@ SQLite 3.55.0, the amalgamation, is a static library in the optional package `LI
   `acosh()` or `atanh()` for `double`, so the VFS file has them, from `log1p()`.
 - **SQLite's `mptest` is not run:** it needs several programs at once. `speedtest1 --verify` and DOS64's own test, which
   runs itself again while it holds each lock, are.
+
+### D551: SETUP adds `\APPS\BIN` to the PATH
+
+PKG adds `\APPS\BIN` to the PATH when it installs the first additional program (D247), but SETUP installs packages
+without it. Now `install_first_boot()` adds PKG's own line, `PATH %PATH%;C:\APPS\BIN`, to the installed
+`AUTOEXEC.BAT` when a package it installed has files there, so that PKG takes it out with the last of them. The live
+medium's `AUTOEXEC.BAT` adds the directory of the drive it started from.

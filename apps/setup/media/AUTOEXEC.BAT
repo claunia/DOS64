@@ -22,6 +22,8 @@
 :: label. Start installation runs SETUP; the live demonstration tells how to.
 FOR %%D IN (D E F G H I J K L M N O P Q R S T U V W X Y Z) DO IF "%@LABEL[%%D:]" == "RAMDRIVE" SET TEMP=%%D:\
 IF NOT "%TEMP%" == "" SET TMP=%TEMP%
+:: The additional programs, such as SQLITE3, on the drive DOS64 started from.
+PATH %PATH%;%_BOOT%:\APPS\BIN
 IF "%CONFIG%" == "INSTALL" GOTO INSTALL
 ECHO.
 ECHO Welcome to DOS64, started from its live medium.

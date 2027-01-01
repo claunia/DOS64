@@ -332,7 +332,8 @@ Notes:
 * SETUP installs only the packages of DOS64's DVD or USB stick, and never from the network. FreeDOS's packages, and
 those of other places, are installed with PKG once DOS64 is installed.
 * SETUP makes no CONFIG.SYS: DOS64 starts with its usual settings without it. It makes an AUTOEXEC.BAT that runs
-CONFIGURE the first time DOS64 starts, as <<installing-first-start>> tells. The chapter on configuring your system
+CONFIGURE the first time DOS64 starts, as <<installing-first-start>> tells. When it installs programs in
+`\APPS\BIN`, `AUTOEXEC.BAT` adds that directory to the PATH too. The chapter on configuring your system
 tells how to change them, and how CONFIGURE does it for you.
 
 [[installing-first-start]]
