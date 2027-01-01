@@ -120,3 +120,7 @@
 	path = third_party/libjpeg-turbo
 	url = https://github.com/libjpeg-turbo/libjpeg-turbo.git
 	shallow = true
+[submodule "third_party/giflib"]
+	path = third_party/giflib
+	url = https://git.code.sf.net/p/giflib/code
+	shallow = true
