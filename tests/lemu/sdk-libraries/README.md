@@ -75,7 +75,8 @@ What it expects:
    host's decoding.
    `DEC265` decodes the sample stream to the same planes, from a file and from redirected input.
    `\TESTS\DE265CHK` says `de265check: ok`: in `\HEIF`, libde265 decodes its sample stream with worker threads,
-   checking the pictures' hashes, into the frames a build for the host decodes. `\TESTS\HEIFCHEK` says
+   checking the pictures' hashes, into the frames a build for the host decodes. `HEIF-INFO`, `HEIF-CONVERT`, `HEIF-ENC` and
+   `HEIF-THUMBNAILER` describe, decode, encode and shrink its sample images. `\TESTS\HEIFCHEK` says
    `heifcheck: ok`: libheif decodes its example HEIC image, into the same planes as on the host, writes JPEG and
    uncompressed images in HEIF files and reads them back, and refuses what is not one. `\TESTS\HEIFSUIT` and
    `\TESTS\HEIFSUI2`, libheif's own tests as two programs, without those of the codecs it does not have, have none that

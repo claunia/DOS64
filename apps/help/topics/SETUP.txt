@@ -90,9 +90,9 @@ PKG does, and records so that PKG can upgrade and remove them:
                  and LIBXML2.
   LIBDE265       libde265, the SDK's HEVC decoding library, and DEC265.EXE.
   LIBKVAZAAR     kvazaar, the SDK's HEVC encoding library, and KVAZAAR.EXE.
-  LIBHEIF        libheif, the SDK's library for HEIF, HEIC and AVIF images, in
-                 \DEV. It needs LIBDE265, LIBKVAZAAR, LIBDAV1D, LIBAOM,
-                 LIBJPEG and LIBWEBP.
+  LIBHEIF        libheif, the SDK's library for HEIF, HEIC and AVIF images, and
+                 its programs, in \DEV. It needs LIBDE265, LIBKVAZAAR,
+                 LIBDAV1D, LIBAOM, LIBJPEG, LIBPNG and LIBWEBP.
   LIBJPEG        libjpeg-turbo, the SDK's JPEG library and programs, in \DEV.
   LIBSQLITE      SQLite's library for SQL databases, in \DEV.
   LIBXML2        libxml2's library for XML and HTML and XMLLINT, in \DEV.

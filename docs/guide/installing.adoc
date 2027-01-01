@@ -338,7 +338,8 @@ libavif, which reads and writes AVIF images, in `\DEV`, with its programs `AVIFE
 
 libheif::
 libheif, which reads and writes HEIF images, such as HEIC and AVIF ones, in `\DEV`. It needs libde265,
-kvazaar, dav1d, libaom, libjpeg-turbo and libwebp.
+kvazaar, dav1d, libaom, libjpeg-turbo, libpng and libwebp. Its programs, such as `HEIF-ENC` and `HEIF-DEC`,
+come with it.
 libjpeg-turbo::
 libjpeg-turbo, which reads and writes JPEG images, in `\DEV`, with its programs, such as `CJPEG.EXE` and `DJPEG.EXE`.
 SQLite's library::

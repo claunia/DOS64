@@ -135,7 +135,8 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   kvazaar 2.3.2, for HEVC encoding, in `LIBKVAZAAR` (D563): link `kvazaar` and `m`, with `KVZ_STATIC_LIB` defined.
   `KVAZAAR.EXE` comes with it.
   libde265 1.1.3, for HEVC decoding, in `LIBDE265`, with `DEC265.EXE` (D566), and libheif 1.23.7, for HEIF, HEIC and AVIF images, in `LIBHEIF`
-  (D558, D565): link `heif`, `de265`, `kvazaar`, `dav1d`, `aom`, `jpeg`, `sharpyuv` and `z` with `clang++`.
+  (D558, D565): link `heif`, `de265`, `kvazaar`, `dav1d`, `aom`, `jpeg`, `sharpyuv` and `z` with `clang++`. `HEIF-ENC`,
+  `HEIF-DEC`, `HEIF-INFO` and `HEIF-THUMBNAILER` come with it (D566).
   libjpeg-turbo 3.2.2, for JPEG images, with its SIMD code, in `LIBJPEG` (D555): link `jpeg` for the libjpeg API, or
   `turbojpeg` and `z` for TurboJPEG's.
   SQLite 3.55.0, for SQL databases, in `LIBSQLITE` (D550): link `sqlite3` and `m`.

@@ -479,7 +479,15 @@ want libavif && host+=('CD C:\\AV1' 'C:\\TESTS\\AVIFCHCK >& AUX'
     'C:\\DEV\\BIN\\AVIFGAINMAPUTIL extractgainmap G.AVIF GM.PNG >& AUX' 'CD C:\\BZ') &&
     clang+=('CALL CLANG++ -o AF.EXE -x c AVIFCHECK.C -x none -lavif -ldav1d -laom -lsharpyuv -lm >& AUX' 'AF > AUX') &&
     built+=('B\\AV > AUX')
-want libheif && host+=('CD C:\\HEIF' 'C:\\TESTS\\HEIFCHEK >& AUX' 'C:\\TESTS\\HEIFSUIT --colour-mode none >& AUX'
+# libheif's programs: the sample HEIC described and decoded by heif-convert, its pictures encoded as HEIC and AVIF,
+# one shrunk, and two images named with a wildcard put in one file.
+want libheif && host+=('CD C:\HEIF' 'C:\DEV\BIN\HEIF-INFO example.heic >& AUX'
+    'C:\DEV\BIN\HEIF-CONVERT example.heic EX.PNG >& AUX' 'MD PICS' 'COPY EX-1.PNG PICS\W1.PNG > NUL'
+    'COPY EX-2.PNG PICS\W2.PNG > NUL' 'C:\DEV\BIN\HEIF-ENC -A -q 50 -o E.AVIF EX-1.PNG >& AUX'
+    'C:\DEV\BIN\HEIF-INFO E.AVIF >& AUX' 'C:\DEV\BIN\HEIF-THUMBNAILER -s 64 E.AVIF T.PNG >& AUX'
+    'C:\DEV\BIN\HEIF-ENC -q 50 -o E.HEIC T.PNG >& AUX' 'C:\DEV\BIN\HEIF-INFO E.HEIC >& AUX'
+    'C:\DEV\BIN\HEIF-ENC -q 50 -o W.HEIC PICS\W?.PNG >& AUX' 'C:\DEV\BIN\HEIF-INFO W.HEIC >& AUX' 'CD C:\BZ') &&
+    host+=('CD C:\\HEIF' 'C:\\TESTS\\HEIFCHEK >& AUX' 'C:\\TESTS\\HEIFSUIT --colour-mode none >& AUX'
     'ECHO heif tests two > AUX' 'C:\\TESTS\\HEIFSUI2 --colour-mode none >& AUX' 'CD C:\\BZ') &&
     clang+=('CALL CLANG++ -o HF.EXE HEIFCHECK.CPP -lheif -lde265 -lkvazaar -ldav1d -laom -ljpeg -lsharpyuv -lz >& AUX'
         'CD C:\\HEIF' 'C:\\BZ\\HF > AUX' 'CD C:\\BZ') &&
@@ -820,6 +828,11 @@ want libde265 && same_planes libde265 DE265.YUV b81538fa33a67278e5263e231e43ca98
 want libde265 && check "DEC265.EXE works on redirected data" LIB-HOST LIB-LIST '^dec265 decodes redirected data'
 want libde265 && same_planes DEC265.EXE DEC265.YUV b81538fa33a67278e5263e231e43ca98
 want libheif && check "and libheif's" LIB-HOST LIB-LIST '^heifcheck: ok'
+want libheif && check "HEIF-INFO.EXE describes a HEIC" LIB-HOST LIB-LIST '^compatible brands: mif1, heic'
+want libheif && check "HEIF-CONVERT.EXE writes its pictures" LIB-HOST LIB-LIST '^Written to EX-2\.png'
+want libheif && check "HEIF-ENC.EXE encodes AVIF" LIB-HOST LIB-LIST '^MIME type: image/avif'
+want libheif && check "HEIF-THUMBNAILER.EXE shrinks one, and HEIF-ENC.EXE encodes it" LIB-HOST LIB-LIST '^image: 64x42 '
+want libheif && check "and takes images named with a wildcard" LIB-HOST LIB-LIST '^File contains 2 images'
 want libheif && same_planes libheif HEIF.YUV 72004b2e38cdc1cd82548d4fd2d6d1f3
 # Catch2's summary, which says how many failed, if any did.
 passed='^(All tests passed|test cases:([^f]|f[^a])*$)'
@@ -1110,6 +1123,7 @@ want libdav1d && expect "and DAV1D.EXE" has with DEV/BIN/DAV1D.EXE
 want libde265 && expect "and libde265" has with DEV/LIB/libde265.a
 want libde265 && expect "and DEC265.EXE" has with DEV/BIN/DEC265.EXE
 want libheif && expect "and libheif" has with DEV/LIB/libheif.a
+want libheif && expect "and HEIF-ENC.EXE" has with DEV/BIN/HEIF-ENC.EXE
 want libjpeg && expect "and libjpeg-turbo" has with DEV/LIB/libturbojpeg.a
 want libjpeg && expect "and CJPEG.EXE" has with DEV/BIN/CJPEG.EXE
 want libxml2 && expect "and libxml2" has with DEV/LIB/libxml2.a

@@ -3743,7 +3743,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
   - [x] giflib's utilities, in `GIFLIB`
   - [x] `cwebp`, `dwebp` and libwebp's others, in `LIBWEBP`
   - [x] `dec265`, in `LIBDE265`
-  - [ ] libheif's `heif-enc`, `heif-dec`, `heif-info` and `heif-thumbnailer`, in `LIBHEIF`
+  - [x] libheif's `heif-enc`, `heif-dec`, `heif-info` and `heif-thumbnailer`, in `LIBHEIF`
   - [ ] `minizip`, in `MINIZIP`
   - [ ] libarchive's `bsdtar`, `bsdcpio`, `bsdcat` and `bsdunzip`, in `LIBARCHIVE`
 - [ ] The stb headers (MIT or public domain), `stb_image`, `stb_image_write`,

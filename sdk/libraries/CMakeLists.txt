@@ -393,7 +393,7 @@ dos64_add_sdk_library(LIBKVAZAAR "${CMAKE_CURRENT_SOURCE_DIR}/kvazaar"
 # libaom, JPEG ones by libjpeg-turbo, and uncompressed ones, with libsharpyuv for its colour conversion. DOS64 loads no
 # libraries at run time, so its codecs are built in.
 set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/libheif")
-set(DIRECTORIES CMakeLists.txt cmake libheif libheif.pc.in gnome)
+set(DIRECTORIES CMakeLists.txt cmake libheif libheif.pc.in gnome examples heifio extra)
 set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/libheif/patches")
 set(DESTINATION "${DOS64_SDK_DIR}/libraries/libheif/source")
 file(GLOB heif_patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
@@ -413,17 +413,20 @@ list(APPEND heif_options -DWITH_KVAZAAR=ON -DWITH_KVAZAAR_PLUGIN=OFF -DWITH_DAV1
      -DKVAZAAR_LIBRARY=kvazaar -DDAV1D_LIBRARY=dav1d -DAOM_LIBRARY=aom -DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON)
 
 foreach(option X265 X264 UVG266 VVDEC VVENC OpenH264_DECODER SvtEnc RAV1E OpenJPEG_ENCODER OpenJPEG_DECODER
-               FFMPEG_DECODER OPENJPH_ENCODER EXAMPLES GDK_PIXBUF)
+               FFMPEG_DECODER OPENJPH_ENCODER EXAMPLE_HEIF_VIEW GDK_PIXBUF)
     list(APPEND heif_options -DWITH_${option}=OFF)
 endforeach()
 
+# Its programs, which read and write PNG, JPEG and WebP images; heif-view, which shows them with SDL, is not built.
+list(APPEND heif_options -DWITH_EXAMPLES=ON -DWITH_EXAMPLE_HEIF_THUMB=ON)
+
 set(docs_libheif
-    README.md)
+    README.md examples/heif-dec.1 examples/heif-enc.1 examples/heif-info.1 examples/heif-thumbnailer.1)
 list(TRANSFORM docs_libheif PREPEND "${PROJECT_SOURCE_DIR}/third_party/libheif/")
 
 dos64_add_sdk_library(LIBHEIF "${DESTINATION}"
                       LICENSES "${SOURCE}/COPYING"
-                      LIBRARIES LIBDE265 LIBJPEG LIBWEBP LIBDAV1D LIBAOM LIBKVAZAAR
+                      LIBRARIES LIBDE265 LIBJPEG LIBPNG LIBWEBP LIBDAV1D LIBAOM LIBKVAZAAR
                       CMAKE_ARGS ${heif_options}
                       DOCS ${docs_libheif})
 

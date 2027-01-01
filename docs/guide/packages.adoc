@@ -144,7 +144,8 @@ and `AVIFGAINMAPUTIL.EXE`. It needs `LIBDAV1D`, `LIBAOM`, `LIBWEBP`, `LIBJPEG`, 
 |LIBHEIF
 |`\DEV`
 |libheif, another of the SDK's libraries, for programs that read and write HEIF images, such as
-HEIC and AVIF ones. It needs `LIBDE265`, `LIBKVAZAAR`, `LIBDAV1D`, `LIBAOM`, `LIBJPEG` and `LIBWEBP`.
+HEIC and AVIF ones, with `HEIF-ENC.EXE`, `HEIF-DEC.EXE` and its other programs. It needs `LIBDE265`, `LIBKVAZAAR`,
+`LIBDAV1D`, `LIBAOM`, `LIBJPEG`, `LIBPNG` and `LIBWEBP`.
 
 |LIBJPEG
 |`\DEV`

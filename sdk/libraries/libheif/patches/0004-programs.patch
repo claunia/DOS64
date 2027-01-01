@@ -1,0 +1,165 @@
+SPDX-License-Identifier: LGPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of the license of what it changes: see its COPYING.
+
+libheif's programs on DOS64: they link libjpeg by name, heif-enc takes wildcards, and they read their options with the getopt() that libheif brings for systems without one,
+heif-convert is a copy of heif-dec, their manual pages are not installed, and libwebp needs no threads library to be
+found.
+
+--- a/examples/CMakeLists.txt
++++ b/examples/CMakeLists.txt
+@@ -1,7 +1,7 @@
+ # Needed to find libheif/heif_version.h while compiling the library
+ include_directories(${libheif_BINARY_DIR} ${libheif_SOURCE_DIR}/libheif/api ${libheif_SOURCE_DIR}/libheif)
+ 
+-if (MSVC)
++if (MSVC OR CMAKE_SYSTEM_NAME STREQUAL "DOS64")
+     set(getopt_sources
+             ../extra/getopt.c
+             ../extra/getopt.h
+@@ -23,7 +23,9 @@
+ endif()
+ target_link_libraries(heif-info heif)
+ install(TARGETS heif-info RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+-install(FILES heif-info.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
++if(NOT CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++  install(FILES heif-info.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
++endif()
+ 
+ 
+ add_executable(heif-dec ${getopt_sources}
+@@ -40,10 +42,13 @@
+ target_link_libraries(heif-dec PRIVATE heif heifio)
+ target_include_directories(heif-dec PRIVATE ${libheif_SOURCE_DIR})
+ install(TARGETS heif-dec RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+-install(FILES heif-dec.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
++if(NOT CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++  install(FILES heif-dec.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
++endif()
+ 
+ # create symbolic link from the old name `heif-convert` to `heif-dec`
+-if(NOT WIN32)
++# DOS64 has no links: a copy, as on Windows.
++if(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "DOS64")
+   install(CODE "execute_process(COMMAND ${CMAKE_COMMAND} -E create_symlink heif-dec${CMAKE_EXECUTABLE_SUFFIX} \$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/heif-convert${CMAKE_EXECUTABLE_SUFFIX})")
+ else()
+   install(CODE "execute_process(COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/heif-dec${CMAKE_EXECUTABLE_SUFFIX} ${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/heif-convert${CMAKE_EXECUTABLE_SUFFIX})")
+@@ -68,7 +73,9 @@
+ target_link_libraries(heif-enc PRIVATE heif heifio)
+ target_include_directories(heif-enc PRIVATE ${libheif_SOURCE_DIR})
+ install(TARGETS heif-enc RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+-install(FILES heif-enc.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
++if(NOT CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++  install(FILES heif-enc.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
++endif()
+ 
+ if (LIBSHARPYUV_FOUND)
+     target_compile_definitions(heif-enc PRIVATE HAVE_LIBSHARPYUV=1)
+@@ -107,7 +114,9 @@
+     target_include_directories(heif-thumbnailer PRIVATE ${libheif_SOURCE_DIR})
+ 
+     install(TARGETS heif-thumbnailer RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+-    install(FILES heif-thumbnailer.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
++    if(NOT CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++      install(FILES heif-thumbnailer.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
++    endif()
+ endif()
+ 
+ 
+@@ -147,3 +156,7 @@
+     endif()
+ endif()
+ target_link_libraries(heif-test heif)
++if(CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++    # Not installed, and it reads its options with POSIX's functions.
++    set_target_properties(heif-test PROPERTIES EXCLUDE_FROM_ALL TRUE)
++endif()
+--- a/heifio/CMakeLists.txt
++++ b/heifio/CMakeLists.txt
+@@ -74,7 +74,12 @@
+         add_definitions(-DHAVE_JPEG_WRITE_ICC_PROFILE=1)
+     endif ()
+ 
+-    target_link_libraries(heifio PRIVATE JPEG::JPEG)
++    # DOS64's build names libjpeg by its name, which CMake makes no imported target of.
++    if(CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++        target_link_libraries(heifio PRIVATE ${JPEG_LIBRARIES})
++    else()
++        target_link_libraries(heifio PRIVATE JPEG::JPEG)
++    endif()
+ 
+     target_sources(heifio PRIVATE encoder_jpeg.cc encoder_jpeg.h)
+     target_sources(heifio PRIVATE decoder.h decoder_jpeg.cc decoder_jpeg.h)
+@@ -120,8 +125,10 @@
+     # part of libc (glibc < 2.34) linking against libwebp then fails with
+     # unresolved 'pthread_create'/'pthread_join'. Link Threads defensively so
+     # the symbols are always satisfied; this is a no-op where pthread is in libc.
+-    find_package(Threads REQUIRED)
+-    target_link_libraries(heifio PRIVATE Threads::Threads)
++    if(NOT CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++        find_package(Threads REQUIRED)
++        target_link_libraries(heifio PRIVATE Threads::Threads)
++    endif()
+ 
+     target_sources(heifio PRIVATE encoder_webp.cc encoder_webp.h)
+     target_sources(heifio PRIVATE decoder_webp.cc decoder_webp.h)
+--- a/examples/heif_thumbnailer.cc
++++ b/examples/heif_thumbnailer.cc
+@@ -40,7 +40,7 @@
+ #include "common.h"
+ #endif
+ 
+-#if defined(_MSC_VER)
++#if defined(_MSC_VER) || defined(__DOS64__)
+ #include "getopt.h"
+ #endif
+ 
+--- a/examples/heif_enc.cc
++++ b/examples/heif_enc.cc
+@@ -56,6 +56,9 @@
+ #include "heifio/decoder_y4m.h"
+ #include "heifio/decoder_webp.h"
+ 
++#ifdef __DOS64__
++#include <dos64.h>
++#endif
+ #include "benchmark.h"
+ #include "common.h"
+ #include "SAI_datafile.h"
+@@ -178,7 +181,7 @@
+ 
+ // for benchmarking
+ 
+-#if !defined(_MSC_VER)
++#if !defined(_MSC_VER) && !defined(__DOS64__)
+ #define HAVE_GETTIMEOFDAY 1  // TODO: should be set by CMake
+ #endif
+ 
+@@ -1499,6 +1502,19 @@
+   // This takes care of initializing libheif and also deinitializing it at the end to free all resources.
+   LibHeifInitializer initializer;
+ 
++#ifdef __DOS64__
++  // COMMAND.COM leaves wildcards to programs.
++  {
++    char** expanded;
++    const int count = dos64_expand_arguments(argc, argv, "-", &expanded);
++
++    if (count >= 0) {
++      argc = count;
++      argv = expanded;
++    }
++  }
++#endif
++
+   std::vector<std::string> raw_params;
+ 
+ 
+--- a/gnome/CMakeLists.txt
++++ b/gnome/CMakeLists.txt
+@@ -1,3 +1,3 @@
+-if(TARGET heif-thumbnailer)
++if(TARGET heif-thumbnailer AND NOT CMAKE_SYSTEM_NAME STREQUAL "DOS64")
+   install(FILES heif.thumbnailer DESTINATION ${CMAKE_INSTALL_DATADIR}/thumbnailers)
+ endif()
