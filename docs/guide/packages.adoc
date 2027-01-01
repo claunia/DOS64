@@ -169,6 +169,10 @@ HEIC and AVIF ones, with `HEIF-ENC.EXE`, `HEIF-DEC.EXE` and its other programs. 
 |`\DEV`
 |FreeType, the SDK's library that draws text from font files. It needs LIBPNG and BROTLI.
 
+|HARFBUZZ
+|`\DEV`
+|HarfBuzz, the SDK's library that shapes text into a font's glyphs. It needs FREETYPE and LIBPNG.
+
 |SQLITE
 |`\APPS\BIN`
 |SQLite's shell, `SQLITE3`, which creates, queries and changes SQL databases in files. It is a program of its own, not

@@ -556,3 +556,20 @@ renderers. Text shaping needs another library. A licence condition: a program th
 documentation, as in "Portions of this software are copyright 2026 The FreeType Project (www.freetype.org). All rights
 reserved." +
 It is apart from Sapphire's text, which programs draw with Sapphire's own calls, without this library.
+
+=== HarfBuzz
+
+[horizontal.entry,labelwidth=18]
+Package:: HARFBUZZ, which needs FREETYPE and LIBPNG
+Version:: 15.2.0
+Licence:: the old MIT licence
+Headers:: `<hb.h>`, `<hb-ot.h>`, `<hb-ft.h>`, `<hb-subset.h>`, `<hb-raster.h>` and `<hb-vector.h>`; all are in
+`INCLUDE\harfbuzz`, which the compiler is told of with `-I`.
+Linking:: `-lharfbuzz -lfreetype -lpng -lz -lbrotlidec -lbrotlicommon -lm`, and before them `-lharfbuzz-subset`,
+`-lharfbuzz-raster` or `-lharfbuzz-vector` for those parts; in CMake, `find_package(harfbuzz CONFIG)` and its
+`harfbuzz::harfbuzz`, `harfbuzz::subset`, `harfbuzz::raster` and `harfbuzz::vector` targets; or pkg-config's
+`harfbuzz`.
+Manual:: https://harfbuzz.github.io/
+On DOS64:: It shapes text of every script it knows, with its own font functions or FreeType's, subsets fonts, draws
+glyphs as pixels and PNG pictures, and as SVG and PDF. Its objects can be shared between C11 threads. The library for
+GPUs is not there, nor are `hb-shape`, `hb-view` and HarfBuzz's other programs, which need GLib.

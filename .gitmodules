@@ -160,3 +160,7 @@
 	path = third_party/libargparse
 	url = https://github.com/kmurray/libargparse.git
 	shallow = true
+[submodule "third_party/harfbuzz"]
+	path = third_party/harfbuzz
+	url = https://github.com/harfbuzz/harfbuzz.git
+	shallow = true

@@ -16086,5 +16086,16 @@ interpreter of version 35. Programs and ports need the rest of it.
 **Decision:** The package `FREETYPE` has FreeType 2.15.0 with upstream's configuration: every font driver and renderer,
 the interpreter's version 40, and the SDK's zlib, libpng and Brotli. It is built from the same sources as Sapphire's,
 with a patched copy of the two headers that differ, by a CMake project of DOS64's: upstream's CMake package would hold
-the paths of the machine that built it. bzip2 is not used, and HarfBuzz comes later. Sapphire is as before: it links its
+the paths of the machine that built it. bzip2 is not used, and HarfBuzz is a package of its own (D568). Sapphire is as before: it links its
 own build into `SAPPHIRE.EXE` (D403).
+
+### D568: HarfBuzz is in the SDK, on FreeType, without programs
+
+**Decision:** The package `HARFBUZZ` has HarfBuzz 15.2.0's shaper, subsetter, rasterizer and vector libraries, from
+the `third_party/harfbuzz` submodule, unmodified, built by a CMake project of DOS64's, as FreeType is (D567).
+
+- **FreeType is not built with HarfBuzz** for its auto-hinter: `hb-ft` needs FreeType, so the two packages would need
+  each other, and every program with FreeType would carry HarfBuzz.
+- **Mutexes are C11's**, so that a program written in C links no C++ library.
+- **Left out:** the GPU library, whose output is for shaders, which DOS64's programs cannot run, and upstream's
+  programs, which need GLib.

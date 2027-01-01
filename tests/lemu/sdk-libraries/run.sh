@@ -56,7 +56,7 @@ log="$state/$name.log"
 libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cjson inih
     pdcurses libpng giflib libwebp libjpeg
     libdav1d libaom libde265 libkvazaar libavif libheif libsqlite libxml2 minizip
-    freetype)
+    freetype harfbuzz)
 selected=()
 
 for argument in "$@"; do
@@ -211,6 +211,8 @@ want zlib-ng && cmake+=('find_package(zlib-ng REQUIRED)' 'find_package(ZLIB REQU
     'target_link_libraries(zng zlib-ng::zlib ZLIB::ZLIB)')
 want freetype && cmake+=('find_package(freetype CONFIG REQUIRED)' 'find_package(brotli CONFIG REQUIRED)'
     'add_executable(ft fttest.c)' 'target_link_libraries(ft freetype brotli::brotlienc m)')
+want harfbuzz && cmake+=('find_package(harfbuzz CONFIG REQUIRED)' 'add_executable(hbt hbtest.c)'
+    'target_link_libraries(hbt harfbuzz::subset harfbuzz::raster harfbuzz::vector harfbuzz::harfbuzz)')
 want minizip && cmake+=('find_package(minizip REQUIRED)' 'add_executable(mz mztest.c)'
     'target_link_libraries(mz MINIZIP::minizip)')
 want liblzma && cmake+=('find_package(LibLZMA REQUIRED)' 'add_executable(lz lzmatest.c)'
@@ -353,6 +355,9 @@ want minizip && host+=('MD ZT ZT\SUB' 'COPY C:\COMMAND.COM ZT\A.BIN > NUL' 'COPY
 want freetype && host+=('C:\TESTS\FTTEST > AUX') &&
     clang+=('CLANG -o FT.EXE FTTEST.C -IC:\DEV\INCLUDE\FREETYPE2 -lfreetype -lpng -lz -lbrotlienc -lbrotlidec -lbrotlicommon -lm >& AUX'
         'FT > AUX') && built+=('B\FT > AUX')
+want harfbuzz && host+=('C:\TESTS\HBTEST > AUX') &&
+    clang+=('CLANG -o HBT.EXE HBTEST.C -IC:\DEV\INCLUDE\HARFBUZZ -IC:\DEV\INCLUDE\FREETYPE2 -lharfbuzz-subset -lharfbuzz-raster -lharfbuzz-vector -lharfbuzz -lfreetype -lpng -lz -lbrotlidec -lbrotlicommon -lm >& AUX'
+        'HBT > AUX') && built+=('B\HBT > AUX')
 want minizip && host+=('C:\TESTS\MZTEST KEEP > AUX') &&
     clang+=('MD MZ'
         'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz >& AUX'
@@ -614,6 +619,7 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/lz4test/lz4test.c" ::/BZ/lz4test.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/lzotest/lzotest.c" ::/BZ/lzotest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/brtest/brtest.c" ::/BZ/brtest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/fttest/fttest.c" ::/BZ/fttest.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/hbtest/hbtest.c" ::/BZ/hbtest.c
 mcopy -o -i "$boot@@1M" "$root/third_party/fonts/Arimo-Regular.ttf" ::/BZ/ARIMO.TTF
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/arctest/arctest.c" ::/BZ/arctest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/pcretest/pcretest.c" ::/BZ/pcretest.c
@@ -944,6 +950,7 @@ if want libxml2; then
 fi
 
 want freetype && check "and FreeType's" LIB-HOST LIB-LIST '^fttest: ok'
+want harfbuzz && check "and HarfBuzz's" LIB-HOST LIB-LIST '^hbtest: ok'
 want minizip && check "and minizip-ng's" LIB-HOST LIB-LIST '^mztest: ok'
 want minizip && check "MINIZIP.EXE extracts what it archived" LIB-HOST LIB-LIST '^minizip extracts what it archived'
 want minizip && check "and with AES a wildcard's files" LIB-HOST LIB-LIST '^and with AES'
@@ -972,6 +979,7 @@ want libjpeg && check "and libjpeg-turbo's" LIB-LIST LIB-CLANG '^ *LIBJPEG '
 want libsqlite && check "and SQLite's" LIB-LIST LIB-CLANG '^ *LIBSQLITE '
 want libsqlite && check "and SQLite's shell" LIB-LIST LIB-CLANG '^ *SQLITE '
 want freetype && check "and FreeType's" LIB-LIST LIB-CLANG '^ *FREETYPE '
+want harfbuzz && check "and HarfBuzz's" LIB-LIST LIB-CLANG '^ *HARFBUZZ '
 want minizip && check "and minizip-ng's" LIB-LIST LIB-CLANG '^ *MINIZIP '
 want libbz2 && check "the package is installed" LIB-LIST LIB-CLANG '^ *LIBBZ2 '
 want libbz2 && check "the header is the library's" LIB-LIST LIB-CLANG 'BZLIB\.H.*LIBBZ2|LIBBZ2.*BZLIB\.H'
@@ -1002,6 +1010,7 @@ want libheif && check "and libheif" LIB-CLANG LIB-CMAKE '^heifcheck: ok'
 want libjpeg && check "and libjpeg-turbo" LIB-CLANG LIB-CMAKE '^jpegcheck: ok'
 want libsqlite && check "and SQLite" LIB-CLANG LIB-CMAKE '^sqlitetest: ok'
 want freetype && check "and FreeType" LIB-CLANG LIB-CMAKE '^fttest: ok'
+want harfbuzz && check "and HarfBuzz" LIB-CLANG LIB-CMAKE '^hbtest: ok'
 want minizip && check "and minizip-ng" LIB-CLANG LIB-CMAKE '^mztest: ok'
 want libbz2 && check "CMake finds it" LIB-CMAKE LIB-TAR '^bz2test: ok'
 want zlib-ng && check "and zlib-ng" LIB-CMAKE LIB-TAR '^zngtest: ok'
@@ -1029,6 +1038,7 @@ want libheif && check "and libheif" LIB-CMAKE LIB-TAR '^heifcheck: ok'
 want libjpeg && check "and libjpeg-turbo" LIB-CMAKE LIB-TAR '^jpegcheck: ok'
 want libsqlite && check "and SQLite" LIB-CMAKE LIB-TAR '^sqlitetest: ok'
 want freetype && check "and FreeType" LIB-CMAKE LIB-TAR '^fttest: ok'
+want harfbuzz && check "and HarfBuzz" LIB-CMAKE LIB-TAR '^hbtest: ok'
 want minizip && check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-TAR '^mztest: ok'
 want libarchive && check "CMake lists libarchive's archive" LIB-TAR LIB-DEBUG '^SRC/READONLY\.TXT'
 want libarchive && check "and extracts its own" LIB-TAR LIB-DEBUG '^CMake extracts the same'
@@ -1187,6 +1197,7 @@ want libjpeg && expect "and CJPEG.EXE" has with DEV/BIN/CJPEG.EXE
 want libxml2 && expect "and libxml2" has with DEV/LIB/libxml2.a
 want libxml2 && expect "and XMLLINT.EXE" has with DEV/BIN/XMLLINT.EXE
 want freetype && expect "and FreeType" has with DEV/LIB/libfreetype.a
+want harfbuzz && expect "and HarfBuzz" has with DEV/LIB/libharfbuzz.a
 want minizip && expect "and minizip-ng" has with DEV/LIB/libminizip.a
 want minizip && expect "and MINIZIP.EXE" has with DEV/BIN/MINIZIP.EXE
 want libsqlite && expect "and SQLite" has with DEV/LIB/libsqlite3.a

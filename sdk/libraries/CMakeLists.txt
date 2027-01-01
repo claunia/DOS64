@@ -523,6 +523,13 @@ dos64_add_sdk_library(FREETYPE "${CMAKE_CURRENT_SOURCE_DIR}/freetype"
                       LIBRARIES LIBPNG BROTLI
                       DOCS "${PROJECT_SOURCE_DIR}/third_party/freetype/README")
 
+# HarfBuzz, which shapes text into the glyphs of a font, on FreeType, libpng and the SDK's zlib.
+dos64_add_sdk_library(HARFBUZZ "${CMAKE_CURRENT_SOURCE_DIR}/harfbuzz"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/harfbuzz/COPYING"
+                      LIBRARIES FREETYPE LIBPNG
+                      DOCS "${PROJECT_SOURCE_DIR}/third_party/harfbuzz/README.md"
+                           "${PROJECT_SOURCE_DIR}/third_party/harfbuzz/NEWS")
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

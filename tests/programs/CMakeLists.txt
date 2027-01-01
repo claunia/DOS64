@@ -322,6 +322,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(fttest "${PROJECT_SOURCE_DIR}/tests/sdk/fttest" FTTEST.EXE LIBRARIES FREETYPE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/fttest/FTTEST.EXE" DESTINATION TESTS/FTTEST.EXE
                      DEPENDS sdk-program-fttest)
+    dos64_add_sdk_program(hbtest "${PROJECT_SOURCE_DIR}/tests/sdk/hbtest" HBTEST.EXE LIBRARIES HARFBUZZ)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/hbtest/HBTEST.EXE" DESTINATION TESTS/HBTEST.EXE
+                     DEPENDS sdk-program-hbtest)
     dos64_add_sdk_program(mztest "${PROJECT_SOURCE_DIR}/tests/sdk/mztest" MZTEST.EXE LIBRARIES MINIZIP)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mztest/MZTEST.EXE" DESTINATION TESTS/MZTEST.EXE
                      DEPENDS sdk-program-mztest)

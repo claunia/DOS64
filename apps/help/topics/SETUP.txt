@@ -101,6 +101,8 @@ PKG does, and records so that PKG can upgrade and remove them:
                  It needs LIBBZ2 and LIBLZMA.
   FREETYPE       FreeType, the SDK's library that draws text from font files,
                  in \DEV. It needs LIBPNG and BROTLI.
+  HARFBUZZ       HarfBuzz, the SDK's library that shapes text, in \DEV.
+                 It needs FREETYPE and LIBPNG.
   SQLITE         SQLite's shell, SQLITE3, in \APPS\BIN, which is added to
                  the PATH in AUTOEXEC.BAT.
   XZ             XZ Utils' programs for .xz and .lzma files, XZ, XZDEC,

@@ -351,6 +351,8 @@ A library that reads and writes ZIP archives, and its program, `MINIZIP`, in `\D
 FreeType::
 FreeType, which draws text from TrueType, OpenType and other font files, for programs, in `\DEV`. It needs libpng and
 Brotli.
+HarfBuzz::
+HarfBuzz, which shapes text of any script into a font's glyphs, for programs, in `\DEV`. It needs FreeType and libpng.
 SQLite::
 SQLite's shell, `SQLITE3`, for SQL databases, in `\APPS\BIN`.
 XZ Utils::
