@@ -16003,3 +16003,11 @@ The command-line programs that come with a library, such as libwebp's `cwebp`, a
 where the SDK's other tools are and where `PATH` finds them after `DEVVARS`. A library's build installs them in `bin`,
 beside `include` and `lib`: they are stripped of their debugging information, renamed to upper case, and listed with the
 library's other files. Each is ported as the library is.
+
+### D560: dav1d is in the SDK, built by DOS64's own CMake project
+
+dav1d 1.6.0, in `LIBDAV1D`, decodes AV1. Upstream builds it with Meson, which the SDK's build does not use, so
+`sdk/libraries/dav1d` lists what upstream's build does for x86-64, with its configuration headers, and a patch makes its
+threads those of ISO C. Its assembly is assembled with the host's NASM. Upstream's `checkasm` is a project of its own
+and is not ported: the runtime tests instead compare what `DAV1D.EXE` decodes on DOS64, with its assembly and without
+it, with what the host's dav1d decodes of the same streams, which the host's FFmpeg makes.

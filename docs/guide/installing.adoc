@@ -318,6 +318,9 @@ giflib, which reads and writes GIF images, in `\DEV`.
 libwebp::
 libwebp, which reads and writes WebP images, in `\DEV`.
 
+dav1d::
+dav1d, which decodes AV1 video, in `\DEV`, with its program `DAV1D.EXE`.
+
 libde265::
 libde265, which decodes HEVC video, in `\DEV`.
 

@@ -232,6 +232,10 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/webpsuite/DWEBP.EXE" DESTINATION TESTS/WEBP/DWEBP.EXE
                      DEPENDS sdk-program-webpsuite)
 
+    dos64_add_sdk_program(dav1dcheck "${PROJECT_SOURCE_DIR}/tests/sdk/dav1dcheck" DAV1DCHK.EXE LIBRARIES LIBDAV1D)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/dav1dcheck/DAV1DCHK.EXE" DESTINATION TESTS/DAV1DCHK.EXE
+                     DEPENDS sdk-program-dav1dcheck)
+
     dos64_add_sdk_program(de265check "${PROJECT_SOURCE_DIR}/tests/sdk/de265check" DE265CHK.EXE LIBRARIES LIBDE265)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/de265check/DE265CHK.EXE" DESTINATION TESTS/DE265CHK.EXE
                      DEPENDS sdk-program-de265check)

@@ -110,6 +110,10 @@ LIBLZMA, LIBLZ4 and EXPAT.
 |`\DEV`
 |libwebp, another of the SDK's libraries, for programs that read and write WebP images.
 
+|LIBDAV1D
+|`\DEV`
+|dav1d, another of the SDK's libraries, for programs that decode AV1 video, and `DAV1D.EXE`.
+
 |LIBDE265
 |`\DEV`
 |libde265, another of the SDK's libraries, for programs that decode HEVC video.

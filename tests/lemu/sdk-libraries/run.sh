@@ -21,7 +21,7 @@
 # with PKG, programs built with it on DOS64 by clang and by CMake, its debug package showing its source's lines in
 # DEBUG, and SETUP installing it, or leaving it out with the SDK; and ZLIB-NG, LIBLZMA,
 # LIBLZ4, LIBLZO, BROTLI, PCRE2, EXPAT, CJSON, INIH, PDCURSES,
-# LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDE265, LIBHEIF, LIBSQLITE, LIBXML2, LIBARCHIVE and MINIZIP, which need
+# LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDAV1D, LIBDE265, LIBHEIF, LIBSQLITE, LIBXML2, LIBARCHIVE and MINIZIP, which need
 # LIBBZ2, used by programs built the same ways. libpng's, libjpeg-turbo's, libxml2's, cJSON's and inih's own tests are run on their
 # documents, SQLite's speedtest1 checks its results, and its shell, the SQLITE package's, is used on files.
 # CMake's own libarchive, which has DOS64's sources of the SDK's, makes and extracts archives too, with "cmake -E tar"
@@ -54,7 +54,7 @@ vars="$state/$name-vars.fd"
 log="$state/$name.log"
 libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cjson inih
     pdcurses libpng giflib libwebp libjpeg
-    libde265 libheif libsqlite libxml2 minizip)
+    libdav1d libde265 libheif libsqlite libxml2 minizip)
 selected=()
 
 for argument in "$@"; do
@@ -114,6 +114,23 @@ if want libwebp; then
         "$state/$name-webp.bat" || exit 1
     mcopy -o -Q -i "$boot@@1M" "$state/$name-webp.bat" ::/WEBP/WT.BAT || exit 1
     rm -f "$state/$name-webp.bat"
+fi
+
+# AV1 streams of the host's ffmpeg, of 8 and 10 bits, and the MD5 sums of what its dav1d decodes them to.
+if want libdav1d; then
+    mmd -i "$boot@@1M" ::/AV1
+    av1_sums=()
+
+    for bits in 8 10; do
+        format=yuv420p
+        [ "$bits" = 10 ] && format=yuv420p10le
+        ffmpeg -v error -y -f lavfi -i testsrc2=size=352x288:rate=25 -frames:v 30 -pix_fmt "$format" \
+            -c:v libaom-av1 -cpu-used 8 -f ivf "$state/$name-s$bits.ivf" || exit 1
+        av1_sums+=("$(ffmpeg -v error -c:v libdav1d -i "$state/$name-s$bits.ivf" -pix_fmt "$format" -f md5 - |
+            sed 's/^MD5=//')")
+        mcopy -o -Q -i "$boot@@1M" "$state/$name-s$bits.ivf" "::/AV1/S$bits.IVF" || exit 1
+        rm -f "$state/$name-s$bits.ivf"
+    done
 fi
 
 # The samples and test data of libde265 and libheif.
@@ -191,6 +208,8 @@ want giflib && cmake+=('find_package(GIF REQUIRED)' 'add_executable(gf gifcheck.
     'target_link_libraries(gf GIF::GIF)')
 want libwebp && cmake+=('find_package(WebP CONFIG REQUIRED)' 'add_executable(wp webpcheck.c)'
     'target_link_libraries(wp WebP::libwebpmux WebP::webpdemux WebP::webp WebP::sharpyuv)')
+want libdav1d && cmake+=('find_package(dav1d CONFIG REQUIRED)' 'add_executable(dv dav1dcheck.c)'
+    'target_link_libraries(dv dav1d::dav1d)')
 want libde265 && cmake+=('find_package(libde265 CONFIG REQUIRED)' 'add_executable(de de265check.cpp)'
     'target_link_libraries(de de265)')
 want libheif && cmake+=('find_package(libheif CONFIG REQUIRED)' 'add_executable(hf heifcheck.cpp)'
@@ -317,6 +336,13 @@ want libwebp && host+=('C:\\TESTS\\WEBPCHEK >& AUX' 'CD C:\\WEBP' 'CALL WT.BAT' 
 want libjpeg && host+=('C:\TESTS\JPEGCHEK >& AUX' 'CD C:\JPEG' 'CALL JT.BAT' 'ECHO jpeg tests run > AUX'
     'CD C:\BZ') &&
     clang+=('CLANG -o JP.EXE JPEGCHECK.C -lturbojpeg -ljpeg -lz >& AUX' 'JP > AUX') && built+=('B\JP > AUX')
+want libdav1d && host+=('CD C:\\AV1' 'C:\\TESTS\\DAV1DCHK >& AUX'
+    'C:\\DEV\\BIN\\DAV1D -q --threads 4 -i S8.IVF -o S8.MD5 >& AUX'
+    'C:\\DEV\\BIN\\DAV1D -q --threads 4 -i S10.IVF -o S10.MD5 >& AUX'
+    'C:\\DEV\\BIN\\DAV1D -q --cpumask 0 -i S8.IVF -o C8.MD5 >& AUX'
+    'C:\\DEV\\BIN\\DAV1D -q --cpumask 0 -i S10.IVF -o C10.MD5 >& AUX' 'CD C:\\BZ') &&
+    clang+=('CLANG -o DV.EXE DAV1DCHECK.C -ldav1d >& AUX' 'CD C:\\AV1' 'C:\\BZ\\DV > AUX' 'CD C:\\BZ') &&
+    built+=('CD C:\\AV1' 'C:\\BZ\\B\\DV > AUX' 'CD C:\\BZ')
 want libde265 && host+=('CD C:\\HEIF' 'C:\\TESTS\\DE265CHK >& AUX' 'CD C:\\BZ') &&
     clang+=('CALL CLANG++ -o DE.EXE DE265CHECK.CPP -lde265 >& AUX' 'CD C:\\HEIF' 'C:\\BZ\\DE > AUX' 'CD C:\\BZ') &&
     built+=('CD C:\\HEIF' 'C:\\BZ\\B\\DE > AUX' 'CD C:\\BZ')
@@ -411,6 +437,7 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/cursestest/cursestest.c" ::/BZ/curseste
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/pngcheck/pngcheck.c" ::/BZ/pngcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/gifcheck/gifcheck.c" ::/BZ/gifcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/webpcheck/webpcheck.c" ::/BZ/webpcheck.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/dav1dcheck/dav1dcheck.c" ::/BZ/dav1dcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/de265check/de265check.cpp" ::/BZ/de265check.cpp
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/heifcheck/heifcheck.cpp" ::/BZ/heifcheck.cpp
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/jpegcheck/jpegcheck.c" ::/BZ/jpegcheck.c
@@ -550,6 +577,12 @@ same_planes() # <library> <file> <MD5 sum>
     rm -f "$state/$name-$2"
 }
 
+same_md5() # <what> <file of \AV1> <MD5 sum>
+{
+    expect "$1" [ "$(mtype -i "$boot@@1M" "::/AV1/$2" 2>/dev/null | tr -d '\r\n' | cut -c1-32)" = "$3" ]
+}
+
+want libdav1d && check "and dav1d's" LIB-HOST LIB-LIST '^dav1dcheck: ok'
 want libde265 && check "and libde265's" LIB-HOST LIB-LIST '^de265check: ok'
 want libde265 && same_planes libde265 DE265.YUV b81538fa33a67278e5263e231e43ca98
 want libheif && check "and libheif's" LIB-HOST LIB-LIST '^heifcheck: ok'
@@ -619,6 +652,7 @@ want pdcurses && check "and PDCurses'" LIB-LIST LIB-CLANG '^ *PDCURSES '
 want libpng && check "and libpng's" LIB-LIST LIB-CLANG '^ *LIBPNG '
 want giflib && check "and giflib's" LIB-LIST LIB-CLANG '^ *GIFLIB '
 want libwebp && check "and libwebp's" LIB-LIST LIB-CLANG '^ *LIBWEBP '
+want libdav1d && check "and dav1d's" LIB-LIST LIB-CLANG '^ *LIBDAV1D '
 want libde265 && check "and libde265's" LIB-LIST LIB-CLANG '^ *LIBDE265 '
 want libheif && check "and libheif's" LIB-LIST LIB-CLANG '^ *LIBHEIF '
 want libjpeg && check "and libjpeg-turbo's" LIB-LIST LIB-CLANG '^ *LIBJPEG '
@@ -645,6 +679,7 @@ want pdcurses && check "and PDCurses" LIB-CLANG LIB-CMAKE '^cursestest: ok'
 want libpng && check "and libpng" LIB-CLANG LIB-CMAKE '^pngcheck: ok'
 want giflib && check "and giflib" LIB-CLANG LIB-CMAKE '^gifcheck: ok'
 want libwebp && check "and libwebp" LIB-CLANG LIB-CMAKE '^webpcheck: ok'
+want libdav1d && check "and dav1d" LIB-CLANG LIB-CMAKE '^dav1dcheck: ok'
 want libde265 && check "and libde265" LIB-CLANG LIB-CMAKE '^de265check: ok'
 want libheif && check "and libheif" LIB-CLANG LIB-CMAKE '^heifcheck: ok'
 want libjpeg && check "and libjpeg-turbo" LIB-CLANG LIB-CMAKE '^jpegcheck: ok'
@@ -667,6 +702,7 @@ want pdcurses && check "and PDCurses, as FindCurses finds it" LIB-CMAKE LIB-TAR 
 want libpng && check "and libpng, as FindPNG finds it" LIB-CMAKE LIB-TAR '^pngcheck: ok'
 want giflib && check "and giflib, as FindGIF finds it" LIB-CMAKE LIB-TAR '^gifcheck: ok'
 want libwebp && check "and libwebp" LIB-CMAKE LIB-TAR '^webpcheck: ok'
+want libdav1d && check "and dav1d" LIB-CMAKE LIB-TAR '^dav1dcheck: ok'
 want libde265 && check "and libde265" LIB-CMAKE LIB-TAR '^de265check: ok'
 want libheif && check "and libheif" LIB-CMAKE LIB-TAR '^heifcheck: ok'
 want libjpeg && check "and libjpeg-turbo" LIB-CMAKE LIB-TAR '^jpegcheck: ok'
@@ -743,6 +779,15 @@ want pdcurses && expect "and PDCurses" has with DEV/LIB/libpdcurses.a
 want libpng && expect "and libpng" has with DEV/LIB/libpng16.a
 want giflib && expect "and giflib" has with DEV/LIB/libgif.a
 want libwebp && expect "and libwebp" has with DEV/LIB/libwebp.a
+if want libdav1d; then
+    same_md5 "DAV1D.EXE decodes 8 bits as the host does" S8.MD5 "${av1_sums[0]}"
+    same_md5 "and 10 bits" S10.MD5 "${av1_sums[1]}"
+    same_md5 "and 8 bits without its assembly" C8.MD5 "${av1_sums[0]}"
+    same_md5 "and 10 bits without it" C10.MD5 "${av1_sums[1]}"
+fi
+
+want libdav1d && expect "and dav1d" has with DEV/LIB/libdav1d.a
+want libdav1d && expect "and DAV1D.EXE" has with DEV/BIN/DAV1D.EXE
 want libde265 && expect "and libde265" has with DEV/LIB/libde265.a
 want libheif && expect "and libheif" has with DEV/LIB/libheif.a
 want libjpeg && expect "and libjpeg-turbo" has with DEV/LIB/libturbojpeg.a

@@ -335,6 +335,21 @@ On DOS64:: It reads and writes WebP images, lossy and lossless, and animations, 
 which it chooses by the processor, and with threads. +
 Its command-line programs are not part of the package.
 
+=== dav1d
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBDAV1D
+Version:: 1.6.0
+Licence:: BSD 2-Clause
+Headers:: `<dav1d/dav1d.h>`
+Linking:: `-ldav1d`; in CMake, `find_package(dav1d CONFIG REQUIRED)` and its `dav1d::dav1d` target. pkg-config has it
+too.
+Program:: `DAV1D.EXE`, in `\DEV\BIN`, decodes AV1 video in IVF, Annex B and Section 5 files to YUV, Y4M or MD5 sums.
+Manual:: https://videolan.videolan.me/dav1d/
+On DOS64:: It decodes AV1 video of 8, 10 and 12 bits with its SSE, AVX2 and AVX-512 code, which it chooses by the
+processor. It decodes with one thread unless told otherwise, as a program's threads take turns on one processor. +
+`DAV1D.EXE` reads files of up to 2 GiB.
+
 === libde265
 
 [horizontal.entry,labelwidth=18]

@@ -1,0 +1,221 @@
+SPDX-License-Identifier: BSD-2-Clause
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of the license of what it changes: see its COPYING.
+
+dav1d on DOS64: its threads are ISO C's, it decodes with one thread unless told otherwise, as a program's threads
+take turns on one processor, and dav1d.exe takes its clock, its pauses and whether it writes to the console from
+ISO C and DOS64. It knows an output format by its extension in any case, as DOS64 names files.
+
+--- a/src/thread.h
++++ b/src/thread.h
+@@ -133,6 +133,108 @@
+     return 0;
+ }
+ 
++#elif defined(__DOS64__)
++
++/* DOS64's threads are those of ISO C. A new one has the stack dav1d asks for, 1 MiB. */
++#include <stdlib.h>
++#include <threads.h>
++
++#define PTHREAD_ONCE_INIT ONCE_FLAG_INIT
++
++typedef thrd_t pthread_t;
++typedef mtx_t pthread_mutex_t;
++typedef cnd_t pthread_cond_t;
++typedef once_flag pthread_once_t;
++typedef struct { size_t stack_size; } pthread_attr_t;
++
++#define dav1d_init_thread() do {} while (0)
++#define dav1d_set_thread_name(name) do {} while (0)
++#define pthread_once call_once
++
++struct dav1d_thread_start {
++    void *(*func)(void*);
++    void *arg;
++};
++
++static inline int dav1d_thread_run(void *const data) {
++    const struct dav1d_thread_start start = *(struct dav1d_thread_start*) data;
++    free(data);
++    start.func(start.arg);
++    return 0;
++}
++
++static inline int pthread_create(pthread_t *const thread, const pthread_attr_t *const attr,
++                                 void *(*const func)(void*), void *const arg)
++{
++    struct dav1d_thread_start *const start = malloc(sizeof(*start));
++    if (!start) return 1;
++    start->func = func;
++    start->arg = arg;
++    if (thrd_create(thread, dav1d_thread_run, start) == thrd_success) return 0;
++    free(start);
++    return 1;
++}
++
++static inline int pthread_join(const pthread_t thread, void **const res) {
++    return thrd_join(thread, NULL) != thrd_success;
++}
++
++static inline int pthread_attr_init(pthread_attr_t *const attr) {
++    attr->stack_size = 0;
++    return 0;
++}
++
++static inline int pthread_attr_destroy(pthread_attr_t *const attr) {
++    return 0;
++}
++
++static inline int pthread_attr_setstacksize(pthread_attr_t *const attr, const size_t stack_size) {
++    attr->stack_size = stack_size;
++    return 0;
++}
++
++static inline int pthread_mutex_init(pthread_mutex_t *const mutex, const void *const attr) {
++    return mtx_init(mutex, mtx_plain) != thrd_success;
++}
++
++static inline int pthread_mutex_destroy(pthread_mutex_t *const mutex) {
++    mtx_destroy(mutex);
++    return 0;
++}
++
++static inline int pthread_mutex_lock(pthread_mutex_t *const mutex) {
++    return mtx_lock(mutex) != thrd_success;
++}
++
++static inline int pthread_mutex_trylock(pthread_mutex_t *const mutex) {
++    return mtx_trylock(mutex) != thrd_success;
++}
++
++static inline int pthread_mutex_unlock(pthread_mutex_t *const mutex) {
++    return mtx_unlock(mutex) != thrd_success;
++}
++
++static inline int pthread_cond_init(pthread_cond_t *const cond, const void *const attr) {
++    return cnd_init(cond) != thrd_success;
++}
++
++static inline int pthread_cond_destroy(pthread_cond_t *const cond) {
++    cnd_destroy(cond);
++    return 0;
++}
++
++static inline int pthread_cond_wait(pthread_cond_t *const cond, pthread_mutex_t *const mutex) {
++    return cnd_wait(cond, mutex) != thrd_success;
++}
++
++static inline int pthread_cond_signal(pthread_cond_t *const cond) {
++    return cnd_signal(cond) != thrd_success;
++}
++
++static inline int pthread_cond_broadcast(pthread_cond_t *const cond) {
++    return cnd_broadcast(cond) != thrd_success;
++}
++
+ #else
+ 
+ #include <pthread.h>
+--- a/src/cpu.c
++++ b/src/cpu.c
+@@ -100,6 +100,9 @@
+     cpu_set_t affinity;
+     if (!pthread_getaffinity_np(pthread_self(), sizeof(affinity), &affinity))
+         return CPU_COUNT(&affinity);
++#elif defined(__DOS64__)
++    /* A program's threads take turns on one processor. */
++    return 1;
+ #elif defined(__APPLE__)
+     int num_processors;
+     size_t length = sizeof(num_processors);
+--- a/tools/dav1d.c
++++ b/tools/dav1d.c
+@@ -50,6 +50,11 @@
+ #ifdef __APPLE__
+ #include <mach/mach_time.h>
+ #endif
++#ifdef __DOS64__
++#include <threads.h>
++
++#include <dos64.h>
++#endif
+ 
+ #include "dav1d/dav1d.h"
+ 
+@@ -68,6 +73,10 @@
+     uint64_t seconds = t.QuadPart / frequency.QuadPart;
+     uint64_t fractions = t.QuadPart % frequency.QuadPart;
+     return 1000000000 * seconds + 1000000000 * fractions / frequency.QuadPart;
++#elif defined(__DOS64__)
++    struct timespec ts;
++    timespec_get(&ts, TIME_UTC);
++    return 1000000000ULL * ts.tv_sec + ts.tv_nsec;
+ #elif HAVE_CLOCK_GETTIME
+     struct timespec ts;
+     clock_gettime(CLOCK_MONOTONIC, &ts);
+@@ -87,8 +96,12 @@
+         .tv_sec = (time_t)(d / 1000000000),
+         .tv_nsec = d % 1000000000,
+     };
++#ifdef __DOS64__
++    thrd_sleep(&ts, NULL);
++#else
+     nanosleep(&ts, NULL);
+ #endif
++#endif
+ }
+ 
+ static void synchronize(const int realtime, const unsigned cache,
+@@ -188,7 +201,11 @@
+ }
+ 
+ int main(const int argc, char *const *const argv) {
++#ifdef __DOS64__
++    const int istty = dos64_is_console(2);
++#else
+     const int istty = isatty(fileno(stderr));
++#endif
+     int res = 0;
+     CLISettings cli_settings;
+     Dav1dSettings lib_settings;
+@@ -308,6 +325,8 @@
+     };
+     sigaction(SIGINT,  &sa, NULL);
+     sigaction(SIGTERM, &sa, NULL);
++#elif defined(__DOS64__)
++    (void) signal_handler; /* Ctrl+C ends the program. */
+ #else
+     signal(SIGINT,  signal_handler);
+     signal(SIGTERM, signal_handler);
+--- a/tools/output/output.c
++++ b/tools/output/output.c
+@@ -39,6 +39,18 @@
+ #include "output/output.h"
+ #include "output/muxer.h"
+ 
++#ifdef __DOS64__
++#include <ctype.h>
++
++/* DOS64's file names ignore case, and so does what their extensions say. */
++static int extension_differs(const char *a, const char *b) {
++    while (*a && tolower((unsigned char) *a) == tolower((unsigned char) *b)) a++, b++;
++    return *a != *b;
++}
++#else
++#define extension_differs strcmp
++#endif
++
+ struct MuxerContext {
+     MuxerPriv *data;
+     const Muxer *impl;
+@@ -101,7 +113,7 @@
+             return -1;
+         }
+         for (i = 0; muxers[i]; i++) {
+-            if (!strcmp(muxers[i]->extension, ext)) {
++            if (!extension_differs(muxers[i]->extension, ext)) {
+                 impl = muxers[i];
+                 break;
+             }

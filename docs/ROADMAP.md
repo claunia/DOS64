@@ -3730,6 +3730,14 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
 - [x] libwebp (BSD-3-Clause), with its SIMD code and threads, for WebP images (D557)
 - [x] libheif (LGPL-3.0-or-later) and libde265, for HEIF and HEIC images (D558)
 - [x] Programs of the SDK's libraries in `\DEV\BIN`, in their packages (D559)
+- [x] dav1d (BSD-2-Clause), for AV1 decoding, with `DAV1D.EXE` (D560)
+- [ ] libaom (BSD-2-Clause), for AV1 encoding and decoding, with `AOMENC.EXE` and `AOMDEC.EXE`
+- [ ] kvazaar (BSD-3-Clause), for HEVC encoding, with its program
+- [ ] libavif (BSD-2-Clause), for AVIF images, on dav1d and libaom, with `AVIFENC.EXE` and `AVIFDEC.EXE`
+- [ ] libheif with dav1d, libaom and kvazaar: AVIF, and writing HEIC
+- [ ] The programs of the libraries added before D559: `cwebp`, `dwebp` and libwebp's others, `cjpeg`, `djpeg` and
+      `jpegtran`, giflib's, `pngfix`, `xmllint`, `xmlwf`, `brotli`, PCRE2's, libheif's, `dec265` and those of the
+      compression libraries
 - [ ] The stb headers (MIT or public domain), `stb_image`, `stb_image_write`,
       `stb_vorbis`, for programs that want one header
 - [ ] FreeType (FreeType License) and HarfBuzz (MIT): hinted fonts and text shaping for the programs and ports that

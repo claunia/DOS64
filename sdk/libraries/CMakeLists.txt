@@ -215,6 +215,21 @@ dos64_add_sdk_library(LIBWEBP "${DESTINATION}"
                       LICENSES "${SOURCE}/COPYING" "${SOURCE}/PATENTS"
                       CMAKE_ARGS ${webp_options})
 
+# dav1d's AV1 decoder and its program, DAV1D.EXE, its assembly assembled with the host's NASM. Upstream builds with
+# Meson: DOS64's CMake project in dav1d builds a copy of the release with DOS64's patch.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/dav1d")
+set(DIRECTORIES include src tools COPYING)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/dav1d/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/dav1d/source")
+file(GLOB dav1d_patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${dav1d_patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+dos64_add_sdk_library(LIBDAV1D "${CMAKE_CURRENT_SOURCE_DIR}/dav1d"
+                      LICENSES "${SOURCE}/COPYING"
+                      CMAKE_ARGS "-DDAV1D_SOURCE=${DESTINATION}" "-DDOS64_SDK_NASM=${host_nasm}")
+add_dependencies(sdk-library-libdav1d sdk-host-nasm)
+
 # libde265, which decodes HEVC, on a copy of the release with DOS64's patch.
 set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/libde265")
 set(DIRECTORIES CMakeLists.txt cmake libde265 extra libde265.pc.in)
