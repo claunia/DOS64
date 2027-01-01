@@ -72,15 +72,3 @@ output binary for the pixels, as it does on Windows.
  #include <stdio.h>
  #include <stdlib.h>
  #include <string.h>
---- a/giftext.c	2027-01-01 10:40:34.495923899 +0000
-+++ b/giftext.c	2027-01-01 10:40:41.016022408 +0000
-@@ -7,7 +7,9 @@
- // SPDX-File-Copyright-Txt: (C) Copyright 1989 Gershon Elber
- 
- #include <ctype.h>
-+#ifndef __DOS64__
- #include <fcntl.h>
-+#endif
- #include <stdbool.h>
- #include <stdio.h>
- #include <stdlib.h>

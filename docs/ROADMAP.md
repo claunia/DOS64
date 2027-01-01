@@ -3740,7 +3740,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
   - [x] `xmllint` and `xmlcatalog`, in `LIBXML2`
   - [x] `pcre2grep` and `pcre2test`, in `PCRE2`
   - [x] `pngfix` and `png-fix-itxt`, in `LIBPNG`
-  - [ ] giflib's utilities, in `GIFLIB`
+  - [x] giflib's utilities, in `GIFLIB`
   - [ ] `cwebp`, `dwebp` and libwebp's others, in `LIBWEBP`
   - [ ] `dec265`, in `LIBDE265`
   - [ ] libheif's `heif-enc`, `heif-dec`, `heif-info` and `heif-thumbnailer`, in `LIBHEIF`

@@ -314,7 +314,7 @@ libpng::
 libpng, which reads and writes PNG images, and its programs, `PNGFIX` and `PNG-FIX-ITXT`, in `\DEV`.
 
 giflib::
-giflib, which reads and writes GIF images, in `\DEV`.
+giflib, which reads and writes GIF images, and its programs, such as `GIFTEXT` and `GIFTOOL`, in `\DEV`.
 
 libwebp::
 libwebp, which reads and writes WebP images, in `\DEV`.

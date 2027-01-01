@@ -231,7 +231,8 @@ dos64_add_sdk_library(LIBPNG "${CMAKE_CURRENT_SOURCE_DIR}/libpng"
                       DOCS ${docs_libpng})
 
 set(docs_giflib
-    README.adoc NEWS ChangeLog history.adoc doc/gif_lib.xml doc/intro.xml doc/gifstandard)
+    README.adoc NEWS ChangeLog history.adoc doc/gif_lib.xml doc/intro.xml doc/gifstandard
+    doc/gifbuild.xml doc/gifclrmp.xml doc/giffix.xml doc/giftext.xml doc/giftool.xml)
 list(TRANSFORM docs_giflib PREPEND "${PROJECT_SOURCE_DIR}/third_party/giflib/")
 
 # giflib, for GIF images.

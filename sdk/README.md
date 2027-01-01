@@ -123,7 +123,7 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   PDCurses 3.9, curses with its panels, public domain, in `PDCURSES` (D553): link `pdcurses`, or `curses`. It is wide,
   with UTF-8.
   libpng 1.6.59, for PNG images, in `LIBPNG` (D554): link `png`, `z` and `m`; with its programs, `pngfix` and `png-fix-itxt` (D566).
-  giflib 6.1.3, for GIF images, in `GIFLIB` (D556): link `gif`.
+  giflib 6.1.3, for GIF images, in `GIFLIB` (D556): link `gif`; with the programs its Makefile installs (D566).
   libwebp 1.6.0, for WebP images, in `LIBWEBP` (D557): link `webp`, `sharpyuv` and `m`, with `webpdemux` or
   `webpmux` before them, and `include/webp` in the include path for `sharpyuv_csp.h`.
   dav1d 1.6.0, for AV1 decoding, in `LIBDAV1D` (D560): link `dav1d`. `DAV1D.EXE` comes with it.

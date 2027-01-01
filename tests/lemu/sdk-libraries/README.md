@@ -62,7 +62,8 @@ What it expects:
    as they were and refuses damaged ones. In `\PNG`, its own tests, in `\TESTS\PNG`, pass on its images.
    `\TESTS\GIFCHECK` says `gifcheck: ok`: giflib writes an animation by name and through a DOS64 handle, reads it
    back as it was and refuses what is not a GIF. Its own tests, which `gif-tests.py` takes from its makefile, run its
-   programs in `\TESTS\GIF` in `\GIF`, and the host compares what they write with upstream's check files.
+   programs in `\GIF`, those of `\TESTS\GIF` and `GIFLIB`'s utilities, and the host compares what they write with upstream's
+   check files.
    `\TESTS\WEBPCHEK` says `webpcheck: ok`: libwebp encodes images, lossy and lossless, with and without threads, and
    decodes them again, writes and reads an animation, converts with sharp YUV and refuses damaged data. In `\WEBP`,
    with libwebp-test-data's images, `\TESTS\WEBP\DWEBP` writes each in five formats, as `webp-tests.py` takes from

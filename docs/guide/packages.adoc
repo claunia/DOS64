@@ -111,7 +111,8 @@ well-formed.
 
 |GIFLIB
 |`\DEV`
-|giflib, another of the SDK's libraries, for programs that read and write GIF images.
+|giflib, another of the SDK's libraries, for programs that read and write GIF images, and `GIFBUILD.EXE`, `GIFCLRMP.EXE`,
+`GIFFIX.EXE`, `GIFTEXT.EXE` and `GIFTOOL.EXE`.
 
 |LIBWEBP
 |`\DEV`

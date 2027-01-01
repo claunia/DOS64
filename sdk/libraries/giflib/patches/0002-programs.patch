@@ -1,0 +1,103 @@
+SPDX-License-Identifier: MIT
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of giflib's own license, as the programs it changes: see its COPYING.
+
+giflib's utilities on DOS64: giftext goes without <fcntl.h>, and giftool, whose options upstream reads with getopt(),
+reads them itself.
+
+--- a/giftext.c
++++ b/giftext.c
+@@ -7,7 +7,9 @@
+ // SPDX-File-Copyright-Txt: (C) Copyright 1989 Gershon Elber
+ 
+ #include <ctype.h>
++#ifndef __DOS64__
+ #include <fcntl.h>
++#endif
+ #include <stdbool.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+--- a/giftool.c
++++ b/giftool.c
+@@ -6,14 +6,18 @@
+ // SPDX-License-Identifier: MIT
+ // SPDX-FileCopyrightText: Copyright (C) Eric S. Raymond <esr@thyrsus.com>
+ 
++#ifndef __DOS64__
+ #include <fcntl.h>
++#endif
+ #include <stdbool.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+ 
+ #include "getarg.h"
++#ifndef __DOS64__
+ #include "getopt.h"
++#endif
+ #include "gif_lib.h"
+ 
+ #define PROGRAM_NAME "giftool"
+@@ -110,9 +114,49 @@
+ 	};
+ };
+ 
++#ifdef __DOS64__
++/*
++ * The next option of the command line, each with its value attached to it or in the argument after it, or EOF where the
++ * options end.
++ */
++static int next_option(int argc, char **argv, int *index, char **value) {
++	char *argument;
++
++	if (*index >= argc) {
++		return EOF;
++	}
++	argument = argv[*index];
++	if (argument[0] != '-' || argument[1] == '\0') {
++		return EOF;
++	}
++	++*index;
++	if (strcmp(argument, "--") == 0) {
++		return EOF;
++	}
++	if (strchr("abdfinpsux", argument[1]) == NULL) {
++		(void)fprintf(stderr, "giftool: unknown option %s\n", argument);
++		return '?';
++	}
++	if (argument[2] != '\0') {
++		*value = argument + 2;
++	} else if (*index < argc) {
++		*value = argv[(*index)++];
++	} else {
++		(void)fprintf(stderr, "giftool: %s needs a value\n", argument);
++		exit(EXIT_FAILURE);
++	}
++	return argument[1];
++}
++#endif
++
+ int main(int argc, char **argv) {
++#ifdef __DOS64__
++	char *optarg = NULL;
++	int optind = 1;
++#else
+ 	extern char *optarg; /* set by getopt */
+ 	extern int optind;   /* set by getopt */
++#endif
+ 	struct operation operations[MAX_OPERATIONS];
+ 	struct operation *top = operations;
+ 	int selected[MAX_IMAGES], nselected = 0;
+@@ -127,7 +171,11 @@
+ 	 * getopt(3) here rather than Gershom's argument getter because
+ 	 * preserving the order of operations is important.
+ 	 */
++#ifdef __DOS64__
++	while ((status = next_option(argc, argv, &optind, &optarg)) != EOF) {
++#else
+ 	while ((status = getopt(argc, argv, "a:b:d:f:i:n:p:s:u:x:")) != EOF) {
++#endif
+ 		if (top >= operations + MAX_OPERATIONS) {
+ 			(void)fprintf(stderr, "giftool: too many operations.");
+ 			exit(EXIT_FAILURE);

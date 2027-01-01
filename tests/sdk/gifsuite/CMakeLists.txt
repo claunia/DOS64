@@ -16,8 +16,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Builds the programs of giflib's that its tests use with the DOS64 SDK, from a copy of the release with DOS64's
-# patches, as the runtime tests stage them.
+# Builds, with the DOS64 SDK, the programs that only giflib's tests use, from a copy of the release with DOS64's patches,
+# as the runtime tests stage them. The others are part of the SDK's GIFLIB.
 
 cmake_minimum_required(VERSION 3.25)
 project(gifsuite LANGUAGES C)
@@ -26,7 +26,7 @@ get_filename_component(DOS64_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUT
 add_subdirectory("${DOS64_ROOT}/sdk/libraries/giflib" library EXCLUDE_FROM_ALL)
 
 # The names that tests/programs/CMakeLists.txt lists.
-set(tools gif2rgb gifbuild gifclrmp gifecho giffilter giffix gifsponge giftext gifwedge)
+set(tools gif2rgb gifecho giffilter gifsponge gifwedge)
 set(common getarg.c qprintf.c)
 
 set(SOURCE "${DOS64_ROOT}/third_party/giflib")

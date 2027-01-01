@@ -213,8 +213,8 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/gifcheck/GIFCHECK.EXE" DESTINATION TESTS/GIFCHECK.EXE
                      DEPENDS sdk-program-gifcheck)
 
-    # The programs that giflib's tests use.
-    set(gif_suite gif2rgb gifbuild gifclrmp gifecho giffilter giffix gifsponge giftext gifwedge)
+    # The programs that only giflib's tests use.
+    set(gif_suite gif2rgb gifecho giffilter gifsponge gifwedge)
     list(TRANSFORM gif_suite APPEND .EXE)
     dos64_add_sdk_program(gifsuite "${PROJECT_SOURCE_DIR}/tests/sdk/gifsuite" ${gif_suite})
 

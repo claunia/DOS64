@@ -17,7 +17,7 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # giflib's own tests, from its tests/makefile, which is for a POSIX shell, as DOS64 runs them and the host checks them.
-# giftool's and gifinto's are left out, as their programs need getopt() and mkstemp().
+# gifinto's are left out, as its program needs mkstemp(). GIFLIB's utilities run as the package installs them.
 #
 # gif-tests.py batch <giflib> <directory>: writes into <directory> the inputs of the tests and GT.BAT, which runs them
 # in it, each one's output in R\<number>.
@@ -28,6 +28,8 @@ import sys
 
 PICTURES = ["fire", "gifgrid", "porsche", "solid2", "treescap", "treescap-interlaced", "welcome2", "x-trans"]
 TOOLS = "C:\\TESTS\\GIF\\"
+INSTALLED = "C:\\DEV\\BIN\\"
+UTILITIES = ("gifbuild", "gifclrmp", "giffix", "giftext", "giftool")
 
 
 def tests():
@@ -37,6 +39,9 @@ def tests():
 
     def run(line):
         number = len(commands)
+        for utility in UTILITIES:
+            line = line.replace(f"@{utility} ", f"{INSTALLED}{utility} ")
+
         commands.append(line.replace("@", TOOLS) + f" > R\\{number}")
         return number
 
@@ -50,6 +55,9 @@ def tests():
         check(f"giftext {name}", run(f"@giftext < {name}.gif"), f"{name}.dmp", True)
         check(f"gifclrmp {name}", run(f"@gifclrmp < {name}.gif"), f"{name}.map", True)
 
+    check("giftool copies", run("@giftool < gifgrid.gif | @gif2rgb"), "gifgrid.rgb")
+    check("giftool deinterlaces", run("@giftool -i on < treescap-interlaced.gif | @gif2rgb"), "treescap.rgb")
+    check("giftool interlaces", run("@giftool -ioff < treescap.gif | @gif2rgb"), "treescap-interlaced.rgb")
     check("gif2rgb idempotency", run("@gif2rgb -c 3 -s 100 100 < gifgrid.rgb | @gifbuild -d"), "gifgrid.ico", True)
     check("gifbuild", run("@gifbuild -d < treescap.gif"), "treescap.ico", True)
     first = run("@gifbuild < sample.ico | @gifbuild -d")

@@ -336,8 +336,10 @@ Headers:: `<gif_lib.h>`
 Linking:: `-lgif`; in CMake, `find_package(GIF REQUIRED)` and its `GIF::GIF` target.
 Manual:: https://giflib.sourceforge.net/gif_lib.html
 On DOS64:: It reads and writes GIF images, animated ones too. The handles that `DGifOpenFileHandle` and
-`EGifOpenFileHandle` take are DOS64's, as `dos64_open` returns them, and closing the image closes them. +
-Its command-line programs are not part of the package.
+`EGifOpenFileHandle` take are DOS64's, as `dos64_open` returns them, and closing the image closes them.
+Programs:: `GIFBUILD.EXE`, which turns a GIF image into a text description and back, `GIFCLRMP.EXE`, for its colour
+maps, `GIFFIX.EXE`, which mends a truncated one, `GIFTEXT.EXE`, which describes one, and `GIFTOOL.EXE`, which changes its
+frames' properties, in `\DEV\BIN`. Each reads the file it is given or standard input, and writes to standard output.
 
 === libwebp
 

@@ -998,6 +998,7 @@ want inih && expect "and inih" has with DEV/LIB/libinih.a
 want pdcurses && expect "and PDCurses" has with DEV/LIB/libpdcurses.a
 want libpng && expect "and libpng" has with DEV/LIB/libpng16.a
 want libpng && expect "and PNGFIX.EXE" has with DEV/BIN/PNGFIX.EXE
+want giflib && expect "and GIFTOOL.EXE" has with DEV/BIN/GIFTOOL.EXE
 want giflib && expect "and giflib" has with DEV/LIB/libgif.a
 want libwebp && expect "and libwebp" has with DEV/LIB/libwebp.a
 if want libdav1d; then
