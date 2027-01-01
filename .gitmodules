@@ -132,3 +132,7 @@
 	path = third_party/libwebp-test-data
 	url = https://chromium.googlesource.com/webm/libwebp-test-data
 	shallow = true
+[submodule "third_party/libde265"]
+	path = third_party/libde265
+	url = https://github.com/strukturag/libde265.git
+	shallow = true
