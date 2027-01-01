@@ -600,3 +600,17 @@ pkg-config's `vorbis`, `vorbisfile` and `vorbisenc`.
 Manual:: In `\DEV\DOCS\LIBVORBIS`, and https://xiph.org/vorbis/doc/
 On DOS64:: The whole library is there. It decodes and encodes sound, but does not play it: a program gives the samples to
 DOS64's audio calls. Open files in binary mode for `ov_open_callbacks`, or let `ov_fopen` do it.
+
+=== libFLAC
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBFLAC, which needs LIBOGG
+Version:: 1.5.0
+Licence:: BSD-3-Clause
+Headers:: `<FLAC/all.h>` and its parts, and `<FLAC++/all.h>` for C++.
+Linking:: `-lFLAC -logg -lm`, with `-lFLAC++` before them from C++; in CMake, `find_package(FLAC CONFIG)` and its
+`FLAC::FLAC` and `FLAC::FLAC++` targets; or pkg-config's `flac` and `flac++`.
+Manual:: In `\DEV\DOCS\LIBFLAC`, with examples, and https://xiph.org/flac/api/
+On DOS64:: The whole of both libraries is there, with Ogg FLAC and encoding on several threads. Open files in binary
+mode for the callbacks that take a `FILE *`, and seek them with `dos64_fseek64` in callbacks of your own, as `long` has
+32 bits. The libraries decode and encode sound, but do not play it.

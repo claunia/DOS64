@@ -56,7 +56,7 @@ log="$state/$name.log"
 libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cjson inih
     pdcurses libpng giflib libwebp libjpeg
     libdav1d libaom libde265 libkvazaar libavif libheif libsqlite libxml2 minizip
-    freetype harfbuzz libogg libvorbis)
+    freetype harfbuzz libogg libvorbis libflac)
 selected=()
 
 for argument in "$@"; do
@@ -217,6 +217,8 @@ want libogg && cmake+=('find_package(Ogg CONFIG REQUIRED)' 'add_executable(og og
     'target_link_libraries(og Ogg::ogg)')
 want libvorbis && cmake+=('find_package(Vorbis CONFIG REQUIRED)' 'add_executable(vo vorbistest.c)'
     'target_link_libraries(vo Vorbis::vorbisenc Vorbis::vorbisfile m)')
+want libflac && cmake+=('find_package(FLAC CONFIG REQUIRED)' 'add_executable(fl flactest.cpp)'
+    'target_link_libraries(fl FLAC::FLAC++)')
 want minizip && cmake+=('find_package(minizip REQUIRED)' 'add_executable(mz mztest.c)'
     'target_link_libraries(mz MINIZIP::minizip)')
 want liblzma && cmake+=('find_package(LibLZMA REQUIRED)' 'add_executable(lz lzmatest.c)'
@@ -367,6 +369,8 @@ want libogg && host+=('C:\TESTS\OGGTEST > AUX') &&
 want libvorbis && host+=('C:\TESTS\VORBISTEST KEEP > AUX') &&
     clang+=('CLANG -o VO.EXE VORBISTEST.C -lvorbisenc -lvorbisfile -lvorbis -logg -lm >& AUX' 'VO KEEP > AUX') &&
     built+=('B\VO KEEP > AUX')
+want libflac && host+=('C:\TESTS\FLACTEST KEEP > AUX') &&
+    clang+=('CALL CLANG++ -o FL.EXE FLACTEST.CPP -lFLAC++ -lFLAC -logg >& AUX' 'FL KEEP > AUX') && built+=('B\FL KEEP > AUX')
 want minizip && host+=('C:\TESTS\MZTEST KEEP > AUX') &&
     clang+=('MD MZ'
         'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz >& AUX'
@@ -632,6 +636,7 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/hbtest/hbtest.c" ::/BZ/hbtest.c
 mcopy -o -i "$boot@@1M" "$root/third_party/fonts/Arimo-Regular.ttf" ::/BZ/ARIMO.TTF
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/oggtest/oggtest.c" ::/BZ/oggtest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/vorbistest/vorbistest.c" ::/BZ/vorbistest.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/flactest/flactest.cpp" ::/BZ/flactest.cpp
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/arctest/arctest.c" ::/BZ/arctest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/pcretest/pcretest.c" ::/BZ/pcretest.c
 printf 'alpha\r\nbeta\r\n' >"$state/$name-pg-a.txt"
@@ -964,6 +969,7 @@ want freetype && check "and FreeType's" LIB-HOST LIB-LIST '^fttest: ok'
 want harfbuzz && check "and HarfBuzz's" LIB-HOST LIB-LIST '^hbtest: ok'
 want libogg && check "and libogg's" LIB-HOST LIB-LIST '^oggtest: ok'
 want libvorbis && check "and libvorbis's" LIB-HOST LIB-LIST '^vorbistest: ok'
+want libflac && check "and libFLAC's" LIB-HOST LIB-LIST '^flactest: ok'
 want minizip && check "and minizip-ng's" LIB-HOST LIB-LIST '^mztest: ok'
 want minizip && check "MINIZIP.EXE extracts what it archived" LIB-HOST LIB-LIST '^minizip extracts what it archived'
 want minizip && check "and with AES a wildcard's files" LIB-HOST LIB-LIST '^and with AES'
@@ -995,6 +1001,7 @@ want freetype && check "and FreeType's" LIB-LIST LIB-CLANG '^ *FREETYPE '
 want harfbuzz && check "and HarfBuzz's" LIB-LIST LIB-CLANG '^ *HARFBUZZ '
 want libogg && check "and libogg's" LIB-LIST LIB-CLANG '^ *LIBOGG '
 want libvorbis && check "and libvorbis's" LIB-LIST LIB-CLANG '^ *LIBVORBIS '
+want libflac && check "and libFLAC's" LIB-LIST LIB-CLANG '^ *LIBFLAC '
 want minizip && check "and minizip-ng's" LIB-LIST LIB-CLANG '^ *MINIZIP '
 want libbz2 && check "the package is installed" LIB-LIST LIB-CLANG '^ *LIBBZ2 '
 want libbz2 && check "the header is the library's" LIB-LIST LIB-CLANG 'BZLIB\.H.*LIBBZ2|LIBBZ2.*BZLIB\.H'
@@ -1028,6 +1035,7 @@ want freetype && check "and FreeType" LIB-CLANG LIB-CMAKE '^fttest: ok'
 want harfbuzz && check "and HarfBuzz" LIB-CLANG LIB-CMAKE '^hbtest: ok'
 want libogg && check "and libogg" LIB-CLANG LIB-CMAKE '^oggtest: ok'
 want libvorbis && check "and libvorbis" LIB-CLANG LIB-CMAKE '^vorbistest: ok'
+want libflac && check "and libFLAC" LIB-CLANG LIB-CMAKE '^flactest: ok'
 want minizip && check "and minizip-ng" LIB-CLANG LIB-CMAKE '^mztest: ok'
 want libbz2 && check "CMake finds it" LIB-CMAKE LIB-TAR '^bz2test: ok'
 want zlib-ng && check "and zlib-ng" LIB-CMAKE LIB-TAR '^zngtest: ok'
@@ -1058,6 +1066,7 @@ want freetype && check "and FreeType" LIB-CMAKE LIB-TAR '^fttest: ok'
 want harfbuzz && check "and HarfBuzz" LIB-CMAKE LIB-TAR '^hbtest: ok'
 want libogg && check "and libogg" LIB-CMAKE LIB-TAR '^oggtest: ok'
 want libvorbis && check "and libvorbis" LIB-CMAKE LIB-TAR '^vorbistest: ok'
+want libflac && check "and libFLAC" LIB-CMAKE LIB-TAR '^flactest: ok'
 want minizip && check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-TAR '^mztest: ok'
 want libarchive && check "CMake lists libarchive's archive" LIB-TAR LIB-DEBUG '^SRC/READONLY\.TXT'
 want libarchive && check "and extracts its own" LIB-TAR LIB-DEBUG '^CMake extracts the same'
@@ -1219,6 +1228,7 @@ want freetype && expect "and FreeType" has with DEV/LIB/libfreetype.a
 want harfbuzz && expect "and HarfBuzz" has with DEV/LIB/libharfbuzz.a
 want libogg && expect "and libogg" has with DEV/LIB/libogg.a
 want libvorbis && expect "and libvorbis" has with DEV/LIB/libvorbis.a
+want libflac && expect "and libFLAC" has with DEV/LIB/libFLAC.a
 want minizip && expect "and minizip-ng" has with DEV/LIB/libminizip.a
 want minizip && expect "and MINIZIP.EXE" has with DEV/BIN/MINIZIP.EXE
 want libsqlite && expect "and SQLite" has with DEV/LIB/libsqlite3.a
@@ -1235,6 +1245,14 @@ if want libvorbis && command -v ffmpeg >/dev/null; then
     mcopy -n -Q -i "$boot@@1M" ::/BZ/VORBIS.OGG "$state/$name-vorbis.ogg"
     expect "ffmpeg decodes VORBIS.OGG" ffmpeg -v error -xerror -i "$state/$name-vorbis.ogg" -f null -
     rm -f "$state/$name-vorbis.ogg"
+fi
+
+if want libflac && command -v ffmpeg >/dev/null; then
+    for file in FLAC.FLA FLAC.OGA; do
+        mcopy -n -Q -i "$boot@@1M" "::/BZ/$file" "$state/$name-$file"
+        expect "ffmpeg decodes $file" ffmpeg -v error -xerror -i "$state/$name-$file" -f null -
+        rm -f "$state/$name-$file"
+    done
 fi
 
 if want minizip && command -v 7z >/dev/null; then

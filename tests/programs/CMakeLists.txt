@@ -331,6 +331,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(vorbistest "${PROJECT_SOURCE_DIR}/tests/sdk/vorbistest" VORBISTEST.EXE LIBRARIES LIBVORBIS)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/vorbistest/VORBISTEST.EXE"
                      DESTINATION TESTS/VORBISTEST.EXE DEPENDS sdk-program-vorbistest)
+    dos64_add_sdk_program(flactest "${PROJECT_SOURCE_DIR}/tests/sdk/flactest" FLACTEST.EXE LIBRARIES LIBFLAC)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/flactest/FLACTEST.EXE"
+                     DESTINATION TESTS/FLACTEST.EXE DEPENDS sdk-program-flactest)
     dos64_add_sdk_program(mztest "${PROJECT_SOURCE_DIR}/tests/sdk/mztest" MZTEST.EXE LIBRARIES MINIZIP)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mztest/MZTEST.EXE" DESTINATION TESTS/MZTEST.EXE
                      DEPENDS sdk-program-mztest)

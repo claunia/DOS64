@@ -172,3 +172,7 @@
 	path = third_party/libvorbis
 	url = https://github.com/xiph/vorbis.git
 	shallow = true
+[submodule "third_party/flac"]
+	path = third_party/flac
+	url = https://github.com/xiph/flac.git
+	shallow = true

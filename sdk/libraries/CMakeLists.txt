@@ -561,6 +561,27 @@ dos64_add_sdk_library(LIBVORBIS "${DESTINATION}"
                       CMAKE_ARGS -DCMAKE_POLICY_VERSION_MINIMUM=3.5
                       DOCS ${docs_libvorbis})
 
+# libFLAC and libFLAC++, for FLAC sound, by FLAC's own CMake build, on a copy of the release with DOS64's patch. Its
+# programs are the FLAC package's (apps/flac).
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/flac")
+set(DIRECTORIES CMakeLists.txt config.cmake.h.in flac-config.cmake.in cmake include src)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/flac/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/flac/source")
+file(GLOB flac_patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${flac_patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+set(docs_libflac
+    README.md CHANGELOG.md doc/isoflac.txt doc/foreign_metadata_storage.md examples/c examples/cpp)
+list(TRANSFORM docs_libflac PREPEND "${PROJECT_SOURCE_DIR}/third_party/flac/")
+
+dos64_add_sdk_library(LIBFLAC "${DESTINATION}"
+                      LICENSES "${SOURCE}/COPYING.Xiph"
+                      LIBRARIES LIBOGG
+                      CMAKE_ARGS -DBUILD_PROGRAMS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF -DBUILD_DOCS=OFF
+                                 -DINSTALL_MANPAGES=OFF
+                      DOCS ${docs_libflac})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

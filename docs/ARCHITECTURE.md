@@ -16099,3 +16099,13 @@ the `third_party/harfbuzz` submodule, unmodified, built by a CMake project of DO
 - **Mutexes are C11's**, so that a program written in C links no C++ library.
 - **Left out:** the GPU library, whose output is for shaders, which DOS64's programs cannot run, and upstream's
   programs, which need GLib.
+
+### D569: FLAC is two packages, its libraries and its programs
+
+**Decision:** The package `LIBFLAC` has libFLAC and libFLAC++ 1.5.0, from the `third_party/flac` submodule, and the
+package `FLAC` has `flac` and `metaflac`, additional programs in `\APPS\BIN` (D247), as XZ's are apart from liblzma
+(D566). Both are built by FLAC's own CMake, on copies of the release with DOS64's patches.
+
+- **The encoder's threads are C11's**, in place of POSIX's, so `flac -j` and `FLAC__stream_encoder_set_num_threads()`
+  work.
+- **Text is UTF-8:** the programs' conversion of tags from the locale's character set has nothing to convert.
