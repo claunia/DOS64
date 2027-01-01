@@ -108,3 +108,7 @@
 	path = third_party/inih
 	url = https://github.com/benhoyt/inih.git
 	shallow = true
+[submodule "third_party/pdcurses"]
+	path = third_party/pdcurses
+	url = https://github.com/wmcbrine/PDCurses.git
+	shallow = true
