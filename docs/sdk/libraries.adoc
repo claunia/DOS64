@@ -318,6 +318,9 @@ Version:: 1.6.59
 Licence:: PNG Reference Library License version 2
 Headers:: `<png.h>`
 Linking:: `-lpng -lz -lm`; in CMake, `find_package(PNG REQUIRED)` and its `PNG::PNG` target; or pkg-config's `libpng`.
+Programs:: `PNGFIX.EXE`, which checks PNG images and mends what it can, and `PNG-FIX-ITXT.EXE`, which mends wrong
+lengths of their `iTXt` chunks from standard input to standard output, in `\DEV\BIN`. `PNGFIX`'s file names may have
+wildcards.
 Manual:: http://www.libpng.org/pub/png/libpng-manual.txt
 On DOS64:: It reads and writes PNG images, with the simplified API or the classic one, in memory or through the C
 library's files, with its SSE2 filters. +

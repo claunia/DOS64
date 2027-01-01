@@ -311,7 +311,7 @@ inih's libraries, which read INI files, in `\DEV`.
 PDCurses::
 PDCurses, the curses library that programs draw text-mode screens with, in `\DEV`.
 libpng::
-libpng, which reads and writes PNG images, in `\DEV`.
+libpng, which reads and writes PNG images, and its programs, `PNGFIX` and `PNG-FIX-ITXT`, in `\DEV`.
 
 giflib::
 giflib, which reads and writes GIF images, in `\DEV`.

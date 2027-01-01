@@ -1,0 +1,69 @@
+SPDX-License-Identifier: Libpng-2.0
+
+libpng's pngfix and png-fix-itxt on DOS64: pngfix takes wildcards in its file names and uses DOS64's 64-bit positions,
+and png-fix-itxt's standard input and output are binary. contrib/tools' files are in the public domain, and pngfix is under libpng's license.
+
+--- a/contrib/tools/pngfix.c
++++ b/contrib/tools/pngfix.c
+@@ -17,6 +17,16 @@
+ #include <limits.h>
+ #include <errno.h>
+ #include <assert.h>
++
++#ifdef __DOS64__
++#  include <dos64.h>
++#  include <dos64/stdio.h>
++
++/* The C library has no fgetpos() nor fsetpos(): a position is DOS64's 64-bit one. */
++#  define fpos_t int64_t
++#  define fgetpos(stream, position) ((*(position) = dos64_ftell64(stream)) < 0)
++#  define fsetpos(stream, position) dos64_fseek64((stream), *(position), SEEK_SET)
++#endif
+ 
+ #define implies(x,y) assert(!(x) || (y))
+ 
+@@ -3856,6 +3866,20 @@
+ 
+    global_init(&global);
+ 
++#ifdef __DOS64__
++   /* COMMAND.COM leaves wildcards to programs. */
++   {
++      char **expanded;
++      int count = dos64_expand_arguments(argc, (char**)argv, "-", &expanded);
++
++      if (count >= 0)
++      {
++         argc = count;
++         argv = (const char**)expanded;
++      }
++   }
++#endif
++
+    while (--argc > 0)
+    {
+       ++argv;
+--- a/contrib/tools/png-fix-itxt.c
++++ b/contrib/tools/png-fix-itxt.c
+@@ -29,6 +29,9 @@
+ 
+ #include <stdio.h>
+ #include <zlib.h>
++#ifdef __DOS64__
++#include <dos64/stdio.h>
++#endif
+ 
+ #define MAX_LENGTH 500000
+ 
+@@ -44,6 +47,11 @@
+    unsigned long crc;
+    unsigned char c;
+    int inchar;
++
++#ifdef __DOS64__
++   dos64_set_binary(stdin, 1);
++   dos64_set_binary(stdout, 1);
++#endif
+ 
+ /* Skip 8-byte signature */
+    for (i=8; i; i--)

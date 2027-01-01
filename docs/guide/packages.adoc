@@ -106,7 +106,8 @@ well-formed.
 
 |LIBPNG
 |`\DEV`
-|libpng, another of the SDK's libraries, for programs that read and write PNG images.
+|libpng, another of the SDK's libraries, for programs that read and write PNG images, and `PNGFIX.EXE` and
+`PNG-FIX-ITXT.EXE`.
 
 |GIFLIB
 |`\DEV`

@@ -404,7 +404,12 @@ want inih && host+=('C:\TESTS\INITEST >& AUX' 'C:\TESTS\INIRTEST >& AUX' "${inih
     built+=('B\INI > AUX' 'B\INIR > AUX')
 want pdcurses && host+=('C:\TESTS\CURSESTEST >& AUX') &&
     clang+=('CLANG -o CU.EXE CURSESTEST.C -lpdcurses >& AUX' 'CU > AUX') && built+=('B\CU > AUX')
-want libpng && host+=('C:\TESTS\PNGCHECK >& AUX' "${png_run[@]}" 'CD C:\BZ') &&
+# libpng's programs: a wildcard's file through pngfix, and a wrong iTXt length mended from redirected input.
+want libpng && host+=('CD C:\PNG' 'C:\DEV\BIN\PNGFIX --out=C:\BZ\FIX.PNG pngtest.pn? >& AUX'
+    'FC /B pngtest.png C:\BZ\FIX.PNG > NUL && ECHO pngfix keeps a good image > AUX' 'CD C:\BZ'
+    'C:\DEV\BIN\PNG-FIX-ITXT < ITXT.BAD > ITXT.OUT'
+    'FC /B ITXT.OUT ITXT.PNG > NUL && ECHO png-fix-itxt mends a length > AUX') &&
+    host+=('C:\TESTS\PNGCHECK >& AUX' "${png_run[@]}" 'CD C:\BZ') &&
     clang+=('CLANG -o PG.EXE PNGCHECK.C -lpng -lz -lm >& AUX' 'PG > AUX') && built+=('B\PG > AUX')
 want giflib && host+=('C:\\TESTS\\GIFCHECK >& AUX' 'CD C:\\GIF' 'CALL GT.BAT' 'ECHO gif tests run > AUX'
     'CD C:\\BZ') &&
@@ -576,6 +581,19 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/initest/initest.c" ::/BZ/initest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/initest/inirtest.cpp" ::/BZ/inirtest.cpp
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/cursestest/cursestest.c" ::/BZ/cursestest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/pngcheck/pngcheck.c" ::/BZ/pngcheck.c
+# A PNG with an iTXt chunk, and the same one with that chunk's length three bytes short.
+python3 -I - "$state/$name-itxt.png" "$state/$name-itxt.bad" <<'END'
+import struct, sys, zlib
+def chunk(kind, data, short=0):
+    return struct.pack('>I', len(data) - short) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+for path, short in zip(sys.argv[1:], (0, 3)):
+    with open(path, 'wb') as png:
+        png.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 1, 1, 8, 0, 0, 0, 0)) +
+                  chunk(b'iTXt', b'Comment\0\0\0en\0\0mended\r\n\x1a', short) +
+                  chunk(b'IDAT', zlib.compress(b'\0\x80')) + chunk(b'IEND', b''))
+END
+mcopy -o -i "$boot@@1M" "$state/$name-itxt.png" ::/BZ/ITXT.PNG
+mcopy -o -i "$boot@@1M" "$state/$name-itxt.bad" ::/BZ/ITXT.BAD
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/gifcheck/gifcheck.c" ::/BZ/gifcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/webpcheck/webpcheck.c" ::/BZ/webpcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/dav1dcheck/dav1dcheck.c" ::/BZ/dav1dcheck.c
@@ -678,6 +696,9 @@ fi
 
 want pdcurses && check "and PDCurses'" LIB-HOST LIB-LIST '^cursestest: ok'
 want libpng && check "and libpng's" LIB-HOST LIB-LIST '^pngcheck: ok'
+want libpng && check "PNGFIX.EXE reads a wildcard's file" LIB-HOST LIB-LIST '^IDAT OK .*pngtest\.png'
+want libpng && check "and keeps what is good" LIB-HOST LIB-LIST '^pngfix keeps a good image'
+want libpng && check "PNG-FIX-ITXT.EXE mends an iTXt chunk" LIB-HOST LIB-LIST '^png-fix-itxt mends a length'
 
 if want libpng; then
     for test in pngtest pnggetset discard save "${png_valid[@]%%:*}"; do
@@ -976,6 +997,7 @@ want cjson && expect "and cJSON" has with DEV/LIB/libcjson.a
 want inih && expect "and inih" has with DEV/LIB/libinih.a
 want pdcurses && expect "and PDCurses" has with DEV/LIB/libpdcurses.a
 want libpng && expect "and libpng" has with DEV/LIB/libpng16.a
+want libpng && expect "and PNGFIX.EXE" has with DEV/BIN/PNGFIX.EXE
 want giflib && expect "and giflib" has with DEV/LIB/libgif.a
 want libwebp && expect "and libwebp" has with DEV/LIB/libwebp.a
 if want libdav1d; then

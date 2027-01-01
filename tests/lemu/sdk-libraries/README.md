@@ -57,6 +57,7 @@ What it expects:
    `\TESTS\EXPSUITE`, Expat's own tests, has none that failed.
    `\TESTS\CURSESTEST` says `cursestest: ok`: what PDCurses draws, in windows, panels and pads, with colours, line
    characters and UTF-8, is on the screen in its code page; the cursor, colours, screen sizes and `endwin` work.
+   `PNGFIX` keeps a good image and `PNG-FIX-ITXT` mends a wrong `iTXt` length.
    `\TESTS\PNGCHECK` says `pngcheck: ok`: libpng writes images of each kind, in memory and in a file, reads them back
    as they were and refuses damaged ones. In `\PNG`, its own tests, in `\TESTS\PNG`, pass on its images.
    `\TESTS\GIFCHECK` says `gifcheck: ok`: giflib writes an animation by name and through a DOS64 handle, reads it
