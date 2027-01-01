@@ -3,7 +3,7 @@
 Each of the SDK's optional libraries (`sdk/libraries`, D533) is a package of its own, which puts it in `\DEV` beside
 the SDK. `run.sh` checks by itself the packages and SETUP with the first of them, LIBBZ2, and that programs use
 ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE, PCRE2, EXPAT, CJSON, INIH, PDCURSES,
-LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDAV1D, LIBDE265, LIBHEIF, LIBSQLITE, LIBXML2, MINIZIP, FREETYPE, HARFBUZZ, LIBOGG, LIBVORBIS and LIBFLAC, and SQLite's shell, the
+LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDAV1D, LIBDE265, LIBHEIF, LIBSQLITE, LIBXML2, MINIZIP, FREETYPE, HARFBUZZ, LIBOGG, LIBVORBIS, LIBFLAC and LIBOPUS, and SQLite's shell, the
 SQLITE package, and that SETUP installs each one's documentation in `\DEV\DOCS`:
 
     tests/lemu/sdk-libraries/run.sh

@@ -56,7 +56,7 @@ log="$state/$name.log"
 libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cjson inih
     pdcurses libpng giflib libwebp libjpeg
     libdav1d libaom libde265 libkvazaar libavif libheif libsqlite libxml2 minizip
-    freetype harfbuzz libogg libvorbis libflac)
+    freetype harfbuzz libogg libvorbis libflac libopus)
 selected=()
 
 for argument in "$@"; do
@@ -1011,6 +1011,7 @@ want harfbuzz && check "and HarfBuzz's" LIB-LIST LIB-CLANG '^ *HARFBUZZ '
 want libogg && check "and libogg's" LIB-LIST LIB-CLANG '^ *LIBOGG '
 want libvorbis && check "and libvorbis's" LIB-LIST LIB-CLANG '^ *LIBVORBIS '
 want libflac && check "and libFLAC's" LIB-LIST LIB-CLANG '^ *LIBFLAC '
+want libopus && check "and libopus's" LIB-LIST LIB-CLANG '^ *LIBOPUS '
 want minizip && check "and minizip-ng's" LIB-LIST LIB-CLANG '^ *MINIZIP '
 want libbz2 && check "the package is installed" LIB-LIST LIB-CLANG '^ *LIBBZ2 '
 want libbz2 && check "the header is the library's" LIB-LIST LIB-CLANG 'BZLIB\.H.*LIBBZ2|LIBBZ2.*BZLIB\.H'
@@ -1239,6 +1240,7 @@ want libogg && expect "and libogg" has with DEV/LIB/libogg.a
 want libvorbis && expect "and libvorbis" has with DEV/LIB/libvorbis.a
 want libflac && expect "and libFLAC" has with DEV/LIB/libFLAC.a
 want libflac && expect "and FLAC.EXE" has with APPS/BIN/FLAC.EXE
+want libopus && expect "and libopus" has with DEV/LIB/libopus.a
 want minizip && expect "and minizip-ng" has with DEV/LIB/libminizip.a
 want minizip && expect "and MINIZIP.EXE" has with DEV/BIN/MINIZIP.EXE
 want libsqlite && expect "and SQLite" has with DEV/LIB/libsqlite3.a

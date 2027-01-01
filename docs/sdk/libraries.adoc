@@ -615,3 +615,16 @@ On DOS64:: The whole of both libraries is there, with Ogg FLAC and encoding on s
 mode for the callbacks that take a `FILE *`, and seek them with `dos64_fseek64` in callbacks of your own, as `long` has
 32 bits. The libraries decode and encode sound, but do not play it. FLAC's programs, `FLAC.EXE` and `METAFLAC.EXE`, are
 in the `FLAC` package, not in this one.
+
+=== libopus
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBOPUS
+Version:: 1.6.1
+Licence:: BSD-3-Clause
+Headers:: `<opus.h>`, `<opus_multistream.h>` and `<opus_projection.h>`, in `\DEV\INCLUDE\OPUS`.
+Linking:: `-IC:\DEV\INCLUDE\OPUS -lopus -lm`; in CMake, `find_package(Opus CONFIG)` and its `Opus::opus` target; or
+pkg-config's `opus`.
+Manual:: In `\DEV\DOCS\LIBOPUS`, and https://opus-codec.org/docs/
+On DOS64:: The library is there as upstream configures it, without its neural network extensions. It codes packets of
+sound, not files.

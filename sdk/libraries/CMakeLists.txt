@@ -582,6 +582,15 @@ dos64_add_sdk_library(LIBFLAC "${DESTINATION}"
                                  -DINSTALL_MANPAGES=OFF
                       DOCS ${docs_libflac})
 
+set(docs_libopus
+    README doc/trivial_example.c)
+list(TRANSFORM docs_libopus PREPEND "${PROJECT_SOURCE_DIR}/third_party/opus/")
+
+# libopus, for Opus sound, by its own CMake build.
+dos64_add_sdk_library(LIBOPUS "${PROJECT_SOURCE_DIR}/third_party/opus"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/opus/COPYING"
+                      DOCS ${docs_libopus})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

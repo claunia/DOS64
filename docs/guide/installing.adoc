@@ -357,6 +357,8 @@ libogg::
 libogg, which reads and writes Ogg streams, the containers of Vorbis, Opus and FLAC sound, for programs, in `\DEV`.
 libvorbis::
 libvorbis, which decodes and encodes Vorbis sound, for programs, in `\DEV`. It needs libogg.
+libopus::
+libopus, which decodes and encodes Opus sound, for programs, in `\DEV`.
 libFLAC::
 libFLAC and libFLAC++, which decode and encode FLAC sound, for programs, in `\DEV`. They need libogg.
 SQLite::

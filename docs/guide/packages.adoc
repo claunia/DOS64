@@ -185,6 +185,10 @@ HEIC and AVIF ones, with `HEIF-ENC.EXE`, `HEIF-DEC.EXE` and its other programs. 
 |`\DEV`
 |libFLAC and libFLAC++, the SDK's libraries that decode and encode FLAC sound. They need LIBOGG.
 
+|LIBOPUS
+|`\DEV`
+|libopus, the SDK's library that decodes and encodes Opus sound.
+
 |SQLITE
 |`\APPS\BIN`
 |SQLite's shell, `SQLITE3`, which creates, queries and changes SQL databases in files. It is a program of its own, not
