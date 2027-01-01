@@ -36,7 +36,8 @@ configure_file("${KVAZAAR_SOURCE}/src/version.h.in" include/version.h @ONLY)
 set(includes "SHELL:-iquote ${CMAKE_CURRENT_BINARY_DIR}/include")
 
 foreach(directory src src/extras src/strategies)
-    list(APPEND includes "SHELL:-iquote ${KVAZAAR_SOURCE}/${directory}" "SHELL:-idirafter ${KVAZAAR_SOURCE}/${directory}")
+    list(APPEND includes "SHELL:-iquote ${KVAZAAR_SOURCE}/${directory}"
+                         "SHELL:-idirafter ${KVAZAAR_SOURCE}/${directory}")
 endforeach()
 
 add_library(kvazaar STATIC ${sources} ${strategies} "${KVAZAAR_SOURCE}/src/extras/libmd5.c")
