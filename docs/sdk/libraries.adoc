@@ -276,6 +276,23 @@ value; it writes none. `INIReader` keeps a whole file and gives values by their 
 A line has 197 characters at most and a section or name 49; longer ones are an error or are cut. A comment starts a line
 with `;` or `#`, or follows a space and `;`.
 
+=== SQLite
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBSQLITE
+Version:: 3.55.0
+Licence:: public domain
+Headers:: `<sqlite3.h>`, and `<sqlite3ext.h>`
+Linking:: `-lsqlite3 -lm`; in CMake, `find_package(SQLite3 CONFIG)` and its `SQLite::sqlite3` target; or pkg-config's
+`sqlite3`.
+Manual:: https://www.sqlite.org/docs.html
+On DOS64:: It keeps SQL databases in files, named by paths or `file:` URIs, with FTS4, FTS5, R-trees, the math
+functions and `dbstat`. Text is UTF-8. +
+Programs and threads share a database, on a local drive or a network one: a lock that another holds gives
+`SQLITE_BUSY`, which `sqlite3_busy_timeout` waits out. +
+The write-ahead log needs `PRAGMA locking_mode=EXCLUSIVE`, as programs share no memory, and a database is not mapped
+into memory. No extensions can be loaded; `sqlite3_auto_extension` adds those built into the program.
+
 === libxml2
 
 [horizontal.entry,labelwidth=18]

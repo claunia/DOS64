@@ -94,6 +94,10 @@ LIBLZMA, LIBLZ4 and EXPAT.
 |`\DEV`
 |inih's libraries, others of the SDK's, for programs that read INI files.
 
+|LIBSQLITE
+|`\DEV`
+|SQLite's library, another of the SDK's, for programs that keep SQL databases.
+
 |LIBXML2
 |`\DEV`
 |libxml2's library, another of the SDK's, for programs that read and write XML and HTML.
@@ -117,8 +121,8 @@ programs running in the VDM.
 |The programs and scripts DOS64's developers use to test it. You do not need them to use DOS64.
 |===
 
-The SDK, DOCS, DEMOS and TESTS packages need the DOS64 package, which is always there. The SDK's libraries need the
-SDK package: PKG installs it with them, and does not remove it while any of them is installed.
+The SDK, DOCS, DEMOS and TESTS packages need the DOS64 package, which is always there. The SDK's libraries need
+the SDK package: PKG installs it with them, and does not remove it while any of them is installed.
 
 ==== Where packages put their files
 

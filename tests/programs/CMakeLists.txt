@@ -224,6 +224,15 @@ if(DOS64_BUILD_SDK)
                          DEPENDS sdk-program-inihsuite)
     endforeach()
 
+    dos64_add_sdk_program(sqlitetest "${PROJECT_SOURCE_DIR}/tests/sdk/sqlitetest" SQLITETEST.EXE LIBRARIES LIBSQLITE)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sqlitetest/SQLITETEST.EXE" DESTINATION TESTS/SQLITETEST.EXE
+                     DEPENDS sdk-program-sqlitetest)
+
+    # SQLite's speedtest1.
+    dos64_add_sdk_program(sqlitespeed "${PROJECT_SOURCE_DIR}/tests/sdk/sqlitespeed" SPEEDTST.EXE LIBRARIES LIBSQLITE)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sqlitespeed/SPEEDTST.EXE" DESTINATION TESTS/SPEEDTST.EXE
+                     DEPENDS sdk-program-sqlitespeed)
+
     dos64_add_sdk_program(mztest "${PROJECT_SOURCE_DIR}/tests/sdk/mztest" MZTEST.EXE LIBRARIES MINIZIP)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mztest/MZTEST.EXE" DESTINATION TESTS/MZTEST.EXE
                      DEPENDS sdk-program-mztest)

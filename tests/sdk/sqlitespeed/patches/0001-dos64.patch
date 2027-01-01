@@ -1,0 +1,35 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+speedtest1 on DOS64: the old database is deleted with ISO C's remove(), as DOS64 has no unlink() (D111).
+
+--- a/speedtest1.c
++++ b/speedtest1.c
+@@ -85,10 +85,10 @@
+ #include <stdarg.h>
+ #include <string.h>
+ #include <ctype.h>
+-#ifndef _WIN32
+-# include <unistd.h>
+-#else
++#ifdef _WIN32
+ # include <io.h>
++#elif !defined(__DOS64__)
++# include <unistd.h>
+ #endif
+ #define ISSPACE(X) isspace((unsigned char)(X))
+ #define ISDIGIT(X) isdigit((unsigned char)(X))
+@@ -3308,7 +3308,11 @@
+     if( pVfs!=0 ){
+       pVfs->xDelete(pVfs, g.zDbName, 1);
+     }
++#ifdef __DOS64__
++    remove(g.zDbName);
++#else
+     unlink(g.zDbName);
++#endif
+   }
+ 
+   /* Open the database and the input file */

@@ -150,6 +150,10 @@ dos64_add_sdk_library(CJSON "${CMAKE_CURRENT_SOURCE_DIR}/cjson"
 dos64_add_sdk_library(INIH "${CMAKE_CURRENT_SOURCE_DIR}/inih"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/inih/LICENSE.txt")
 
+# SQLite's library.
+dos64_add_sdk_library(LIBSQLITE "${CMAKE_CURRENT_SOURCE_DIR}/libsqlite"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/sqlite/LICENSE.md")
+
 # libarchive, for archives of many formats, on the SDK's zlib, Zstandard and mbedTLS, and on libbz2, liblzma, liblz4 and
 # Expat.
 dos64_add_sdk_library(LIBARCHIVE "${CMAKE_CURRENT_SOURCE_DIR}/libarchive"

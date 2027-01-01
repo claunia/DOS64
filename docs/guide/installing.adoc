@@ -307,6 +307,8 @@ cJSON::
 cJSON's libraries, which read and write JSON, in `\DEV`.
 inih::
 inih's libraries, which read INI files, in `\DEV`.
+SQLite's library::
+SQLite's library, for SQL databases, in `\DEV`.
 libxml2::
 libxml2's library, which reads and writes XML and HTML, in `\DEV`.
 minizip-ng::

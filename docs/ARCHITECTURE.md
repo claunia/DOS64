@@ -15901,3 +15901,22 @@ among them.
 - **No scanning without a scanner.** With the policies of CMake 3.28, C++20 is scanned for modules by `clang-scan-deps`,
   and CMake writes the rule without checking that it found it. `DOS64.cmake` takes the rule away when it did not, so
   that such projects build; only named modules are refused, until `\DEV` has the scanner.
+
+### D550: SQLite is in the SDK with a VFS of DOS64's own
+
+SQLite 3.55.0, the amalgamation, is a static library in the optional package `LIBSQLITE` (D533). It is built with
+`SQLITE_OS_OTHER`, and `sdk/libraries/libsqlite/os_dos64.c`, one translation unit with it, is its operating system.
+
+- **Locks without shared locks.** DOS's record locks are exclusive (D264). A reader locks one byte, taken at random, of
+  SQLite's `SHARED` range, holding `PENDING` while it does; a writer locks `RESERVED`, then `PENDING`, then the whole
+  range. It is what SQLite did on Windows 95. The bytes are SQLite's usual ones, past the first gigabyte.
+- **Opened denying nothing**, so that another program's lock is `SQLITE_BUSY` and never DOS's critical error. On a
+  server's share the server holds the locks.
+- **No shared memory and no mapping:** the write-ahead log works only with `PRAGMA locking_mode=EXCLUSIVE`.
+- **No loadable extensions**, as no DLL can be loaded while a program runs.
+- **Mutexes on C11's**, for DOS64's cooperative threads (D084, D113). SQLite has no switch for the mutexes of a system
+  it does not know, so a constructor gives them with `sqlite3_config()` before `main()`.
+- **FTS4, FTS5, R-trees, math functions, column metadata and `dbstat`** are enabled. The library has no `asinh()`,
+  `acosh()` or `atanh()` for `double`, so the VFS file has them, from `log1p()`.
+- **SQLite's `mptest` is not run:** it needs several programs at once. `speedtest1 --verify` and DOS64's own test, which
+  runs itself again while it holds each lock, are.
