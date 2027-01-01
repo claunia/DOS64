@@ -124,3 +124,7 @@
 	path = third_party/giflib
 	url = https://git.code.sf.net/p/giflib/code
 	shallow = true
+[submodule "third_party/libwebp"]
+	path = third_party/libwebp
+	url = https://github.com/webmproject/libwebp.git
+	shallow = true
