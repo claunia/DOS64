@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #
 # This file is part of DOS64.
-# Copyright (c) 2026 Natalia Portillo.
+# Copyright (c) 2026-2027 Natalia Portillo.
 #
 # Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
 # <https://llvm.org/LICENSE.txt> for the license and its exceptions.
@@ -33,6 +33,6 @@ set(LIBXML2_WITH_HTTP OFF)
 set(LIBXML2_WITH_MODULES OFF)
 set(LIBXML2_WITH_THREADS ON)
 set(LIBXML2_WITH_ZLIB OFF)
-set(LIBXML2_WITH_PROGRAMS OFF)
+set(LIBXML2_WITH_PROGRAMS ON)
 set(LIBXML2_WITH_TESTS OFF)
 add_subdirectory("${DESTINATION}" libxml2)

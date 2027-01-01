@@ -153,7 +153,8 @@ HEIC and AVIF ones. It needs `LIBDE265`, `LIBKVAZAAR`, `LIBDAV1D`, `LIBAOM`, `LI
 
 |LIBXML2
 |`\DEV`
-|libxml2's library, another of the SDK's, for programs that read and write XML and HTML.
+|libxml2's library, another of the SDK's, for programs that read and write XML and HTML, and `XMLLINT.EXE` and
+`XMLCATALOG.EXE`.
 
 |MINIZIP
 |`\DEV`

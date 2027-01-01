@@ -138,7 +138,8 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   libjpeg-turbo 3.2.2, for JPEG images, with its SIMD code, in `LIBJPEG` (D555): link `jpeg` for the libjpeg API, or
   `turbojpeg` and `z` for TurboJPEG's.
   SQLite 3.55.0, for SQL databases, in `LIBSQLITE` (D550): link `sqlite3` and `m`.
-  libxml2 2.15.4, for XML and HTML, in `LIBXML2` (D545): link `xml2`, with `include/libxml2` in the include path.
+  libxml2 2.15.4, for XML and HTML, in `LIBXML2` (D545): link `xml2`, with `include/libxml2` in the include path;
+  with its programs, `XMLLINT` and `XMLCATALOG` (D566).
   minizip-ng 4.2.2, for ZIP archives, in `MINIZIP`, which needs `LIBBZ2` and `LIBLZMA` (D536): link
   `minizip bz2 lzma zstd mbedcrypto z`.
 - **`long`** is 32 bits wide, as on Windows; `wchar_t` is 32 bits wide, as on Unix.

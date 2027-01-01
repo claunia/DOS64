@@ -94,7 +94,8 @@ What it expects:
    with its DTD, entity and XInclude in other files, asks it with XPath, changes and writes it in several encodings, and
    does the same for schemas, HTML, catalogs, streams and threads. In `\XML2`, with libxml2's test documents,
    `XML2RUN`, its own regression tests, ends with `no errors`, and `XML2PARS`, `XML2CAT`, `XML2API`, `XML2CHAR` and
-   `XML2DICT` with exit code 0.
+   `XML2DICT` with exit code 0. `XMLLINT` reformats and queries documents, read from files its wildcards name and
+   from redirected input, and writes canonical XML; `XMLCATALOG` makes a catalog and looks a name up in it.
 2. `PKG LIST` has LIBBZ2; `PKG OWNER` gives it `BZLIB.H` and `LIBBZ2.A`, and `LIBZ.A` to SDK; `PKG VERIFY` finds them
    as installed.
 3. `CLANG -o BZ.EXE BZ2TEST.C -lbz2` builds the test on DOS64, and so does CMake, with `find_package(BZip2)`. Both

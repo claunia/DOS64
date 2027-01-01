@@ -1,0 +1,203 @@
+SPDX-License-Identifier: MIT
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of the files it changes, libxml2's.
+
+xmllint and xmlcatalog on DOS64: standard input and output are made binary with dos64_set_binary(), --timing reads the
+time with timespec_get(), --path's directories are separated by ';', and the wildcards of xmllint's file names, which
+COMMAND.COM leaves to programs, are expanded with dos64_expand_arguments(), but not those of the expressions of --xpath
+and --pattern. As with the library, there is no SGML catalog but those the environment names.
+
+--- a/lintmain.c
++++ b/lintmain.c
+@@ -8,7 +8,54 @@
+ 
+ #include "private/lint.h"
+ 
++#ifdef __DOS64__
++#include <stdlib.h>
++#include <string.h>
++
++#include <dos64.h>
++#include <dos64/stdlib.h>
++
++/* Each argument's wildcards, but not those of an expression that follows its option. */
++static char **
++expandArguments(int *argc, char **argv) {
++    char **list = NULL;
++    int count = 0, i, j;
++
++    for (i = 0; i < *argc; i++) {
++        char *one[2] = { argv[0], argv[i] };
++        char **expanded = one;
++        int number = i > 0 ? 2 : 1; /* The first, the name, stays. */
++        const char *option = i > 1 ? argv[i - 1] : "";
++
++        while (option[0] == '-')
++            option++;
++        if (i > 0 && strcmp(option, "xpath") && strcmp(option, "pattern"))
++            number = dos64_expand_arguments(2, one, "-", &expanded);
++        if (number < 0)
++            return NULL;
++        list = realloc(list, (count + number) * sizeof(*list));
++        if (list == NULL)
++            return NULL;
++        for (j = i > 0; j < number; j++)
++            list[count++] = expanded[j];
++    }
++
++    *argc = count;
++    list = realloc(list, (count + 1) * sizeof(*list));
++    if (list != NULL)
++        list[count] = NULL;
++    return list;
++}
++#endif
++
+ int
+ main(int argc, char **argv) {
++#ifdef __DOS64__
++    argv = expandArguments(&argc, argv);
++    if (argv == NULL) {
++        fprintf(stderr, "xmllint: out of memory\n");
++        return(9);
++    }
++#endif
+     return(xmllintMain(argc, (const char **) argv, stderr, NULL));
+ }
+--- a/xmllint.c
++++ b/xmllint.c
+@@ -14,9 +14,15 @@
+ #include <stdlib.h>
+ #include <errno.h>
+ #include <limits.h>
++#ifndef __DOS64__
+ #include <fcntl.h>
+-
+-#ifdef _WIN32
++#endif
++
++#ifdef __DOS64__
++  #include <time.h>
++  #include <dos64.h>
++  #include <dos64/stdio.h>
++#elif defined(_WIN32)
+   #include <io.h>
+   #include <sys/timeb.h>
+ #else
+@@ -84,7 +90,7 @@
+ 
+ #define MAX_PATHS 64
+ 
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+   #define PATH_SEPARATOR ';'
+ #else
+   #define PATH_SEPARATOR ':'
+@@ -238,6 +244,21 @@
+ static int xmllintMaxmemReached;
+ static int xmllintOom;
+ 
++#ifdef __DOS64__
++/* write(1, ...), on DOS64's standard output handle. */
++static int
++writeStandardOutput(const void *data, size_t size) {
++    int64_t result = dos64_write(1, data, size);
++
++    if (result >= 0)
++        return((int) result);
++    errno = dos64_to_errno(result);
++    return(-1);
++}
++#else
++#define writeStandardOutput(data, size) write(1, data, size)
++#endif
++
+ /************************************************************************
+  *									*
+  *		 Entity loading control and customization.		*
+@@ -592,7 +613,13 @@
+ 
+ static void
+ getTime(xmlTime *time) {
+-#ifdef _WIN32
++#ifdef __DOS64__
++    struct timespec ts;
++
++    timespec_get(&ts, TIME_UTC);
++    time->sec = ts.tv_sec;
++    time->usec = ts.tv_nsec / 1000;
++#elif defined(_WIN32)
+     struct __timeb64 timebuffer;
+ 
+     _ftime64(&timebuffer);
+@@ -2017,7 +2044,7 @@
+ 
+ 		size = xmlC14NDocDumpMemory(doc, NULL, XML_C14N_1_0, NULL, 1, &result);
+ 		if (size >= 0) {
+-		    if (write(1, result, size) == -1) {
++		    if (writeStandardOutput(result, size) == -1) {
+ 		        fprintf(errStream, "Can't write data\n");
+ 		    }
+ 		    xmlFree(result);
+@@ -2031,7 +2058,7 @@
+ 
+ 		size = xmlC14NDocDumpMemory(doc, NULL, XML_C14N_1_1, NULL, 1, &result);
+ 		if (size >= 0) {
+-		    if (write(1, result, size) == -1) {
++		    if (writeStandardOutput(result, size) == -1) {
+ 		        fprintf(errStream, "Can't write data\n");
+ 		    }
+ 		    xmlFree(result);
+@@ -2045,7 +2072,7 @@
+ 
+ 		size = xmlC14NDocDumpMemory(doc, NULL, XML_C14N_EXCLUSIVE_1_0, NULL, 1, &result);
+ 		if (size >= 0) {
+-		    if (write(1, result, size) == -1) {
++		    if (writeStandardOutput(result, size) == -1) {
+ 		        fprintf(errStream, "Can't write data\n");
+ 		    }
+ 		    xmlFree(result);
+@@ -3064,6 +3091,10 @@
+     int i, j, res;
+     int files = 0;
+ 
++#ifdef __DOS64__
++    dos64_set_binary(stdin, 1);
++    dos64_set_binary(stdout, 1);
++#endif
+ #ifdef _WIN32
+     _setmode(_fileno(stdin), _O_BINARY);
+     _setmode(_fileno(stdout), _O_BINARY);
+--- a/shell.c
++++ b/shell.c
+@@ -14,7 +14,7 @@
+ 
+ #ifdef _WIN32
+   #include <io.h>
+-#else
++#elif !defined(__DOS64__)
+   #include <unistd.h>
+ #endif
+ 
+--- a/xmlcatalog.c
++++ b/xmlcatalog.c
+@@ -18,7 +18,7 @@
+ #ifdef _WIN32
+   #include <fcntl.h>
+   #include <io.h>
+-#else
++#elif !defined(__DOS64__)
+   #include <unistd.h>
+ #endif
+ 
+@@ -56,6 +56,9 @@
+ 
+ 
+ #ifdef LIBXML_SGML_CATALOG_ENABLED
++#if defined(__DOS64__) && !defined(XML_SGML_DEFAULT_CATALOG)
++#define XML_SGML_DEFAULT_CATALOG ""
++#endif
+ #ifndef XML_SGML_DEFAULT_CATALOG
+ #define XML_SGML_DEFAULT_CATALOG XML_SYSCONFDIR "/sgml/catalog"
+ #endif

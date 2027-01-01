@@ -465,7 +465,14 @@ want libsqlite && host+=('C:\TESTS\SQLITETEST >& AUX'
     'C:\APPS\BIN\SQLITE3 SHELL.DB < SH.SQL >& AUX' 'CD C:\BZ'
     'C:\APPS\BIN\SQLITE3 SHELL.DB "SELECT count(*) + 40 AS answer FROM t" >& AUX') &&
     clang+=('CLANG -o SQ.EXE SQLITETEST.C -lsqlite3 -lm >& AUX' 'SQ >& AUX') && built+=('B\SQ >& AUX')
-want libxml2 && host+=('C:\TESTS\XML2TEST >& AUX' 'CD C:\XML2' 'C:\TESTS\XML2RUN >& AUX'
+# libxml2's programs: a wildcard's file, redirected data, an XPath expression with a '/' and a '*', and a catalog.
+want libxml2 && host+=('C:\DEV\BIN\XMLLINT --xpath "count(//*)" X?.XML >& AUX'
+    'C:\DEV\BIN\XMLLINT --c14n - < X1.XML > X1.OUT' 'FC /B X1.OUT X1.CAN > NUL && ECHO xmllint writes canonical XML > AUX'
+    'C:\DEV\BIN\XMLLINT --format X1.XML >& AUX'
+    'C:\DEV\BIN\XMLCATALOG --noout --create CAT.XML'
+    'C:\DEV\BIN\XMLCATALOG --noout --add system x.dtd file:///C:/BZ/X1.XML CAT.XML'
+    'C:\DEV\BIN\XMLCATALOG CAT.XML x.dtd >& AUX') &&
+    host+=('C:\TESTS\XML2TEST >& AUX' 'CD C:\XML2' 'C:\TESTS\XML2RUN >& AUX'
     'C:\TESTS\XML2PARS >& AUX && ECHO xml2pars passed > AUX' 'C:\TESTS\XML2CAT >& AUX && ECHO xml2cat passed > AUX'
     'C:\TESTS\XML2API >& AUX && ECHO xml2api passed > AUX' 'C:\TESTS\XML2CHAR >& AUX && ECHO xml2char passed > AUX'
     'C:\TESTS\XML2DICT >& AUX && ECHO xml2dict passed > AUX' 'CD C:\BZ') &&
@@ -564,6 +571,10 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/de265check/de265check.cpp" ::/BZ/de265c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/heifcheck/heifcheck.cpp" ::/BZ/heifcheck.cpp
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/jpegcheck/jpegcheck.c" ::/BZ/jpegcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/xml2test/xml2test.c" ::/BZ/xml2test.c
+printf '<a z="2" b="1"><b>one</b><b>two</b></a>\n' >"$state/$name-x1.xml"
+printf '<a b="1" z="2"><b>one</b><b>two</b></a>' >"$state/$name-x1.canon"
+mcopy -o -i "$boot@@1M" "$state/$name-x1.xml" ::/BZ/X1.XML
+mcopy -o -i "$boot@@1M" "$state/$name-x1.canon" ::/BZ/X1.CAN
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sqlitetest/sqlitetest.c" ::/BZ/sqlitetest.c
 mcopy -o -i "$boot@@1M" "$state/$name-shell.sql" ::/BZ/SH.SQL
 mcopy -o -i "$boot@@1M" "$state/$name-debug.txt" ::/BZ/BZG.DBS
@@ -776,6 +787,10 @@ want libsqlite && check "times a query" LIB-HOST LIB-LIST '^Run Time: real [0-9.
 want libsqlite && check "and changes directory" LIB-HOST LIB-LIST '^here\|5'
 want libsqlite && check "its command line takes SQL" LIB-HOST LIB-LIST '^42'
 want libxml2 && check "and libxml2's" LIB-HOST LIB-LIST '^xml2test: ok'
+want libxml2 && check "XMLLINT.EXE evaluates XPath on a wildcard's file" LIB-HOST LIB-LIST '^3$'
+want libxml2 && check "writes canonical XML from redirected input" LIB-HOST LIB-LIST '^xmllint writes canonical XML'
+want libxml2 && check "and reformats" LIB-HOST LIB-LIST '^  <b>two</b>'
+want libxml2 && check "XMLCATALOG.EXE finds what it added" LIB-HOST LIB-LIST '^file:///C:/BZ/X1.XML'
 want libxml2 && check "libxml2's own regression tests" LIB-HOST LIB-LIST '^Total [0-9]{4} tests, no errors'
 
 if want libxml2; then
@@ -1013,6 +1028,7 @@ want libheif && expect "and libheif" has with DEV/LIB/libheif.a
 want libjpeg && expect "and libjpeg-turbo" has with DEV/LIB/libturbojpeg.a
 want libjpeg && expect "and CJPEG.EXE" has with DEV/BIN/CJPEG.EXE
 want libxml2 && expect "and libxml2" has with DEV/LIB/libxml2.a
+want libxml2 && expect "and XMLLINT.EXE" has with DEV/BIN/XMLLINT.EXE
 want minizip && expect "and minizip-ng" has with DEV/LIB/libminizip.a
 want libsqlite && expect "and SQLite" has with DEV/LIB/libsqlite3.a
 want libsqlite && expect "and its shell" has with APPS/BIN/SQLITE3.EXE

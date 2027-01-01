@@ -485,6 +485,9 @@ Licence:: MIT
 Headers:: `<libxml/parser.h>`, `<libxml/tree.h>`, `<libxml/xpath.h>` and the others of `\DEV\INCLUDE\LIBXML2\LIBXML`
 Linking:: `-IC:\DEV\INCLUDE\LIBXML2 -lxml2`; in CMake, `find_package(LibXml2)` and its `LibXml2::LibXml2` target; or
 pkg-config's `libxml-2.0`.
+Programs:: `XMLLINT.EXE`, in `\DEV\BIN`, checks, reformats, validates and queries XML and HTML documents, and
+`XMLCATALOG.EXE` looks up and edits catalogs. Their switches begin with `-`; `--path` takes directories separated by
+`;`.
 Manual:: https://gnome.pages.gitlab.gnome.org/libxml2/html/
 On DOS64:: It reads XML and HTML into a tree, or piece by piece, and writes them; it has XPath, XInclude, DTDs, XML
 Schema, RELAX NG and catalogs. Text is UTF-8 in memory. +
