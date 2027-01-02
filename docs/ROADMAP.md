@@ -3786,7 +3786,8 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
       above; and PhysicsFS (zlib), the archives-as-directories games read their data through
   - [x] SDL_image for SDL2, the package `SDL2_IMAGE` (D573)
   - [x] SDL_image for SDL3, the package `SDL3_IMAGE` (D574)
-  - [ ] SDL_mixer for SDL2 and SDL3
+  - [x] SDL_mixer for SDL2, the package `SDL2_MIXER` (D575)
+  - [ ] SDL_mixer for SDL3
   - [ ] SDL_ttf for SDL2 and SDL3
   - [ ] SDL_net for SDL2 and SDL3
   - [ ] PhysicsFS

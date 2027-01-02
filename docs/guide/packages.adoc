@@ -229,6 +229,10 @@ HEIC and AVIF ones, with `HEIF-ENC.EXE`, `HEIF-DEC.EXE` and its other programs. 
 |`\DEV`
 |SDL_image, the SDK's library that loads pictures for SDL 3, and its viewers `SHOWIMAGE3` and `SHOWANIM3`.
 
+|SDL2_MIXER
+|`\DEV`
+|SDL_mixer, the SDK's library that mixes sounds and plays music with SDL 2, and its players `PLAYMUS` and `PLAYWAVE`.
+
 |SQLITE
 |`\APPS\BIN`
 |SQLite's shell, `SQLITE3`, which creates, queries and changes SQL databases in files. It is a program of its own, not

@@ -1,0 +1,15 @@
+SDL_mixer for static builds
+
+Defines SDL2_mixer::SDL2_mixer when only the static library is installed, as on DOS64, which has no shared ones.
+
+--- a/SDL2_mixerConfig.cmake.in
++++ b/SDL2_mixerConfig.cmake.in
+@@ -120,3 +120,8 @@
+     set(CMAKE_MODULE_PATH "${_sdl_cmake_module_path}")
+     unset(_sdl_cmake_module_path)
+ endif()
++
++# Create SDL2_mixer::SDL2_mixer alias for static-only builds, as SDL2's own configuration does for SDL2::SDL2
++if(TARGET SDL2_mixer::SDL2_mixer-static AND NOT TARGET SDL2_mixer::SDL2_mixer)
++    add_library(SDL2_mixer::SDL2_mixer ALIAS SDL2_mixer::SDL2_mixer-static)
++endif()

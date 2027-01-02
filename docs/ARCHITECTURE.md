@@ -16190,3 +16190,17 @@ libavif, without TIFF or JPEG XL.
 - **Its viewers are `SHOWIMAGE3` and `SHOWANIM3`,** by DOS64's patch, as both packages put theirs in `\DEV\BIN` and
   either may be installed alone or both. Upstream installs them as test programs, out of the PATH.
 - **`showclipboard` and `showgpuimage` are not built:** DOS64 has no clipboard that programs share, and no SDL GPU.
+
+### D575: SDL_mixer for SDL2 is in the SDK, on the SDK's sound libraries
+
+`SDL2_MIXER` is SDL_mixer 2.8.2, by its own CMake build.
+
+- **FLAC, Vorbis, Opus, modules and SoundFonts are the SDK's libFLAC, libvorbis, opusfile, libxmp and FluidSynth,**
+  not the decoders SDL_mixer comes with for them. MP3 is its minimp3, as the SDK has no MP3 library with its interface.
+- **Timidity is built too,** for MIDI without a SoundFont, with GUS patches the user has.
+- **No WavPack nor Game Music Emu,** which the SDK has not, and no external player, as DOS64's EXEC waits for the
+  program it starts.
+- **Paths are DOS64's:** the list of SoundFonts is separated by `;` alone, and Timidity takes drive letters and `\`.
+- **Its players, `PLAYMUS` and `PLAYWAVE`, are in the package** (D559), linked as C++ for FluidSynth's sake, without
+  the signal handlers DOS64 cannot give them.
+- **`SDL2_mixer::SDL2_mixer` is defined for the static library,** as D573 does for SDL_image.

@@ -1,0 +1,78 @@
+SDL_mixer's players on DOS64
+
+playmus and playwave expand wildcards, which COMMAND.COM leaves to programs, with dos64_expand_arguments(). They are linked as C++,
+as FluidSynth is.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1024,6 +1024,12 @@
+ 
+     find_package(SDL2main)
+ 
++    # DOS64's FluidSynth is a static library of C++, which C++'s driver links.
++    if(CMAKE_SYSTEM_NAME STREQUAL "DOS64" AND SDL2MIXER_MIDI_FLUIDSYNTH)
++        enable_language(CXX)
++        set_target_properties(playmus playwave PROPERTIES LINKER_LANGUAGE CXX)
++    endif()
++
+     foreach(prog playmus playwave)
+         # FIXME: mingw should be handled by SDL2::SDL2(-static) target
+         if(MINGW)
+--- a/playmus.c
++++ b/playmus.c
+@@ -35,6 +35,10 @@
+ #include "SDL.h"
+ #include "SDL_mixer.h"
+ 
++#ifdef __DOS64__
++#include <dos64.h>
++#endif
++
+ #ifdef HAVE_SIGNAL_H
+ #include <signal.h>
+ #endif
+@@ -137,6 +141,15 @@
+     audio_channels = MIX_DEFAULT_CHANNELS;
+     audio_buffers = 4096;
+ 
++#ifdef __DOS64__
++    /* COMMAND.COM leaves wildcards to programs. */
++    argc = dos64_expand_arguments(argc, argv, "-", &argv);
++    if (argc < 0) {
++        SDL_Log("Out of memory\n");
++        return 1;
++    }
++#endif
++
+     /* Check command line usage */
+     for (i = 1; argv[i] && (*argv[i] == '-'); ++i) {
+         if ((strcmp(argv[i], "-r") == 0) && argv[i+1]) {
+--- a/playwave.c
++++ b/playwave.c
+@@ -32,6 +32,10 @@
+ #include "SDL.h"
+ #include "SDL_mixer.h"
+ 
++#ifdef __DOS64__
++#include <dos64.h>
++#endif
++
+ #ifdef HAVE_SIGNAL_H
+ #include <signal.h>
+ #endif
+@@ -379,6 +383,15 @@
+     audio_format = MIX_DEFAULT_FORMAT;
+     audio_channels = MIX_DEFAULT_CHANNELS;
+ 
++#ifdef __DOS64__
++    /* COMMAND.COM leaves wildcards to programs. */
++    argc = dos64_expand_arguments(argc, argv, "-", &argv);
++    if (argc < 0) {
++        SDL_Log("Out of memory\n");
++        return 1;
++    }
++#endif
++
+     /* Check command line usage */
+     for (i = 1; argv[i] && (*argv[i] == '-'); ++i) {
+         if ((strcmp(argv[i], "-r") == 0) && argv[i+1]) {

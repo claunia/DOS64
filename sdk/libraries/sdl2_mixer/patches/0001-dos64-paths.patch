@@ -1,0 +1,38 @@
+SDL_mixer's paths on DOS64
+
+The list of SoundFonts is separated by ";" alone, as on Windows, as ":" follows a drive letter, and Timidity takes "\"
+and drive letters as it takes them there.
+
+--- a/src/music.c
++++ b/src/music.c
+@@ -1550,7 +1550,7 @@
+         return 0;
+     }
+ 
+-#if defined(_WIN32) || defined(__OS2__)
++#if defined(_WIN32) || defined(__OS2__) || defined(__DOS64__)
+ #define PATHSEP ";"
+ #else
+ #define PATHSEP ":;"
+--- a/src/codecs/timidity/common.c
++++ b/src/codecs/timidity/common.c
+@@ -13,7 +13,7 @@
+ #include "options.h"
+ #include "common.h"
+ 
+-#if defined(_WIN32) || defined(__OS2__)
++#if defined(_WIN32) || defined(__OS2__) || defined(__DOS64__)
+ #define CHAR_DIRSEP '\\'
+ #define is_dirsep(c) ((c) == '/' || (c) == '\\')
+ #define is_abspath(p) ((p)[0] == '/' || (p)[0] == '\\' || ((p)[0] && (p)[1] == ':'))
+--- a/src/codecs/timidity/timidity.c
++++ b/src/codecs/timidity/timidity.c
+@@ -427,7 +427,7 @@
+   return r;
+ }
+ 
+-#if defined(_WIN32)||defined(__CYGWIN__)||defined(__OS2__)
++#if defined(_WIN32)||defined(__CYGWIN__)||defined(__OS2__)||defined(__DOS64__)
+ /* FIXME: What about C:FOO ? */
+ static SDL_INLINE char *get_last_dirsep (const char *p) {
+   char *p1 = SDL_strrchr(p, '/');

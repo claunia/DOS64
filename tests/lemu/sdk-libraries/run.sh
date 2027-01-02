@@ -58,7 +58,8 @@ libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cj
     pdcurses libpng giflib libwebp libjpeg
     libdav1d libaom libde265 libkvazaar libavif libheif libsqlite libxml2 minizip
     freetype harfbuzz libogg libvorbis libflac libopus opusfile dr_libs libxmp speexdsp fluidsynth libmt32emu sdl2
-    sdl3 sdl2_image sdl3_image)
+    sdl3 sdl2_image sdl3_image
+    sdl2_mixer)
 selected=()
 
 for argument in "$@"; do
@@ -243,6 +244,9 @@ want sdl2_image && cmake+=('find_package(SDL2 CONFIG REQUIRED)' 'find_package(SD
 want sdl3_image && cmake+=('find_package(SDL3 CONFIG REQUIRED)' 'find_package(SDL3_image CONFIG REQUIRED)'
     'add_executable(s3i sdl3imagetest.c)' 'target_link_libraries(s3i PRIVATE SDL3_image::SDL3_image SDL3::SDL3)'
     'set_target_properties(s3i PROPERTIES LINKER_LANGUAGE CXX)')
+want sdl2_mixer && cmake+=('find_package(SDL2 CONFIG REQUIRED)' 'find_package(SDL2_mixer CONFIG REQUIRED)'
+    'add_executable(sm sdl2mixertest.c)' 'target_link_libraries(sm PRIVATE SDL2_mixer::SDL2_mixer SDL2::SDL2)'
+    'set_target_properties(sm PROPERTIES LINKER_LANGUAGE CXX)')
 want minizip && cmake+=('find_package(minizip REQUIRED)' 'add_executable(mz mztest.c)'
     'target_link_libraries(mz MINIZIP::minizip)')
 want liblzma && cmake+=('find_package(LibLZMA REQUIRED)' 'add_executable(lz lzmatest.c)'
@@ -436,6 +440,11 @@ want sdl3_image && host+=('C:\TESTS\SDL3IMG C:\BZ\IMG3 > AUX'
     'ECHO SHOWANIM3 %? > AUX') &&
     clang+=('CALL CLANG++ -o I3.EXE -x c SDL3IMAGETEST.C -x none -lSDL3_image -lSDL3 -lavif -ldav1d -laom -lwebpmux -lwebpdemux -lwebp -lsharpyuv -lpng -ljpeg -lz -lm >& AUX'
         'I3 C:\BZ\IMG3 > AUX') && built+=('B\S3I C:\BZ\IMG3 > AUX')
+want sdl2_mixer && host+=('C:\TESTS\SDL2MIX C:\BZ\MIX C:\BZ\T.SF2 > AUX'
+    'C:\DEV\BIN\PLAYWAVE C:\BZ\MIX\TONE.W?V >& AUX' 'C:\DEV\BIN\PLAYMUS C:\BZ\MIX\*.OGG >& AUX'
+    'ECHO PLAYMUS %? > AUX') &&
+    clang+=('CALL CLANG++ -o MX.EXE -x c SDL2MIXERTEST.C -x none -lSDL2_mixer -lSDL2 -lopusfile -lopus -lvorbisfile -lvorbis -lFLAC -logg -lxmp -lfluidsynth -lm >& AUX'
+        'MX C:\BZ\MIX C:\BZ\T.SF2 > AUX') && built+=('B\SM C:\BZ\MIX C:\BZ\T.SF2 > AUX')
 want minizip && host+=('C:\TESTS\MZTEST KEEP > AUX') &&
     clang+=('MD MZ'
         'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz >& AUX'
@@ -687,7 +696,7 @@ mmd -i "$boot@@1M" ::/BZ 2>/dev/null
 mcopy -o -i "$boot@@1M" "$state/$name-autoexec.bat" ::/AUTOEXEC.BAT
 # A zone with summer time, which the dates of archives must not depend on.
 printf 'TZ=Europe/Madrid\r\n' >"$state/$name-config.sys"
-want fluidsynth || want sdl2 || want sdl3 && printf 'DEVICE=C:\\DOS64\\HDA.SYS\r\n' >>"$state/$name-config.sys"
+want fluidsynth || want sdl2 || want sdl3 || want sdl2_mixer && printf 'DEVICE=C:\\DOS64\\HDA.SYS\r\n' >>"$state/$name-config.sys"
 mcopy -o -i "$boot@@1M" "$state/$name-config.sys" ::/CONFIG.SYS
 mcopy -o -i "$boot@@1M" "$state/$name-cmake.txt" ::/BZ/CMakeLists.txt
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/bz2test/bz2test.c" ::/BZ/bz2test.c
@@ -716,6 +725,25 @@ if want sdl2_image; then
     mcopy -o -Q -i "$boot@@1M" "$root"/third_party/sdl2_image/test/{sample,palette,svg}* ::/BZ/IMG || exit 1
 fi
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl3imagetest/sdl3imagetest.c" ::/BZ/sdl3imagetest.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl2mixertest/sdl2mixertest.c" ::/BZ/sdl2mixertest.c
+# A second of a 400 Hz tone, in each format of the host's ffmpeg that SDL_mixer reads, and a module.
+if want sdl2_mixer; then
+    mmd -i "$boot@@1M" ::/BZ/MIX
+    rm -rf "$state/$name-mix"
+    mkdir "$state/$name-mix"
+
+    for tone in "WAV -f wav" "AIF -f aiff" "VOC -f voc" "OGG -c:a vorbis -strict experimental -f ogg" \
+        "OPU -c:a libopus -f opus" "FLA -c:a flac -f flac" "MP3 -c:a libmp3lame -f mp3"; do
+        read -r extension options <<<"$tone"
+        # shellcheck disable=SC2086
+        ffmpeg -v error -y -f lavfi -i sine=frequency=400:sample_rate=48000:duration=1 -ac 2 $options \
+            "$state/$name-mix/TONE.$extension" || exit 1
+    done
+
+    mcopy -o -Q -i "$boot@@1M" "$state/$name-mix"/* ::/BZ/MIX || exit 1
+    mcopy -o -i "$boot@@1M" "$root/third_party/libxmp/test/test.xm" ::/BZ/MIX/TEST.XM
+    rm -rf "$state/$name-mix"
+fi
 if want sdl3_image; then
     mmd -i "$boot@@1M" ::/BZ/IMG3
     mcopy -o -Q -i "$boot@@1M" "$root"/third_party/sdl3_image/test/{sample,palette,svg,grey,rgbrgb}* ::/BZ/IMG3 || exit 1
@@ -810,7 +838,7 @@ rm -f "$log"
 
 # FluidSynth's audio driver needs a sound card; what it plays is thrown away.
 sound=()
-want fluidsynth || want sdl2 || want sdl3 && sound=(-audiodev none,id=snd -device intel-hda -device hda-duplex,audiodev=snd)
+want fluidsynth || want sdl2 || want sdl3 || want sdl2_mixer && sound=(-audiodev none,id=snd -device intel-hda -device hda-duplex,audiodev=snd)
 
 # shellcheck disable=SC2086
 timeout "${TIMEOUT:-7200}" "$qemu" -name "dos64-$name" -machine q35 $accel -m 2048 -display none \
@@ -1089,6 +1117,10 @@ want sdl2_image && check "SHOWANIM.EXE plays one" LIB-HOST LIB-LIST '^SHOWANIM 0
 want sdl3_image && check "and SDL_image's for SDL 3" LIB-HOST LIB-LIST '^sdl3imagetest: ok'
 want sdl3_image && check "SHOWIMAGE3.EXE shows a picture and saves it" LIB-HOST LIB-LIST '^sdl3imagetest: same picture'
 want sdl3_image && check "SHOWANIM3.EXE plays one" LIB-HOST LIB-LIST '^SHOWANIM3 0'
+want sdl2_mixer && check "and SDL_mixer's" LIB-HOST LIB-LIST '^sdl2mixertest: ok'
+want sdl2_mixer && check "which synthesizes MIDI with Timidity" LIB-HOST LIB-LIST '^sdl2mixertest: timidity'
+want sdl2_mixer && check "and with FluidSynth" LIB-HOST LIB-LIST '^sdl2mixertest: fluidsynth'
+want sdl2_mixer && check "PLAYMUS.EXE plays the music of a wildcard" LIB-HOST LIB-LIST '^PLAYMUS 0'
 want sdl2 && check "and SDL 2's" LIB-HOST LIB-LIST '^sdl2test: ok'
 want sdl2 && check "which plays on the sound card" LIB-HOST LIB-LIST '^sdl2test: played'
 want sdl2 && check "and records from it" LIB-HOST LIB-LIST '^sdl2test: recorded'
@@ -1136,6 +1168,7 @@ want sdl2 && check "and SDL 2's" LIB-LIST LIB-CLANG '^ *SDL2 '
 want sdl3 && check "and SDL 3's" LIB-LIST LIB-CLANG '^ *SDL3 '
 want sdl2_image && check "and SDL_image's" LIB-LIST LIB-CLANG '^ *SDL2_IMAGE '
 want sdl3_image && check "and SDL_image's for SDL 3" LIB-LIST LIB-CLANG '^ *SDL3_IMAGE '
+want sdl2_mixer && check "and SDL_mixer's" LIB-LIST LIB-CLANG '^ *SDL2_MIXER '
 want minizip && check "and minizip-ng's" LIB-LIST LIB-CLANG '^ *MINIZIP '
 want libbz2 && check "the package is installed" LIB-LIST LIB-CLANG '^ *LIBBZ2 '
 want libbz2 && check "the header is the library's" LIB-LIST LIB-CLANG 'BZLIB\.H.*LIBBZ2|LIBBZ2.*BZLIB\.H'
@@ -1180,6 +1213,7 @@ want sdl2 && check "and SDL 2" LIB-CLANG LIB-CMAKE '^sdl2test: ok'
 want sdl3 && check "and SDL 3" LIB-CLANG LIB-CMAKE '^sdl3test: ok'
 want sdl2_image && check "and SDL_image" LIB-CLANG LIB-CMAKE '^sdl2imagetest: ok'
 want sdl3_image && check "and SDL_image for SDL 3" LIB-CLANG LIB-CMAKE '^sdl3imagetest: ok'
+want sdl2_mixer && check "and SDL_mixer" LIB-CLANG LIB-CMAKE '^sdl2mixertest: ok'
 want minizip && check "and minizip-ng" LIB-CLANG LIB-CMAKE '^mztest: ok'
 want libbz2 && check "CMake finds it" LIB-CMAKE LIB-TAR '^bz2test: ok'
 want zlib-ng && check "and zlib-ng" LIB-CMAKE LIB-TAR '^zngtest: ok'
@@ -1221,6 +1255,7 @@ want sdl2 && check "and SDL 2" LIB-CMAKE LIB-TAR '^sdl2test: ok'
 want sdl3 && check "and SDL 3" LIB-CMAKE LIB-TAR '^sdl3test: ok'
 want sdl2_image && check "and SDL_image" LIB-CMAKE LIB-TAR '^sdl2imagetest: ok'
 want sdl3_image && check "and SDL_image for SDL 3" LIB-CMAKE LIB-TAR '^sdl3imagetest: ok'
+want sdl2_mixer && check "and SDL_mixer" LIB-CMAKE LIB-TAR '^sdl2mixertest: ok'
 want minizip && check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-TAR '^mztest: ok'
 want libarchive && check "CMake lists libarchive's archive" LIB-TAR LIB-DEBUG '^SRC/READONLY\.TXT'
 want libarchive && check "and extracts its own" LIB-TAR LIB-DEBUG '^CMake extracts the same'
@@ -1263,10 +1298,10 @@ expect() # <what> <command...>
 }
 
 lacks() { ! has "$@"; }
-if want sdl2_image || want sdl3_image; then
-    # The viewers pass over a file they cannot load, such as a wildcard left as typed, and still exit 0.
+if want sdl2_image || want sdl3_image || want sdl2_mixer; then
+    # The viewers pass over, and the players report, a file they cannot load, such as a wildcard left as typed.
     all_loaded() { ! part LIB-HOST LIB-LIST | grep -a "Couldn't load" >/dev/null; }
-    expect "SDL_image's viewers find the files of their wildcards" all_loaded
+    expect "the viewers and players find the files of their wildcards" all_loaded
 fi
 
 # Whether the disk's AUTOEXEC.BAT adds \APPS\BIN to the PATH.
@@ -1402,6 +1437,8 @@ want sdl2_image && expect "and SDL_image" has with DEV/LIB/libSDL2_image.a
 want sdl2_image && expect "and SHOWIMAGE.EXE" has with DEV/BIN/SHOWIMAGE.EXE
 want sdl3_image && expect "and SDL_image for SDL 3" has with DEV/LIB/libSDL3_image.a
 want sdl3_image && expect "and SHOWIMAGE3.EXE" has with DEV/BIN/SHOWIMAGE3.EXE
+want sdl2_mixer && expect "and SDL_mixer" has with DEV/LIB/libSDL2_mixer.a
+want sdl2_mixer && expect "and PLAYMUS.EXE" has with DEV/BIN/PLAYMUS.EXE
 want minizip && expect "and minizip-ng" has with DEV/LIB/libminizip.a
 want minizip && expect "and MINIZIP.EXE" has with DEV/BIN/MINIZIP.EXE
 want libsqlite && expect "and SQLite" has with DEV/LIB/libsqlite3.a

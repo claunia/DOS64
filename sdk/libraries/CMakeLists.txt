@@ -788,6 +788,36 @@ dos64_add_sdk_library(SDL3_IMAGE "${DESTINATION}"
                                  -DSDLIMAGE_SAMPLES_INSTALL=ON
                       DOCS ${docs_sdl3_image})
 
+set(docs_sdl2_mixer
+    README.txt CHANGES.txt)
+list(TRANSFORM docs_sdl2_mixer PREPEND "${PROJECT_SOURCE_DIR}/third_party/sdl2_mixer/")
+
+# SDL_mixer, which mixes sounds and plays music with SDL 2, on the SDK's libFLAC, libvorbis, opusfile, libxmp and
+# FluidSynth, with its own minimp3 and Timidity, and its players, PLAYMUS.EXE and PLAYWAVE.EXE. The SDK has no WavPack
+# nor Game Music Emu, and DOS64 no program that plays music for another, nor signal() for the players, whose Ctrl+C
+# then ends them.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/sdl2_mixer")
+set(DIRECTORIES CMakeLists.txt LICENSE.txt cmake include src playmus.c playwave.c SDL2_mixer.pc.in
+    SDL2_mixerConfig.cmake.in version.rc)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/sdl2_mixer/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/sdl2_mixer/source")
+file(GLOB patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+dos64_add_sdk_library(SDL2_MIXER "${DESTINATION}"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/sdl2_mixer/LICENSE.txt"
+                               "${PROJECT_SOURCE_DIR}/third_party/sdl2_mixer/src/codecs/timidity/COPYING"
+                               "${PROJECT_SOURCE_DIR}/third_party/sdl2_mixer/src/codecs/timidity/README"
+                               "${PROJECT_SOURCE_DIR}/third_party/sdl2_mixer/src/codecs/minimp3/LICENSE"
+                      LIBRARIES SDL2 LIBOGG LIBVORBIS LIBFLAC LIBOPUS OPUSFILE LIBXMP FLUIDSYNTH
+                      INSTALL_COMPONENTS devel Unspecified
+                      CMAKE_ARGS -DSDL2MIXER_DEPS_SHARED=OFF -DSDL2MIXER_CMD=OFF -DSDL2MIXER_WAVPACK=OFF
+                                 -DSDL2MIXER_GME=OFF -DSDL2MIXER_FLAC_LIBFLAC=ON -DSDL2MIXER_FLAC_DRFLAC=OFF
+                                 -DSDL2MIXER_VORBIS=VORBISFILE -DSDL2MIXER_SAMPLES=ON -DSDL2MIXER_SAMPLES_INSTALL=ON
+                                 -DHAVE_SIGNAL_H=0
+                      DOCS ${docs_sdl2_mixer})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

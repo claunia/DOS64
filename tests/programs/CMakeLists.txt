@@ -367,6 +367,10 @@ if(DOS64_BUILD_SDK)
                           LIBRARIES SDL3 SDL3_IMAGE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sdl3imagetest/SDL3IMG.EXE" DESTINATION TESTS/SDL3IMG.EXE
                      DEPENDS sdk-program-sdl3imagetest)
+    dos64_add_sdk_program(sdl2mixertest "${PROJECT_SOURCE_DIR}/tests/sdk/sdl2mixertest" SDL2MIX.EXE
+                          LIBRARIES SDL2 SDL2_MIXER)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sdl2mixertest/SDL2MIX.EXE" DESTINATION TESTS/SDL2MIX.EXE
+                     DEPENDS sdk-program-sdl2mixertest)
     dos64_add_sdk_program(sdl3test "${PROJECT_SOURCE_DIR}/tests/sdk/sdl3test" SDL3TEST.EXE LIBRARIES SDL3)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sdl3test/SDL3TEST.EXE" DESTINATION TESTS/SDL3TEST.EXE
                      DEPENDS sdk-program-sdl3test)

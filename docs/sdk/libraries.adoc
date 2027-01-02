@@ -816,3 +816,23 @@ Manual:: In `\DEV\DOCS\SDL3_IMAGE`, and the comments in the header.
 On DOS64:: It loads AVIF, BMP, CUR, GIF, ICO, JPEG, LBM, PCX, PNG, PNM, QOI, SVG, TGA, WebP, XCF, XPM and XV, and ANI,
 APNG, AVIF, GIF and WebP animations. It saves AVIF, BMP, CUR, GIF, ICO, JPEG, PNG, TGA and WebP, and animations in the
 formats it loads them in. It loads no TIFF nor JPEG XL.
+
+=== SDL_mixer 2
+
+[horizontal.entry,labelwidth=18]
+Package:: SDL2_MIXER, which needs SDL2, LIBOGG, LIBVORBIS, LIBFLAC, LIBOPUS, OPUSFILE, LIBXMP and FLUIDSYNTH
+Version:: 2.8.2
+Licence:: Zlib; Timidity's is the Artistic License, and minimp3's CC0
+Headers:: `<SDL2/SDL_mixer.h>`.
+Linking:: In CMake, `find_package(SDL2_mixer CONFIG)` and its `SDL2_mixer::SDL2_mixer` target, beside `SDL2::SDL2`,
+in a target whose `LINKER_LANGUAGE` is `CXX`. With Clang, link with `clang++`: `-lSDL2_mixer -lSDL2 -lopusfile -lopus
+-lvorbisfile -lvorbis -lFLAC -logg -lxmp -lfluidsynth -lm`.
+Programs:: `PLAYWAVE` plays a sound, and `PLAYMUS` pieces of music, one after another: both take wildcards. Ctrl+C
+ends them.
+Manual:: In `\DEV\DOCS\SDL2_MIXER`, and the comments in the header.
+On DOS64:: It plays WAVE, AIFF, VOC, Ogg Vorbis, Opus, FLAC and MP3 files, tracker modules through libxmp, and MIDI
+files through FluidSynth or Timidity. It plays no WavPack nor game console music, and hands no music to another program.
++
+MIDI needs instruments, which the package does not have. FluidSynth plays with the SoundFonts that `Mix_SetSoundFonts`
+or the `SDL_SOUNDFONTS` variable name, separated by `;`. Without one, Timidity plays with the Gravis UltraSound
+patches of the configuration file that `Mix_SetTimidityCfg` or the `TIMIDITY_CFG` variable name.
