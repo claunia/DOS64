@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * This file is part of DOS64.
- * Copyright (c) 2026 Natalia Portillo.
+ * Copyright (c) 2026-2027 Natalia Portillo.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -38,8 +38,10 @@
 #include "proc/process.h"
 #include "sockets.h"
 
-#define SOCKETS       64
-#define UDP_QUEUE     262144
+#define SOCKETS         64
+#define EPHEMERAL_FIRST 49152
+#define EPHEMERAL_PORTS 16384
+#define UDP_QUEUE       262144
 #define DATAGRAM_MAX  65507  ///< What an IPv4 datagram holds of UDP's data: larger than the MTU, it goes in fragments.
 #define RECORD_HEADER 8      ///< Before each queued datagram: its address, port and length.
 #define WAIT_FOREVER  0xFFFFFFFFu
@@ -365,6 +367,36 @@ bool sockets_port_bound(uint16_t port)
     return false;
 }
 
+/** Whether a socket or a connection, a listener's included, has the TCP port. */
+static bool stream_port_taken(uint16_t port)
+{
+    net_stack *s = ipstack_stack();
+
+    for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+        if(s->tcp[i].used && s->tcp[i].local_port == port) return true;
+
+    return sockets_port_bound(port);
+}
+
+/** A TCP port nobody has, from the ephemeral ones, or 0: where the search starts changes with each boot and call. */
+static uint16_t free_stream_port(void)
+{
+    static uint16_t offset;
+
+    if(!offset) offset = (uint16_t)(timer_ticks() % EPHEMERAL_PORTS);
+
+    for(int tries = 0; tries < EPHEMERAL_PORTS; tries++)
+    {
+        uint16_t port = (uint16_t)(EPHEMERAL_FIRST + offset);
+
+        offset = (uint16_t)((offset + 1) % EPHEMERAL_PORTS);
+
+        if(!stream_port_taken(port)) return port;
+    }
+
+    return 0;
+}
+
 static int64_t sys_bind(syscall_frame *frame)
 {
     ksocket *k    = get((int64_t)SYSCALL_ARG0(frame));
@@ -376,12 +408,13 @@ static int64_t sys_bind(syscall_frame *frame)
 
     if(k->type == DOS64_SOCKET_DATAGRAM) return bind_udp(k, port);
 
-    net_stack *s = ipstack_stack();
+    // 0 asks for any port, which listen() and connect() then use, as with a datagram socket.
+    if(port == 0)
+        port = free_stream_port();
+    else if(stream_port_taken(port))
+        port = 0;
 
-    for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
-        if(s->tcp[i].used && s->tcp[i].local_port == port) return SYSCALL_ERROR(DOS64_E_ADDRESS_IN_USE);
-
-    if(sockets_port_bound(port)) return SYSCALL_ERROR(DOS64_E_ADDRESS_IN_USE);
+    if(port == 0) return SYSCALL_ERROR(DOS64_E_ADDRESS_IN_USE);
 
     k->port = port;
     return 0;

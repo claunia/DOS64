@@ -25,7 +25,8 @@ lost when the keyboard buffer fills.
    times out twice, and `PING -n 1 -i 1 8.8.8.8` says the TTL expired in transit. With the host online,
    `PING example.org` resolves the name and gets replies, and `PING nothing.invalid` cannot find the host.
 4. With the host online, `C:\TESTS\NETTEST HTTP example.org` shows `HTTP/1.1 200 OK` and `C:\TESTS\NETTEST DNS 10.0.2.3
-   example.org` its answers; both say `NETTEST: passed`.
+   example.org` its answers; both say `NETTEST: passed`. So does `C:\TESTS\NETTEST PORT`, which shows the two ports
+   that DOS64 chose for stream sockets bound to port 0.
 5. Before SMB.IFS is loaded, `NET USE X: \\10.0.2.100\share` says that the network client is not loaded.
    `DEVLOAD C:\DOS64\SMB.IFS` announces it; a second `DEVLOAD` of it loads nothing again and says it is loaded.
    `NET USE X: \\10.0.2.100\share Dos64Test! /USER:name`, with the host's user name: `The command completed

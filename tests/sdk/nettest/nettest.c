@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * This file is part of DOS64.
- * Copyright (c) 2026 Natalia Portillo.
+ * Copyright (c) 2026-2027 Natalia Portillo.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -18,12 +18,14 @@
  */
 /**
  * @file nettest.c
- * @brief Checks the network system calls: NETTEST HTTP host, DNS server name, ECHO port, PACKET address.
+ * @brief Checks the network system calls: NETTEST HTTP host, DNS server name, ECHO port, PORT, PACKET
+ * address.
  *
  * HTTP connects to the host's port 80, sends a GET for / and shows the status line and the bytes that came. DNS
  * sends an A query for the name to the server over a UDP socket and shows the addresses in the answer. ECHO listens
  * on the port and sends back what each connection sends until it ends, for three connections, polling with a
- * timeout between them. PACKET opens a packet channel on the first card and asks with ARP, as 10.0.2.16, for the
+ * timeout between them. PORT binds two stream sockets to port 0 and listens on each, and each must have a port of its
+ * own. PACKET opens a packet channel on the first card and asks with ARP, as 10.0.2.16, for the
  * address's card: the host's through the wire, or DOS64's own, whose stack answers inside the computer. Each says
  * "NETTEST: passed" or why it failed.
  */
@@ -202,6 +204,35 @@ static int echo(uint16_t port)
     return 0;
 }
 
+static int any_port(void)
+{
+    uint16_t ports[2];
+
+    for(int i = 0; i < 2; i++)
+    {
+        int64_t s = dos64_socket(DOS64_SOCKET_STREAM), r;
+
+        if(s < 0) return fail("socket", s);
+
+        if((r = dos64_bind(s, 0)) < 0) return fail("bind", r);
+
+        if((r = dos64_listen(s, 2)) < 0) return fail("listen", r);
+
+        dos64_net_socket_info info = {.size = sizeof(info)};
+
+        if((r = dos64_socket_info(s, &info)) < 0) return fail("socket_info", r);
+
+        ports[i] = info.local.port;
+    }
+
+    printf("NETTEST: given ports %u and %u\n", ports[0], ports[1]);
+
+    if(!ports[0] || !ports[1] || ports[0] == ports[1]) return fail("a port of its own", 0);
+
+    puts("NETTEST: passed");
+    return 0;
+}
+
 static int packet(const char *name)
 {
     uint32_t address;
@@ -276,8 +307,11 @@ int main(int argc, char **argv)
 
     if(argc == 3 && !strcmp(argv[1], "ECHO")) return echo((uint16_t)atoi(argv[2]));
 
+    if(argc == 2 && !strcmp(argv[1], "PORT")) return any_port();
+
     if(argc == 3 && !strcmp(argv[1], "PACKET")) return packet(argv[2]);
 
-    puts("Usage: NETTEST HTTP host | NETTEST DNS server name | NETTEST ECHO port | NETTEST PACKET address");
+    puts("Usage: NETTEST HTTP host | NETTEST DNS server name | NETTEST ECHO port | NETTEST PORT | "
+         "NETTEST PACKET address");
     return 1;
 }
