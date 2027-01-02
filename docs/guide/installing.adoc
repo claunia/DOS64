@@ -392,6 +392,9 @@ libjpeg-turbo, libwebp and libavif.
 SDL_mixer 3::
 SDL_mixer, which mixes sounds and plays music with SDL 3, in `\DEV`. It needs SDL 3, libogg, libvorbis, libFLAC,
 libopus, opusfile, libxmp and FluidSynth.
+
+SDL_ttf 2::
+SDL_ttf, which draws text with TrueType and other fonts for SDL 2, in `\DEV`. It needs SDL 2, FreeType and HarfBuzz.
 libFLAC::
 libFLAC and libFLAC++, which decode and encode FLAC sound, for programs, in `\DEV`. They need libogg.
 SQLite::

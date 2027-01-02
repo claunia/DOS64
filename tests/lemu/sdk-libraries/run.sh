@@ -59,7 +59,7 @@ libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cj
     libdav1d libaom libde265 libkvazaar libavif libheif libsqlite libxml2 minizip
     freetype harfbuzz libogg libvorbis libflac libopus opusfile dr_libs libxmp speexdsp fluidsynth libmt32emu sdl2
     sdl3 sdl2_image sdl3_image
-    sdl2_mixer sdl3_mixer)
+    sdl2_mixer sdl3_mixer sdl2_ttf)
 selected=()
 
 for argument in "$@"; do
@@ -250,6 +250,9 @@ want sdl2_mixer && cmake+=('find_package(SDL2 CONFIG REQUIRED)' 'find_package(SD
 want sdl3_mixer && cmake+=('find_package(SDL3 CONFIG REQUIRED)' 'find_package(SDL3_mixer CONFIG REQUIRED)'
     'add_executable(s3m sdl3mixertest.c)' 'target_link_libraries(s3m PRIVATE SDL3_mixer::SDL3_mixer SDL3::SDL3)'
     'set_target_properties(s3m PROPERTIES LINKER_LANGUAGE CXX)')
+want sdl2_ttf && cmake+=('find_package(SDL2 CONFIG REQUIRED)' 'find_package(SDL2_ttf CONFIG REQUIRED)'
+    'add_executable(tf sdl2ttftest.c)' 'target_link_libraries(tf PRIVATE SDL2_ttf::SDL2_ttf SDL2::SDL2)'
+    'set_target_properties(tf PROPERTIES LINKER_LANGUAGE CXX)')
 want minizip && cmake+=('find_package(minizip REQUIRED)' 'add_executable(mz mztest.c)'
     'target_link_libraries(mz MINIZIP::minizip)')
 want liblzma && cmake+=('find_package(LibLZMA REQUIRED)' 'add_executable(lz lzmatest.c)'
@@ -451,6 +454,9 @@ want sdl2_mixer && host+=('C:\TESTS\SDL2MIX C:\BZ\MIX C:\BZ\T.SF2 > AUX'
 want sdl3_mixer && host+=('C:\TESTS\SDL3MIX C:\BZ\MIX C:\BZ\T.SF2 > AUX') &&
     clang+=('CALL CLANG++ -o M3.EXE -x c SDL3MIXERTEST.C -x none -lSDL3_mixer -lSDL3 -lopusfile -lopus -lvorbisfile -lvorbis -lFLAC -logg -lxmp -lfluidsynth -lm >& AUX'
         'M3 C:\BZ\MIX C:\BZ\T.SF2 > AUX') && built+=('B\S3M C:\BZ\MIX C:\BZ\T.SF2 > AUX')
+want sdl2_ttf && host+=('C:\TESTS\SDL2TTF C:\BZ\ARIMO.TTF > AUX') &&
+    clang+=('CALL CLANG++ -o TF.EXE -x c SDL2TTFTEST.C -x none -lSDL2_ttf -lSDL2 -lharfbuzz -lfreetype -lpng -lbrotlidec -lbrotlicommon -lz -lm >& AUX'
+        'TF C:\BZ\ARIMO.TTF > AUX') && built+=('B\TF C:\BZ\ARIMO.TTF > AUX')
 want minizip && host+=('C:\TESTS\MZTEST KEEP > AUX') &&
     clang+=('MD MZ'
         'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz >& AUX'
@@ -733,6 +739,7 @@ fi
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl3imagetest/sdl3imagetest.c" ::/BZ/sdl3imagetest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl2mixertest/sdl2mixertest.c" ::/BZ/sdl2mixertest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl3mixertest/sdl3mixertest.c" ::/BZ/sdl3mixertest.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl2ttftest/sdl2ttftest.c" ::/BZ/sdl2ttftest.c
 # A second of a 400 Hz tone, in each format of the host's ffmpeg that SDL_mixer reads, and a module.
 if want sdl2_mixer || want sdl3_mixer; then
     mmd -i "$boot@@1M" ::/BZ/MIX
@@ -1131,6 +1138,7 @@ want sdl2_mixer && check "PLAYMUS.EXE plays the music of a wildcard" LIB-HOST LI
 want sdl3_mixer && check "and SDL_mixer's for SDL 3" LIB-HOST LIB-LIST '^sdl3mixertest: ok'
 want sdl3_mixer && check "which synthesizes MIDI with Timidity too" LIB-HOST LIB-LIST '^sdl3mixertest: timidity'
 want sdl3_mixer && check "and with FluidSynth too" LIB-HOST LIB-LIST '^sdl3mixertest: fluidsynth'
+want sdl2_ttf && check "and SDL_ttf's" LIB-HOST LIB-LIST '^sdl2ttftest: ok'
 want sdl2 && check "and SDL 2's" LIB-HOST LIB-LIST '^sdl2test: ok'
 want sdl2 && check "which plays on the sound card" LIB-HOST LIB-LIST '^sdl2test: played'
 want sdl2 && check "and records from it" LIB-HOST LIB-LIST '^sdl2test: recorded'
@@ -1180,6 +1188,7 @@ want sdl2_image && check "and SDL_image's" LIB-LIST LIB-CLANG '^ *SDL2_IMAGE '
 want sdl3_image && check "and SDL_image's for SDL 3" LIB-LIST LIB-CLANG '^ *SDL3_IMAGE '
 want sdl2_mixer && check "and SDL_mixer's" LIB-LIST LIB-CLANG '^ *SDL2_MIXER '
 want sdl3_mixer && check "and SDL_mixer's for SDL 3" LIB-LIST LIB-CLANG '^ *SDL3_MIXER '
+want sdl2_ttf && check "and SDL_ttf's" LIB-LIST LIB-CLANG '^ *SDL2_TTF '
 want minizip && check "and minizip-ng's" LIB-LIST LIB-CLANG '^ *MINIZIP '
 want libbz2 && check "the package is installed" LIB-LIST LIB-CLANG '^ *LIBBZ2 '
 want libbz2 && check "the header is the library's" LIB-LIST LIB-CLANG 'BZLIB\.H.*LIBBZ2|LIBBZ2.*BZLIB\.H'
@@ -1226,6 +1235,7 @@ want sdl2_image && check "and SDL_image" LIB-CLANG LIB-CMAKE '^sdl2imagetest: ok
 want sdl3_image && check "and SDL_image for SDL 3" LIB-CLANG LIB-CMAKE '^sdl3imagetest: ok'
 want sdl2_mixer && check "and SDL_mixer" LIB-CLANG LIB-CMAKE '^sdl2mixertest: ok'
 want sdl3_mixer && check "and SDL_mixer for SDL 3" LIB-CLANG LIB-CMAKE '^sdl3mixertest: ok'
+want sdl2_ttf && check "and SDL_ttf" LIB-CLANG LIB-CMAKE '^sdl2ttftest: ok'
 want minizip && check "and minizip-ng" LIB-CLANG LIB-CMAKE '^mztest: ok'
 want libbz2 && check "CMake finds it" LIB-CMAKE LIB-TAR '^bz2test: ok'
 want zlib-ng && check "and zlib-ng" LIB-CMAKE LIB-TAR '^zngtest: ok'
@@ -1269,6 +1279,7 @@ want sdl2_image && check "and SDL_image" LIB-CMAKE LIB-TAR '^sdl2imagetest: ok'
 want sdl3_image && check "and SDL_image for SDL 3" LIB-CMAKE LIB-TAR '^sdl3imagetest: ok'
 want sdl2_mixer && check "and SDL_mixer" LIB-CMAKE LIB-TAR '^sdl2mixertest: ok'
 want sdl3_mixer && check "and SDL_mixer for SDL 3" LIB-CMAKE LIB-TAR '^sdl3mixertest: ok'
+want sdl2_ttf && check "and SDL_ttf" LIB-CMAKE LIB-TAR '^sdl2ttftest: ok'
 want minizip && check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-TAR '^mztest: ok'
 want libarchive && check "CMake lists libarchive's archive" LIB-TAR LIB-DEBUG '^SRC/READONLY\.TXT'
 want libarchive && check "and extracts its own" LIB-TAR LIB-DEBUG '^CMake extracts the same'
@@ -1453,6 +1464,7 @@ want sdl3_image && expect "and SHOWIMAGE3.EXE" has with DEV/BIN/SHOWIMAGE3.EXE
 want sdl2_mixer && expect "and SDL_mixer" has with DEV/LIB/libSDL2_mixer.a
 want sdl2_mixer && expect "and PLAYMUS.EXE" has with DEV/BIN/PLAYMUS.EXE
 want sdl3_mixer && expect "and SDL_mixer for SDL 3" has with DEV/LIB/libSDL3_mixer.a
+want sdl2_ttf && expect "and SDL_ttf" has with DEV/LIB/libSDL2_ttf.a
 want minizip && expect "and minizip-ng" has with DEV/LIB/libminizip.a
 want minizip && expect "and MINIZIP.EXE" has with DEV/BIN/MINIZIP.EXE
 want libsqlite && expect "and SQLite" has with DEV/LIB/libsqlite3.a

@@ -846,6 +846,27 @@ dos64_add_sdk_library(SDL3_MIXER "${DESTINATION}"
                                  -DSDLMIXER_EXAMPLES=OFF
                       DOCS ${docs_sdl3_mixer})
 
+set(docs_sdl2_ttf
+    README.txt CHANGES.txt)
+list(TRANSFORM docs_sdl2_ttf PREPEND "${PROJECT_SOURCE_DIR}/third_party/sdl2_ttf/")
+
+# SDL_ttf, which draws text with TrueType and other fonts for SDL 2, on the SDK's FreeType, and shaped by its
+# HarfBuzz. Upstream's build installs no programs: showfont and glfont are its examples.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/sdl2_ttf")
+set(DIRECTORIES CMakeLists.txt LICENSE.txt cmake SDL_ttf.c SDL_ttf.h SDL2_ttfConfig.cmake.in SDL2_ttf.pc.in)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/sdl2_ttf/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/sdl2_ttf/source")
+file(GLOB patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+dos64_add_sdk_library(SDL2_TTF "${DESTINATION}"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/sdl2_ttf/LICENSE.txt"
+                      LIBRARIES SDL2 FREETYPE HARFBUZZ
+                      INSTALL_COMPONENTS devel
+                      CMAKE_ARGS -DSDL2TTF_HARFBUZZ=ON -DSDL2TTF_SAMPLES=OFF
+                      DOCS ${docs_sdl2_ttf})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

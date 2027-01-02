@@ -859,3 +859,17 @@ the property `"SDL_mixer.decoder.fluidsynth.soundfont_path"` names, or that the 
 `"SDL_mixer.decoder.fluidsynth.soundfont_iostream"` holds: without one it loads the file, and plays silence. Timidity
 plays with the Gravis UltraSound patches of the configuration file that the `TIMIDITY_CFG` variable names, set before
 `MIX_Init`, or else of `C:\TIMIDITY\TIMIDITY.CFG`.
+
+=== SDL_ttf 2
+
+[horizontal.entry,labelwidth=18]
+Package:: SDL2_TTF, which needs SDL2, FREETYPE and HARFBUZZ
+Version:: 2.24.0
+Licence:: Zlib
+Headers:: `<SDL2/SDL_ttf.h>`.
+Linking:: In CMake, `find_package(SDL2_ttf CONFIG)` and its `SDL2_ttf::SDL2_ttf` target, beside `SDL2::SDL2`, in a
+target whose `LINKER_LANGUAGE` is `CXX`. With Clang, link with `clang++`: `-lSDL2_ttf -lSDL2 -lharfbuzz -lfreetype
+-lpng -lbrotlidec -lbrotlicommon -lz -lm`.
+Manual:: In `\DEV\DOCS\SDL2_TTF`, and the comments in the header.
+On DOS64:: It draws text with every font format FreeType reads, and HarfBuzz shapes it: kerning, ligatures, combining
+accents and text from right to left. It comes with no programs and no fonts.

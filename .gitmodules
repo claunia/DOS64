@@ -212,3 +212,7 @@
 	path = third_party/sdl3_mixer
 	url = https://github.com/libsdl-org/SDL_mixer.git
 	shallow = true
+[submodule "third_party/sdl2_ttf"]
+	path = third_party/sdl2_ttf
+	url = https://github.com/libsdl-org/SDL_ttf.git
+	shallow = true

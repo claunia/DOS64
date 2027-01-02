@@ -128,6 +128,8 @@ PKG does, and records so that PKG can upgrade and remove them:
   SDL3_MIXER     SDL_mixer, which plays sounds and music with SDL 3, in \DEV.
                  It needs SDL3, LIBOGG, LIBVORBIS, LIBFLAC, LIBOPUS, OPUSFILE,
                  LIBXMP and FLUIDSYNTH.
+  SDL2_TTF       SDL_ttf, which draws text with fonts for SDL 2, in \DEV.
+                 It needs SDL2, FREETYPE and HARFBUZZ.
   SQLITE         SQLite's shell, SQLITE3, in \APPS\BIN, which is added to
                  the PATH in AUTOEXEC.BAT.
   FLAC           FLAC's programs for .flac files, FLAC and METAFLAC, in

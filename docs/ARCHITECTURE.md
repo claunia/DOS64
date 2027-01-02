@@ -16217,3 +16217,12 @@ libavif, without TIFF or JPEG XL.
   examples.
 - **FluidSynth's decoder is upstream's:** it takes a MIDI file without a SoundFont and plays silence, rather than leave
   it to Timidity.
+
+### D577: SDL_ttf for SDL2 is in the SDK, on the SDK's FreeType and HarfBuzz
+
+`SDL2_TTF` is SDL_ttf 2.24.0, by its own CMake build.
+
+- **FreeType and HarfBuzz are the SDK's,** not the copies SDL_ttf can build itself. HarfBuzz shaping, which upstream
+  leaves off unless asked, is on, as the SDK has HarfBuzz.
+- **No programs:** upstream's CMake build installs none, and `showfont` and `glfont` are its examples (D566).
+- **`SDL2_ttf::SDL2_ttf` is defined for the static library,** as D573 does for SDL_image.
