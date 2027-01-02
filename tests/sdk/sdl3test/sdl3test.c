@@ -266,7 +266,10 @@ static int machine(void)
     CHECK(strcmp(SDL_GetPlatform(), "DOS64") == 0);
     CHECK(SDL_GetNumLogicalCPUCores() >= 1);
     CHECK(SDL_GetSystemRAM() >= 64);
-    CHECK(SDL_GetPowerInfo(&seconds, &percent) != SDL_POWERSTATE_ERROR);
+    SDL_PowerState power = SDL_GetPowerInfo(&seconds, &percent);
+
+    // Unknown is what SDL answers when it has no way to ask.
+    CHECK(power != SDL_POWERSTATE_ERROR && power != SDL_POWERSTATE_UNKNOWN);
     CHECK(locales && count == 1 && strcmp(locales[0]->language, "en") == 0 && strcmp(locales[0]->country, "US") == 0);
     SDL_free(locales);
     return 0;
