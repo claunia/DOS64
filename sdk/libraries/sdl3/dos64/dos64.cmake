@@ -60,3 +60,12 @@ if(SDL_VIDEO)
   set(SDL_VIDEO_DRIVER_DUMMY 1)
   set(HAVE_SDL_VIDEO TRUE)
 endif()
+
+if(SDL_AUDIO)
+  set(SDL_AUDIO_DRIVER_DOS64 1)
+  sdl_sources("${SDL_DOS64_DIR}/SDL_dos64audio.c")
+  # With SDL's own dummy driver, which programs can ask for.
+  sdl_glob_sources("${SDL3_SOURCE_DIR}/src/audio/dummy/*.c")
+  set(SDL_AUDIO_DRIVER_DUMMY 1)
+  set(HAVE_SDL_AUDIO TRUE)
+endif()

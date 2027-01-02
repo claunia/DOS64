@@ -24,7 +24,15 @@
    if(SDL_INSTALL_CPACK)
 --- a/include/build_config/SDL_build_config.h.cmake
 +++ b/include/build_config/SDL_build_config.h.cmake
-@@ -372,6 +372,7 @@
+@@ -275,6 +275,7 @@
+ #cmakedefine SDL_AUDIO_DRIVER_DISK 1
+ #cmakedefine SDL_AUDIO_DRIVER_DSOUND 1
+ #cmakedefine SDL_AUDIO_DRIVER_DUMMY 1
++#cmakedefine SDL_AUDIO_DRIVER_DOS64 1
+ #cmakedefine SDL_AUDIO_DRIVER_EMSCRIPTEN 1
+ #cmakedefine SDL_AUDIO_DRIVER_HAIKU 1
+ #cmakedefine SDL_AUDIO_DRIVER_JACK 1
+@@ -372,6 +373,7 @@
  #cmakedefine SDL_THREAD_PSP 1
  #cmakedefine SDL_THREAD_PS2 1
  #cmakedefine SDL_THREAD_N3DS 1
@@ -32,7 +40,7 @@
  
  #cmakedefine SDL_THREAD_PRIVATE 1
  
-@@ -383,6 +384,7 @@
+@@ -383,6 +385,7 @@
  #cmakedefine SDL_TIME_PS2 1
  #cmakedefine SDL_TIME_N3DS 1
  #cmakedefine SDL_TIME_NGAGE 1
@@ -40,7 +48,7 @@
  
  #cmakedefine SDL_TIME_PRIVATE 1
  
-@@ -394,6 +396,7 @@
+@@ -394,6 +397,7 @@
  #cmakedefine SDL_TIMER_PSP 1
  #cmakedefine SDL_TIMER_PS2 1
  #cmakedefine SDL_TIMER_N3DS 1
@@ -48,7 +56,7 @@
  
  #cmakedefine SDL_TIMER_PRIVATE 1
  
-@@ -401,6 +404,7 @@
+@@ -401,6 +405,7 @@
  #cmakedefine SDL_VIDEO_DRIVER_ANDROID 1
  #cmakedefine SDL_VIDEO_DRIVER_COCOA 1
  #cmakedefine SDL_VIDEO_DRIVER_DUMMY 1
@@ -56,7 +64,7 @@
  #cmakedefine SDL_VIDEO_DRIVER_EMSCRIPTEN 1
  #cmakedefine SDL_VIDEO_DRIVER_HAIKU 1
  #cmakedefine SDL_VIDEO_DRIVER_KMSDRM 1
-@@ -505,6 +509,7 @@
+@@ -505,6 +510,7 @@
  #cmakedefine SDL_POWER_VITA 1
  #cmakedefine SDL_POWER_PSP 1
  #cmakedefine SDL_POWER_N3DS 1
@@ -64,7 +72,7 @@
  
  #cmakedefine SDL_POWER_PRIVATE 1
  
-@@ -521,6 +526,7 @@
+@@ -521,6 +527,7 @@
  #cmakedefine SDL_FILESYSTEM_PSP 1
  #cmakedefine SDL_FILESYSTEM_PS2 1
  #cmakedefine SDL_FILESYSTEM_N3DS 1
@@ -72,7 +80,7 @@
  
  #cmakedefine SDL_FILESYSTEM_PRIVATE 1
  
-@@ -533,6 +539,7 @@
+@@ -533,6 +540,7 @@
  #cmakedefine SDL_FSOPS_POSIX 1
  #cmakedefine SDL_FSOPS_WINDOWS 1
  #cmakedefine SDL_FSOPS_DUMMY 1
@@ -95,6 +103,28 @@
 +#endif
 +
  #endif /* SDL_platform_defines_h_ */
+--- a/src/audio/SDL_audio.c
++++ b/src/audio/SDL_audio.c
+@@ -26,6 +26,9 @@
+ 
+ // Available audio drivers
+ static const AudioBootStrap *const bootstrap[] = {
++#ifdef SDL_AUDIO_DRIVER_DOS64
++    &DOS64AUDIO_bootstrap,
++#endif
+ #ifdef SDL_AUDIO_DRIVER_PRIVATE
+     &PRIVATEAUDIO_bootstrap,
+ #endif
+--- a/src/audio/SDL_sysaudio.h
++++ b/src/audio/SDL_sysaudio.h
+@@ -372,6 +372,7 @@
+ extern AudioBootStrap PIPEWIRE_PREFERRED_bootstrap;
+ extern AudioBootStrap PIPEWIRE_bootstrap;
+ extern AudioBootStrap PULSEAUDIO_bootstrap;
++extern AudioBootStrap DOS64AUDIO_bootstrap;
+ extern AudioBootStrap ALSA_bootstrap;
+ extern AudioBootStrap JACK_bootstrap;
+ extern AudioBootStrap SNDIO_bootstrap;
 --- a/src/cpuinfo/SDL_cpuinfo.c
 +++ b/src/cpuinfo/SDL_cpuinfo.c
 @@ -91,6 +91,9 @@

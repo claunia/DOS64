@@ -18,7 +18,7 @@
  */
 /**
  * @file sdl3test.c
- * @brief SDL 3 on DOS64: its threads, synchronization, clock and calendar, files, information about the machine and video.
+ * @brief SDL 3 on DOS64: its threads, synchronization, clock and calendar, files, information about the machine, video and audio.
  */
 #include <stdio.h>
 #include <string.h>
@@ -364,6 +364,65 @@ static int pictures(void)
     return 0;
 }
 
+/** Half a second of a 400 Hz square wave on the sound card, and of what its input records; nothing without a card. */
+static int sound(void)
+{
+    const SDL_AudioSpec    wanted = {SDL_AUDIO_S16LE, 2, 48000};
+    static Sint16          wave[48000];  // Half a second, stereo.
+    dos64_audio_device_info info;
+
+    if(dos64_audio_info(0, &info) < 0) return 0;
+
+    CHECK(SDL_Init(SDL_INIT_AUDIO));
+    CHECK(strcmp(SDL_GetCurrentAudioDriver(), "dos64") == 0);
+
+    SDL_AudioStream *output = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &wanted, NULL, NULL);
+
+    CHECK(output);
+
+    for(int i = 0; i < 24000; i++) wave[2 * i] = wave[2 * i + 1] = i / 60 % 2 ? 8000 : -8000;
+
+    CHECK(SDL_PutAudioStreamData(output, wave, sizeof(wave)) && SDL_FlushAudioStream(output));
+
+    const Uint64 start = SDL_GetTicks();
+
+    CHECK(SDL_ResumeAudioStreamDevice(output));
+
+    while(SDL_GetAudioStreamQueued(output) > 0 && SDL_GetTicks() - start < 3000) SDL_Delay(10);
+
+    // The card takes it at its own rate, a little ahead of what it plays.
+    CHECK(SDL_GetAudioStreamQueued(output) == 0 && SDL_GetTicks() - start >= 300);
+    SDL_DestroyAudioStream(output);
+    puts("sdl3test: played");
+
+    if(info.input)
+    {
+        static Sint16    recorded[8192];
+        int              got  = 0;
+        SDL_AudioStream *input = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_RECORDING, &wanted, NULL, NULL);
+
+        CHECK(input && SDL_ResumeAudioStreamDevice(input));
+
+        const Uint64 since = SDL_GetTicks();
+
+        while(got < (int)sizeof(recorded) && SDL_GetTicks() - since < 3000)
+        {
+            const int read = SDL_GetAudioStreamData(input, (Uint8 *)recorded + got, (int)sizeof(recorded) - got);
+
+            CHECK(read >= 0);
+            got += read;
+            SDL_Delay(10);
+        }
+
+        CHECK(got == (int)sizeof(recorded));
+        SDL_DestroyAudioStream(input);
+        puts("sdl3test: recorded");
+    }
+
+    SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    return 0;
+}
+
 /** Writes what the keyboard and the mouse do, until Escape, for a scenario that drives them. */
 static int input(void)
 {
@@ -432,7 +491,7 @@ int main(int argc, char *argv[])
 
     CHECK(SDL_Init(0));
 
-    const int result = threads() || timers() || calendar() || files() || machine() || pictures();
+    const int result = threads() || timers() || calendar() || files() || machine() || pictures() || sound();
 
     SDL_Quit();
 

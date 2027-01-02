@@ -16166,3 +16166,5 @@ its own, as programs are written for one or the other, and the VDM keeps SDL2's 
   it asks, and SDL's own timing paces a renderer's vertical synchronization.
 - **The keyboard and the mouse are read as SDL2's are** (D571), Ctrl+Break included; the keys pressed alone fill a
   keymap of the driver's.
+- **Audio streams do not wait,** as in SDL2's driver. SDL3 waits for the device without holding its lock, so what a
+  stream has no room for is written while it waits.

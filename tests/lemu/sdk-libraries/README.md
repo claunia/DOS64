@@ -52,7 +52,8 @@ What it expects:
    `\TESTS\SDL2TEST` says `sdl2test: ok`: SDL 2's threads, synchronization, timers, files and pictures on the screen work, and it plays and records on the
    sound card, and reads a gamepad the test stands in for.
    `\TESTS\SDL3TEST` says `sdl3test: ok`: SDL 3's threads, synchronization, timers, calendar, files and pictures
-   on the screen work.
+   on the screen work, and it plays and
+   records on the sound card.
    `MINIZIP` archives a directory and a wildcard's files, with AES too, and extracts what it archived.
    `\TESTS\MZTEST` says `mztest: ok`: minizip-ng archives files with each method, encrypted both ways
    and not, and extracts them with their names, dates and attributes; names in code page 437, the old minizip API and
