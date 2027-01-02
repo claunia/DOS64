@@ -16361,3 +16361,9 @@ DOS64's threads take turns; there is no `select()`, so `curl_multi_fdset()` is l
 one UDP socket that sends to itself, not a TCP pair, which would take connection slots for every transfer. It is
 IPv4 alone, with no Unix sockets, SSH, LDAP, IDN or public suffix list. `Options.cmake` holds what the library and
 `CURL.EXE` are built with.
+
+### D590: CURL.EXE is an additional program, built from the library's sources
+
+The package `CURL` is curl's program in `\APPS\BIN`, with its manual in `\APPS\CURL` (D247). It is built from the
+sources, patch and options of `LIBCURL` (D589), with the program and its manual turned on, and links its own static
+libcurl. The manual is made with Perl when DOS64 is built.

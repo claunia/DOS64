@@ -109,6 +109,13 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/sqlite/SQLITE3.EXE" DESTINATION APPS/BIN/SQLITE3.EXE
                      DEPENDS sdk-program-sqlite)
 
+    # curl, an additional program in \APPS\BIN with its own package (D247, D590). Its manual is in \APPS\CURL.
+    dos64_add_sdk_program(curl "${CMAKE_CURRENT_SOURCE_DIR}/curl" CURL.EXE CURL.TXT LIBRARIES LIBNGHTTP2 BROTLI)
+    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/curl/CURL.EXE" DESTINATION APPS/BIN/CURL.EXE
+                     DEPENDS sdk-program-curl)
+    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/curl/CURL.TXT"
+                     DESTINATION APPS/CURL/CURL.TXT DEPENDS sdk-program-curl)
+
     # XZ Utils' programs, additional ones in \APPS\BIN with their own package (D247, D566), also as the names upstream
     # links to xz, which it tells apart by (D256). Their manual pages are in \APPS\XZ.
     dos64_add_sdk_program(xz "${CMAKE_CURRENT_SOURCE_DIR}/xz" XZ.EXE XZDEC.EXE LZMADEC.EXE LZMAINFO.EXE)

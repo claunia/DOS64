@@ -265,6 +265,9 @@ async function main()
 {
     const credentials = certificates();
     const files = new Map([["/HELLO.TXT", text], ["/BIG.BIN", big]]);
+    // What a download of /big is compared with on DOS64.
+    fs.writeFileSync(path.join(directory, "big.bin"), big);
+
     const httpPort = await listening(http.createServer(respond));
     const httpsPort = await listening(http2.createSecureServer({ allowHTTP1: true, ...credentials }, respond));
     const ftpPort = await listening(net.createServer((socket) => ftp(socket, files, credentials)));

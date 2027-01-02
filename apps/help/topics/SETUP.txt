@@ -147,6 +147,7 @@ PKG does, and records so that PKG can upgrade and remove them:
                  the PATH in AUTOEXEC.BAT.
   FLAC           FLAC's programs for .flac files, FLAC and METAFLAC, in
                  \APPS\BIN.
+  CURL           curl, which transfers files by URL, in \APPS\BIN.
   XZ             XZ Utils' programs for .xz and .lzma files, XZ, XZDEC,
                  LZMADEC and LZMAINFO, in \APPS\BIN.
   DOCS           DOS64's manuals, as PDF files, in \DOS64\DOCS.

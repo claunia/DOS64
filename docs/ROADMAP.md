@@ -3814,7 +3814,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
 - [x] TinyGL (Fabrice Bellard's, MIT): a software OpenGL subset for 3D programs and ports, the package `TINYGL` (D585)
 - [x] Box2D (MIT), physics for games, the package `BOX2D` (D586)
 - [ ] Chipmunk2D (MIT), physics for games
-- [ ] libcurl (curl license) on mbedTLS through `libdos64tls`'s certificates (D151, D152) and DOS64's sockets and
+- [x] libcurl (curl license) on mbedTLS through `libdos64tls`'s certificates (D151, D152) and DOS64's sockets and
       resolver (M15), with nghttp2 (MIT) for HTTP/2: HTTP, HTTPS, FTP and the rest for every program; `CURL.EXE` as an
       additional program. ClamAV's `FRESHCLAM` task then links it from the sysroot
 - [ ] libssh2 (BSD-3-Clause) on mbedTLS, which rsync's SSH transport needs, for SSH and SFTP in any program

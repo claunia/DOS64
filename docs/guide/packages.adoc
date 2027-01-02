@@ -284,6 +284,11 @@ part of DOS64: type `.help` in it for its commands.
 shows and edits FLAC files' tags and other information. Their manuals are in `\APPS\FLAC`; `FLAC --help` lists FLAC's
 options.
 
+|CURL
+|`\APPS\BIN`
+|curl, `CURL`, which transfers files from and to servers by URL: `CURL -O https://example.com/file.zip` fetches a file.
+It speaks HTTP and HTTPS, FTP and FTPS, and more. Its manual is in `\APPS\CURL`, and `CURL -M` shows it.
+
 |XZ
 |`\APPS\BIN`
 |XZ Utils' programs, which compress and expand `.xz` and `.lzma` files: `XZ`, also as `UNXZ`, `XZCAT`, `LZMA`, `UNLZMA`

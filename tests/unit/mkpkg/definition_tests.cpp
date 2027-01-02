@@ -187,7 +187,7 @@ TEST(MkpkgDefinition, RepositoryDefinitions)
     for(const char *name :
         {"DOS64", "DEMOS", "SDK", "TESTS", "LIBBZ2", "ZLIB-NG", "LIBLZMA", "LIBLZ4", "LIBLZO", "BROTLI",
          "LIBARCHIVE", "PCRE2", "EXPAT", "LIBXML2", "CJSON", "INIH", "PDCURSES", "LIBPNG", "GIFLIB", "LIBWEBP",
-         "LIBJPEG", "LIBSQLITE", "SQLITE", "XZ", "MINIZIP",
+         "LIBJPEG", "LIBSQLITE", "SQLITE", "XZ", "CURL", "MINIZIP",
          "LIBDE265", "LIBHEIF", "LIBDAV1D", "LIBAOM", "LIBKVAZAAR", "LIBAVIF", "FREETYPE", "HARFBUZZ",
          "LIBOGG", "LIBVORBIS",
          "LIBFLAC", "FLAC",

@@ -430,6 +430,8 @@ FLAC::
 `FLAC`, which compresses sound without loss and expands it, and `METAFLAC`, which edits its tags, in `\APPS\BIN`.
 XZ Utils::
 The compressors for `.xz` and `.lzma` files, `XZ`, `XZDEC`, `LZMADEC` and `LZMAINFO`, in `\APPS\BIN`.
+curl::
+`CURL`, which transfers files from and to servers by URL, over HTTP, HTTPS, FTP and more, in `\APPS\BIN`.
 DOS64 manuals::
 indexterm:[manuals]
 This book and DOS64's other manuals, as PDF files in `\DOS64\DOCS`: the SDK's, the C and C{pp} libraries', the DDK's,

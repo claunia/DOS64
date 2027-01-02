@@ -79,7 +79,9 @@ What it expects:
    `\TESTS\CURLTEST`, against `curl-peer.js`, which needs Node and OpenSSL on the host, says `curltest: ok`: libcurl
    fetches over HTTP and, over HTTP/2, HTTPS, refusing a certificate until its CA is named or it is accepted; follows
    redirects, sends, authenticates, decompresses and keeps cookies; runs transfers together; downloads, uploads and
-   lists over FTP, in active mode and over TLS too; and reads `file:` URLs.
+   lists over FTP, in active mode and over TLS too; and reads `file:` URLs. `CURL`, the CURL package's program,
+   downloads to a file, to redirected output and two files at once, sends its redirected input, makes directories,
+   speaks HTTP/2 and FTP, refuses an untrusted certificate, shows its manual and ends with its exit codes.
    `\TESTS\SDL3TEST` says `sdl3test: ok`: SDL 3's threads, synchronization, timers, calendar, files and pictures
    on the screen work, and it plays and
    records on the sound card.

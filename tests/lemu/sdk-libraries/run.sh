@@ -530,6 +530,34 @@ want sdl3_net && host+=("C:\\TESTS\\SDL3NET $net_args > AUX" 'C:\DEV\BIN\GET-LOC
 want libcurl && host+=("C:\\TESTS\\CURLTEST $curl_args > AUX") &&
     clang+=('CALL CLANG -o CT.EXE CURLTEST.C -lcurl -lnghttp2 -ldos64tls -lmbedtls -lmbedx509 -lmbedcrypto -lzstd -lbrotlidec -lbrotlicommon -lz >& AUX'
         "CT $curl_args > AUX") && built+=("B\\CT $curl_args > AUX")
+# CURL.EXE, the CURL package's program, against the same servers.
+if want libcurl; then
+    web="http://10.0.2.2:$curl_http"
+    secure="--resolve dos64test.local:$curl_https:10.0.2.2 https://dos64test.local:$curl_https/hello"
+    files="ftp://dos64:secret@10.0.2.2:$curl_ftp"
+    curl='C:\APPS\BIN\CURL'
+    host+=("$curl -V > AUX"
+        "$curl -sS -o CG.BIN $web/big" 'FC /B CG.BIN BIG.REF > NUL && ECHO curl downloads to a file > AUX'
+        "$curl -sS $web/big > CR.BIN" 'FC /B CR.BIN BIG.REF > NUL && ECHO curl writes bytes as they come > AUX'
+        "$curl -sS -O $web/big" 'FC /B big BIG.REF > NUL && ECHO curl names the file by the URL > AUX'
+        "$curl -sS -Z -o P1.BIN $web/big -o P2.BIN $web/big"
+        'FC /B P1.BIN BIG.REF > NUL && FC /B P2.BIN BIG.REF > NUL && ECHO curl downloads two at once > AUX'
+        "$curl -sS --create-dirs -o C:\\BZ\\CUD\\A\\H.TXT $web/hello"
+        'IF EXIST C:\BZ\CUD\A\H.TXT ECHO curl makes the directories > AUX'
+        "$curl -sS -o NUL -c C:\\BZ\\CUD\\A\\J.TXT $web/hello" 'FIND "taken" C:\BZ\CUD\A\J.TXT > AUX'
+        "$curl -sS -T - $web/echo < CA.PEM > EC.PEM" 'FC /B EC.PEM CA.PEM > NUL && ECHO curl sends its input > AUX'
+        "$curl -sS -d posted=by-curl $web/echo > AUX" "ECHO. > AUX"
+        "$curl -sS -i --cacert CA.PEM $secure > HS.TXT" 'FIND "HTTP/2 200" HS.TXT > AUX'
+        "$curl -sS -o NUL $secure >& AUX" 'ECHO curl refuses with %? > AUX'
+        "$curl -sS -T CA.PEM $files/UP.PEM" "$curl -sS -o UP.PEM $files/UP.PEM"
+        'FC /B UP.PEM CA.PEM > NUL && ECHO curl uploads and downloads over FTP > AUX'
+        "$curl -sS --ssl-reqd --cacert CA.PEM --resolve dos64test.local:$curl_ftp:10.0.2.2 -o FS.BIN ftp://dos64:secret@dos64test.local:$curl_ftp/BIG.BIN"
+        'FC /B FS.BIN BIG.REF > NUL && ECHO curl downloads over FTPS > AUX'
+        "$curl -sS -P 10.0.2.15:7001-7001 -o FA.BIN $files/BIG.BIN"
+        'FC /B FA.BIN BIG.REF > NUL && ECHO curl downloads in active mode > AUX'
+        "$curl -M > MAN.TXT" 'FIND "ALL OPTIONS" MAN.TXT > AUX'
+        "$curl http://10.0.2.2:1/ >& AUX" 'ECHO curl fails with %? > AUX')
+fi
 want sdl2_ttf && host+=('C:\TESTS\SDL2TTF C:\BZ\ARIMO.TTF > AUX') &&
     clang+=('CALL CLANG++ -o TF.EXE -x c SDL2TTFTEST.C -x none -lSDL2_ttf -lSDL2 -lharfbuzz -lfreetype -lpng -lbrotlidec -lbrotlicommon -lz -lm >& AUX'
         'TF C:\BZ\ARIMO.TTF > AUX') && built+=('B\TF C:\BZ\ARIMO.TTF > AUX')
@@ -739,6 +767,7 @@ packages=()
 for lib in "${selected[@]}"; do
     packages+=("${lib^^}")
     [ "$lib" = libsqlite ] && packages+=(SQLITE)
+    [ "$lib" = libcurl ] && packages+=(CURL)
 done
 
 verify=()
@@ -842,6 +871,7 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/nghttp2test/nghttp2test.c" ::/BZ/nghttp
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/nghttp2test/nghttp2test.c" ::/BZ/nghttp2test.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/curltest/curltest.c" ::/BZ/curltest.c
 want libcurl && mcopy -o -i "$boot@@1M" "$state/$name-certs/testca.pem" ::/BZ/CA.PEM
+want libcurl && mcopy -o -i "$boot@@1M" "$state/$name-certs/big.bin" ::/BZ/BIG.REF
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl3test/sdl3test.c" ::/BZ/sdl3test.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl2imagetest/sdl2imagetest.c" ::/BZ/sdl2imagetest.c
 if want sdl2_image; then
@@ -1239,6 +1269,23 @@ want box2d && check "and Box2D's" LIB-HOST LIB-LIST '^box2dtest: ok'
 want box2d && check "Box2D's own unit tests" LIB-HOST LIB-LIST '^All Box2D tests passed!'
 want libnghttp2 && check "and nghttp2's" LIB-HOST LIB-LIST '^nghttp2test: ok'
 want libcurl && check "and libcurl's" LIB-HOST LIB-LIST '^curltest: ok'
+want libcurl && check "curl says what it is" LIB-HOST LIB-LIST '^curl 8\.24\.0 .*pc-dos64'
+want libcurl && check "with HTTP/2" LIB-HOST LIB-LIST '^Features:.*HTTP2'
+want libcurl && check "curl downloads" LIB-HOST LIB-LIST '^curl downloads to a file'
+want libcurl && check "and redirects bytes" LIB-HOST LIB-LIST '^curl writes bytes'
+want libcurl && check "and -O" LIB-HOST LIB-LIST '^curl names the file'
+want libcurl && check "and in parallel" LIB-HOST LIB-LIST '^curl downloads two'
+want libcurl && check "and saves cookies to a path" LIB-HOST LIB-LIST 'taken[[:space:]]*yes'
+want libcurl && check "and --create-dirs" LIB-HOST LIB-LIST '^curl makes the directories'
+want libcurl && check "and sends its input" LIB-HOST LIB-LIST '^curl sends its input'
+want libcurl && check "and posts" LIB-HOST LIB-LIST 'posted=by-curl'
+want libcurl && check "curl speaks HTTP/2" LIB-HOST LIB-LIST '^HTTP/2 200'
+want libcurl && check "and refuses a certificate" LIB-HOST LIB-LIST '^curl refuses with 60'
+want libcurl && check "curl over FTP" LIB-HOST LIB-LIST '^curl uploads and downloads'
+want libcurl && check "and FTPS" LIB-HOST LIB-LIST '^curl downloads over FTPS'
+want libcurl && check "and active mode" LIB-HOST LIB-LIST '^curl downloads in active'
+want libcurl && check "curl shows its manual" LIB-HOST LIB-LIST 'ALL OPTIONS'
+want libcurl && check "and its exit codes" LIB-HOST LIB-LIST '^curl fails with 7'
 want speexdsp && check "and SpeexDSP's" LIB-HOST LIB-LIST '^spxtest: ok'
 want fluidsynth && check "and FluidSynth's, played on the sound card" LIB-HOST LIB-LIST '^fluidsynthtest: ok'
 want fluidsynth && check "the fluidsynth program renders a MIDI file" LIB-HOST LIB-LIST '^fluidsynthtest: sound'
@@ -1612,6 +1659,8 @@ want tinygl && expect "and TinyGL" has with DEV/LIB/libTinyGL.a
 want box2d && expect "and Box2D" has with DEV/LIB/libbox2d.a
 want libnghttp2 && expect "and nghttp2" has with DEV/LIB/libnghttp2.a
 want libcurl && expect "and libcurl" has with DEV/LIB/libcurl.a
+want libcurl && expect "and CURL.EXE" has with APPS/BIN/CURL.EXE
+want libcurl && expect "with its manual" has with APPS/CURL/CURL.TXT
 want speexdsp && expect "and SpeexDSP" has with DEV/LIB/libspeexdsp.a
 want fluidsynth && expect "and FluidSynth" has with DEV/LIB/libfluidsynth.a
 want libmt32emu && expect "and libmt32emu" has with DEV/LIB/libmt32emu.a
