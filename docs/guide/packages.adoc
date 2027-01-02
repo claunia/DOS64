@@ -233,6 +233,10 @@ HEIC and AVIF ones, with `HEIF-ENC.EXE`, `HEIF-DEC.EXE` and its other programs. 
 |`\DEV`
 |SDL_mixer, the SDK's library that mixes sounds and plays music with SDL 2, and its players `PLAYMUS` and `PLAYWAVE`.
 
+|SDL3_MIXER
+|`\DEV`
+|SDL_mixer, the SDK's library that mixes sounds and plays music with SDL 3.
+
 |SQLITE
 |`\APPS\BIN`
 |SQLite's shell, `SQLITE3`, which creates, queries and changes SQL databases in files. It is a program of its own, not

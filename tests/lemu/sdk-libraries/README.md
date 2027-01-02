@@ -4,7 +4,7 @@ Each of the SDK's optional libraries (`sdk/libraries`, D533) is a package of its
 the SDK. `run.sh` checks by itself the packages and SETUP with the first of them, LIBBZ2, and that programs use
 ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE, PCRE2, EXPAT, CJSON, INIH, PDCURSES,
 LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDAV1D, LIBDE265, LIBHEIF, LIBSQLITE, LIBXML2, MINIZIP, FREETYPE, HARFBUZZ,
-LIBOGG, LIBVORBIS, LIBFLAC, LIBOPUS, OPUSFILE, DR_LIBS, LIBXMP, SPEEXDSP, FLUIDSYNTH, LIBMT32EMU, SDL2, SDL3, SDL2_IMAGE, SDL3_IMAGE and SDL2_MIXER, and
+LIBOGG, LIBVORBIS, LIBFLAC, LIBOPUS, OPUSFILE, DR_LIBS, LIBXMP, SPEEXDSP, FLUIDSYNTH, LIBMT32EMU, SDL2, SDL3, SDL2_IMAGE, SDL3_IMAGE, SDL2_MIXER and SDL3_MIXER, and
 SQLite's shell, the SQLITE package, and that SETUP installs each one's documentation in `\DEV\DOCS`:
 
     tests/lemu/sdk-libraries/run.sh
@@ -57,6 +57,7 @@ What it expects:
    `SHOWIMAGE3` and `SHOWANIM3`.
    `\TESTS\SDL2MIX` says `sdl2mixertest: ok`: SDL_mixer decodes a tone in each format and a module, synthesizes
    MIDI with Timidity and with FluidSynth, and plays; `PLAYWAVE` and `PLAYMUS` play the files of their wildcards.
+   `\TESTS\SDL3MIX` says `sdl3mixertest: ok`: the same for SDL 3, without programs.
    `\TESTS\SDL3TEST` says `sdl3test: ok`: SDL 3's threads, synchronization, timers, calendar, files and pictures
    on the screen work, and it plays and
    records on the sound card.

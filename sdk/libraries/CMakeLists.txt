@@ -818,6 +818,34 @@ dos64_add_sdk_library(SDL2_MIXER "${DESTINATION}"
                                  -DHAVE_SIGNAL_H=0
                       DOCS ${docs_sdl2_mixer})
 
+set(docs_sdl3_mixer
+    README.md CHANGES.txt)
+list(TRANSFORM docs_sdl3_mixer PREPEND "${PROJECT_SOURCE_DIR}/third_party/sdl3_mixer/")
+
+# SDL_mixer for SDL 3, on the SDK's libraries as SDL_mixer for SDL 2 is, with its own dr_mp3 and Timidity. Upstream has
+# no programs for its users, only tests of the library, which are not built.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/sdl3_mixer")
+set(DIRECTORIES CMakeLists.txt LICENSE.txt cmake include src)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/sdl3_mixer/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/sdl3_mixer/source")
+file(GLOB patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+dos64_add_sdk_library(SDL3_MIXER "${DESTINATION}"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/sdl3_mixer/LICENSE.txt"
+                               "${PROJECT_SOURCE_DIR}/third_party/sdl3_mixer/src/timidity/COPYING"
+                               "${PROJECT_SOURCE_DIR}/third_party/sdl3_mixer/src/timidity/COPYING.artistic"
+                               "${PROJECT_SOURCE_DIR}/third_party/sdl3_mixer/src/timidity/COPYING.LGPL"
+                               "${PROJECT_SOURCE_DIR}/third_party/sdl3_mixer/src/dr_libs/LICENSE"
+                      LIBRARIES SDL3 LIBOGG LIBVORBIS LIBFLAC LIBOPUS OPUSFILE LIBXMP FLUIDSYNTH
+                      INSTALL_COMPONENTS devel
+                      CMAKE_ARGS -DSDLMIXER_DEPS_SHARED=OFF -DSDLMIXER_WAVPACK=OFF -DSDLMIXER_GME=OFF
+                                 -DSDLMIXER_FLAC_LIBFLAC=ON -DSDLMIXER_FLAC_DRFLAC=OFF -DSDLMIXER_VORBIS_STB=OFF
+                                 -DSDLMIXER_VORBIS_VORBISFILE=ON -DSDLMIXER_MP3_MPG123=OFF -DSDLMIXER_TESTS=OFF
+                                 -DSDLMIXER_EXAMPLES=OFF
+                      DOCS ${docs_sdl3_mixer})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

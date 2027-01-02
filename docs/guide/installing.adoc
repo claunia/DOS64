@@ -388,6 +388,10 @@ libogg, libvorbis, libFLAC, libopus, opusfile, libxmp and FluidSynth.
 SDL_image 3::
 SDL_image, which loads pictures for SDL 3, and its programs that show them, in `\DEV`. It needs SDL 3, libpng,
 libjpeg-turbo, libwebp and libavif.
+
+SDL_mixer 3::
+SDL_mixer, which mixes sounds and plays music with SDL 3, in `\DEV`. It needs SDL 3, libogg, libvorbis, libFLAC,
+libopus, opusfile, libxmp and FluidSynth.
 libFLAC::
 libFLAC and libFLAC++, which decode and encode FLAC sound, for programs, in `\DEV`. They need libogg.
 SQLite::

@@ -16204,3 +16204,16 @@ libavif, without TIFF or JPEG XL.
 - **Its players, `PLAYMUS` and `PLAYWAVE`, are in the package** (D559), linked as C++ for FluidSynth's sake, without
   the signal handlers DOS64 cannot give them.
 - **`SDL2_mixer::SDL2_mixer` is defined for the static library,** as D573 does for SDL_image.
+
+### D576: SDL_mixer for SDL3 is in the SDK, on the same libraries as SDL2's
+
+`SDL3_MIXER` is SDL_mixer 3.2.6, by its own CMake build, with D575's libraries and choices where they apply.
+
+- **FLAC, Vorbis, Opus, modules and SoundFonts are the SDK's libraries.** MP3 is the dr_mp3 it comes with.
+- **Timidity is built too.** No WavPack nor Game Music Emu.
+- **Paths are DOS64's:** Timidity takes drive letters and `\`, and both SDL_mixers look for its configuration in
+  `C:\TIMIDITY\TIMIDITY.CFG`, as on Windows.
+- **No programs,** as upstream 3.x has no players to install: its programs are tests for its developers, and web
+  examples.
+- **FluidSynth's decoder is upstream's:** it takes a MIDI file without a SoundFont and plays silence, rather than leave
+  it to Timidity.

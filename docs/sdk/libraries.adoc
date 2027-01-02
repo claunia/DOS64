@@ -837,3 +837,25 @@ MIDI needs instruments, which the package does not have. FluidSynth plays with t
 or the `SDL_SOUNDFONTS` variable name, separated by `;`. Without one, Timidity plays with the Gravis UltraSound
 patches of the configuration file that `Mix_SetTimidityCfg` or the `TIMIDITY_CFG` variable name, or else of
 `C:\TIMIDITY\TIMIDITY.CFG`.
+
+=== SDL_mixer 3
+
+[horizontal.entry,labelwidth=18]
+Package:: SDL3_MIXER, which needs SDL3, LIBOGG, LIBVORBIS, LIBFLAC, LIBOPUS, OPUSFILE, LIBXMP and FLUIDSYNTH
+Version:: 3.2.6
+Licence:: Zlib; Timidity's is the Artistic License, and dr_mp3's the Unlicense or MIT-0
+Headers:: `<SDL3_mixer/SDL_mixer.h>`.
+Linking:: In CMake, `find_package(SDL3_mixer CONFIG)` and its `SDL3_mixer::SDL3_mixer` target, beside `SDL3::SDL3`,
+in a target whose `LINKER_LANGUAGE` is `CXX`. With Clang, link with `clang++`: `-lSDL3_mixer -lSDL3 -lopusfile -lopus
+-lvorbisfile -lvorbis -lFLAC -logg -lxmp -lfluidsynth -lm`.
+Manual:: In `\DEV\DOCS\SDL3_MIXER`, and the comments in the header.
+On DOS64:: It plays WAVE, AIFF, AU, VOC, Ogg Vorbis, Opus, FLAC and MP3 files, tracker modules through libxmp, and MIDI
+files through FluidSynth or Timidity. It plays no WavPack nor game console music. SDL_mixer 3 comes with no programs
+that play sounds.
++
+MIDI needs instruments, which the package does not have. SDL_mixer gives a MIDI file to FluidSynth unless the program
+names the decoder `TIMIDITY` in the `MIX_PROP_AUDIO_DECODER_STRING` property. FluidSynth plays with the SoundFont that
+the property `"SDL_mixer.decoder.fluidsynth.soundfont_path"` names, or that the stream of
+`"SDL_mixer.decoder.fluidsynth.soundfont_iostream"` holds: without one it loads the file, and plays silence. Timidity
+plays with the Gravis UltraSound patches of the configuration file that the `TIMIDITY_CFG` variable names, set before
+`MIX_Init`, or else of `C:\TIMIDITY\TIMIDITY.CFG`.

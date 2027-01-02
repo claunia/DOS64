@@ -208,3 +208,7 @@
 	path = third_party/sdl2_mixer
 	url = https://github.com/libsdl-org/SDL_mixer.git
 	shallow = true
+[submodule "third_party/sdl3_mixer"]
+	path = third_party/sdl3_mixer
+	url = https://github.com/libsdl-org/SDL_mixer.git
+	shallow = true

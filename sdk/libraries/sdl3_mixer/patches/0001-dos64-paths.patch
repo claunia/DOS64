@@ -1,0 +1,38 @@
+SDL_mixer's Timidity paths on DOS64
+
+Timidity takes "\" and drive letters as it takes them on Windows, and looks for its configuration file in
+C:\TIMIDITY\TIMIDITY.CFG, as it does there.
+
+--- a/src/timidity/common.c
++++ b/src/timidity/common.c
+@@ -13,7 +13,7 @@
+ #include "options.h"
+ #include "common.h"
+ 
+-#if defined(_WIN32)
++#if defined(_WIN32) || defined(__DOS64__)
+ #define CHAR_DIRSEP '\\'
+ #define is_dirsep(c) ((c) == '/' || (c) == '\\')
+ #define is_abspath(p) ((p)[0] == '/' || (p)[0] == '\\' || ((p)[0] && (p)[1] == ':'))
+--- a/src/timidity/timidity.c
++++ b/src/timidity/timidity.c
+@@ -428,7 +428,7 @@
+   return r;
+ }
+ 
+-#if defined(_WIN32) || defined(__CYGWIN__)
++#if defined(_WIN32) || defined(__CYGWIN__) || defined(__DOS64__)
+ /* FIXME: What about C:FOO ? */
+ static SDL_INLINE char *get_last_dirsep (const char *p) {
+   char *p1 = SDL_strrchr(p, '/');
+--- a/src/decoder_timidity.c
++++ b/src/decoder_timidity.c
+@@ -32,7 +32,7 @@
+ // Config file should contain any other directory that needs
+ //  to be added to the search path. The library adds the path
+ //  of the config file to its search path, too.
+-#if defined(SDL_PLATFORM_WIN32)
++#if defined(SDL_PLATFORM_WIN32) || defined(__DOS64__)
+ static const char *timidity_cfgs[] = { "C:\\TIMIDITY\\TIMIDITY.CFG" };
+ #else  // unix:
+ static const char *timidity_cfgs[] = { "/etc/timidity.cfg", "/etc/timidity/timidity.cfg", "/etc/timidity/freepats.cfg" };
