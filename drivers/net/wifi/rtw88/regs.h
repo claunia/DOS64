@@ -2,7 +2,7 @@
 /*
  * This file is part of DOS64.
  * Copyright (c) 2018-2019 Realtek Corporation.
- * Copyright (c) 2026 Natalia Portillo.
+ * Copyright (c) 2026-2027 Natalia Portillo.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -413,6 +413,7 @@
 /// coex.h, phy.c, main.c, sec.h).
 #define REG_MACID                 0x0610   ///< Port 0's address.
 #define REG_BSSID                 0x0618   ///< Port 0's BSSID.
+#define REG_MAR                   0x0620   ///< The multicast hash, 64 bits.
 #define BIT_MASK_NETTYPE0         0x30000  ///< Port 0's network type, in REG_CR.
 #define RTW_NET_NO_LINK           0
 #define RTW_PORT0_AID             0x06A8  ///< Port 0's AID, in its bits 0-10 (rtw_vif_port's aid).

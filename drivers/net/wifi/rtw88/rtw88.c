@@ -2,7 +2,7 @@
 /*
  * This file is part of DOS64.
  * Copyright (c) 2018-2019 Realtek Corporation.
- * Copyright (c) 2026 Natalia Portillo.
+ * Copyright (c) 2026-2027 Natalia Portillo.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -2514,6 +2514,10 @@ static bool bring_up(rtw88 *r, void *slot)
     r->rcr = BIT_APP_FCS | BIT_APP_MIC | BIT_APP_ICV | BIT_PKTCTL_DLEN | BIT_HTC_LOC_CTRL | BIT_APP_PHYSTS | BIT_AB |
              BIT_AM | BIT_APM | BIT_VHT_DACK;
     write32(r, REG_RCR, r->rcr);
+
+    // Every multicast group passes the hash filter, whatever it holds after a reset: the stack sorts them out.
+    write32(r, REG_MAR, ~0U);
+    write32(r, REG_MAR + 4, ~0U);
 
     // The station's port 0 (rtw_ops_add_interface()): its address, no link, beacons' functions.
     for(int i = 0; i < 6; i++) write8(r, (uint16_t)(REG_MACID + i), m[i]);
