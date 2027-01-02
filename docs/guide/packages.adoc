@@ -197,6 +197,10 @@ HEIC and AVIF ones, with `HEIF-ENC.EXE`, `HEIF-DEC.EXE` and its other programs. 
 |`\DEV`
 |dr_libs, the SDK's headers that decode FLAC, MP3 and WAV sound.
 
+|LIBXMP
+|`\DEV`
+|libxmp, the SDK's library that plays MOD, S3M, XM, IT and other tracker modules.
+
 |SQLITE
 |`\APPS\BIN`
 |SQLite's shell, `SQLITE3`, which creates, queries and changes SQL databases in files. It is a program of its own, not

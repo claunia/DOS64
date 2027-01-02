@@ -3757,7 +3757,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
   - [x] FLAC: libFLAC and libFLAC++ in `LIBFLAC`, and `flac` and `metaflac` in a package of their own, `FLAC` (D569)
   - [x] Opus and opusfile, in `LIBOPUS` and `OPUSFILE`
   - [x] dr_libs, in `DR_LIBS`
-- [ ] libxmp (MIT): MOD, S3M, XM, IT and the other tracker modules, for games and players
+- [x] libxmp (MIT): MOD, S3M, XM, IT and the other tracker modules, for games and players
 - [ ] SpeexDSP (BSD-3-Clause, already a submodule for the VDM): resampling and echo cancelling
 - [ ] FluidSynth (LGPL-2.1-or-later) and Munt's libmt32emu (LGPL-2.1-or-later), already submodules for the VDM, as
       static libraries like the rest (D532): General MIDI from a sound font and the MT-32's sound for programs

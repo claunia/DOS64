@@ -625,6 +625,24 @@ dos64_add_sdk_library(DR_LIBS "${CMAKE_CURRENT_SOURCE_DIR}/dr_libs"
                       CMAKE_ARGS "-DDR_LIBS_SOURCE=${DESTINATION}"
                       DOCS "${SOURCE}/README.md")
 
+# libxmp, which plays tracker modules, by its own CMake build, on a copy of the release with DOS64's patch.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/libxmp")
+set(DIRECTORIES CMakeLists.txt libxmp-config.cmake libxmp.pc.in cmake include src docs)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/libxmp/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/libxmp/source")
+file(GLOB libxmp_patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${libxmp_patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+set(docs_libxmp
+    README docs/libxmp.rst docs/formats.txt docs/Changelog examples/player-simple.c examples/showinfo.c)
+list(TRANSFORM docs_libxmp PREPEND "${PROJECT_SOURCE_DIR}/third_party/libxmp/")
+
+dos64_add_sdk_library(LIBXMP "${DESTINATION}"
+                      LICENSES "${SOURCE}/docs/COPYING"
+                      CMAKE_ARGS -DBUILD_SHARED=OFF -DLIBXMP_DOCS=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+                      DOCS ${docs_libxmp})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

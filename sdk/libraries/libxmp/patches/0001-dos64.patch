@@ -1,0 +1,146 @@
+libxmp on DOS64: files are told from directories with dos64_get_info(), the temporary files that ProWizard formats
+are unpacked through are made with DOS64's calls, there are no external unpackers, and the math library is linked.
+
+--- a/cmake/libxmp-checks.cmake
++++ b/cmake/libxmp-checks.cmake
+@@ -110,7 +110,7 @@
+ 
+ # ======== Checks ========
+ 
+-if(UNIX AND NOT (WIN32 OR APPLE OR HAIKU OR EMSCRIPTEN OR BEOS))
++if((UNIX OR CMAKE_SYSTEM_NAME STREQUAL "DOS64") AND NOT (WIN32 OR APPLE OR HAIKU OR EMSCRIPTEN OR BEOS))
+     find_library(LIBM_LIBRARY m)
+     if(LIBM_LIBRARY) # No need to link it by an absolute path
+         set(LIBM_REQUIRED 1)
+--- a/src/filetype.c
++++ b/src/filetype.c
+@@ -126,6 +126,21 @@
+ 	return typ;
+ }
+ 
++#elif defined(__DOS64__)
++
++#include <dos64.h>
++
++int libxmp_get_filetype (const char *path)
++{
++	dos64_file_info info;
++
++	if (dos64_get_info(path, &info) < 0) {
++		errno = ENOENT;
++		return XMP_FILETYPE_NONE;
++	}
++	return (info.attributes & DOS64_ATTR_DIRECTORY) ? XMP_FILETYPE_DIR : XMP_FILETYPE_FILE;
++}
++
+ #else /* unix (ish): */
+ 
+ #include <sys/types.h>
+--- a/src/depackers/depacker.c
++++ b/src/depackers/depacker.c
+@@ -205,8 +205,8 @@
+ 
+ static int decrunch_command(HIO_HANDLE *h, const char * const cmd[], char **temp)
+ {
+-#if defined __ANDROID__ || defined __native_client__
+-	/* Don't use external helpers in android */
++#if defined __ANDROID__ || defined __native_client__ || defined __DOS64__
++	/* No external helpers in android, nor on DOS64, which has neither unmo3 nor unrar. */
+ 	return 0;
+ #else
+ 	FILE *t;
+--- a/src/tempfile.c
++++ b/src/tempfile.c
+@@ -28,7 +28,11 @@
+ 
+ #if !(defined(LIBXMP_NO_PROWIZARD) && defined(LIBXMP_NO_DEPACKERS))
+ 
+-#if defined(_WIN32) || defined(_DOS) || defined(__OS2__) || defined(__EMX__)
++#if defined(__DOS64__)
++#include <dos64.h>
++#include <dos64/stdio.h>
++#include <time.h>
++#elif defined(_WIN32) || defined(_DOS) || defined(__OS2__) || defined(__EMX__)
+ #include <io.h>
+ #else
+ #include <unistd.h>
+@@ -48,6 +52,55 @@
+ 
+ #include "tempfile.h"
+ 
++#ifdef __DOS64__
++
++/* A new file of a name nothing else has, in the directory TEMP or TMP names, or in the current one. */
++FILE *make_temp_file(char **filename)
++{
++	const char *directory = getenv("TEMP");
++	unsigned number = (unsigned)clock();
++	char path[XMP_MAXPATH];
++	int tries;
++
++	if (directory == NULL)
++		directory = getenv("TMP");
++	if (directory == NULL)
++		directory = ".";
++
++	for (tries = 0; tries < 1000; tries++, number++) {
++		int64_t handle;
++		FILE *temp;
++
++		snprintf(path, sizeof(path), "%s\\XMP%05u.TMP", directory, number % 100000u);
++		handle = dos64_open(path, DOS64_OPEN_READ_WRITE | DOS64_OPEN_CREATE | DOS64_OPEN_EXCLUSIVE, 0);
++		if (handle < 0)
++			continue;
++
++		temp = dos64_fdopen((int)handle, "w+b");
++		*filename = temp != NULL ? libxmp_strdup(path) : NULL;
++		if (*filename == NULL) {
++			if (temp != NULL)
++				fclose(temp);
++			else
++				dos64_close(handle);
++			remove(path);
++			return NULL;
++		}
++		return temp;
++	}
++	return NULL;
++}
++
++void unlink_temp_file(char *temp)
++{
++	if (temp) {
++		remove(temp);
++		free(temp);
++	}
++}
++
++#else /* not DOS64 */
++
+ #ifdef _WIN32
+ 
+ #define fdopen _fdopen
+@@ -173,4 +226,6 @@
+ 	}
+ }
+ 
++#endif /* not DOS64 */
++
+ #endif
+--- a/src/mkstemp.c
++++ b/src/mkstemp.c
+@@ -42,6 +42,8 @@
+  * SUCH DAMAGE.
+  */
+ 
++#ifndef __DOS64__ /* tempfile.c makes its files with DOS64's calls. */
++
+ #ifdef _WIN32
+ #ifndef WIN32_LEAN_AND_MEAN
+ #define WIN32_LEAN_AND_MEAN
+@@ -105,3 +107,5 @@
+ #endif
+ 
+ #endif
++
++#endif /* not DOS64 */

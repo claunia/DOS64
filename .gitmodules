@@ -188,3 +188,7 @@
 	path = third_party/dr_libs
 	url = https://github.com/mackron/dr_libs.git
 	shallow = true
+[submodule "third_party/libxmp"]
+	path = third_party/libxmp
+	url = https://github.com/libxmp/libxmp.git
+	shallow = true

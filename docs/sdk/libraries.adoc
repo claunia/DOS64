@@ -654,3 +654,17 @@ in one source file before including its header; in CMake, `find_package(dr_libs 
 target; or pkg-config's `dr_libs`.
 Manual:: The comments at the start of each header, and `\DEV\DOCS\DR_LIBS`.
 On DOS64:: All three are there: decoders of FLAC and MP3, and a reader and writer of WAV. They do not play sound.
+
+=== libxmp
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBXMP
+Version:: 4.7.4
+Licence:: MIT
+Headers:: `<xmp.h>`
+Linking:: `-lxmp -lm`; in CMake, `find_package(libxmp CONFIG)` and its `libxmp::xmp_static` target; or pkg-config's
+`libxmp`.
+Manual:: In `\DEV\DOCS\LIBXMP`, with the reference and examples.
+On DOS64:: It loads and renders modules, packed ones too, but does not play them: a program gives the samples to DOS64's
+audio calls. ProWizard formats are unpacked through a file in the directory `TEMP` or `TMP` names. Modules in MO3 and
+RAR files, which other systems unpack by running `unmo3` and `unrar`, are not loaded.
