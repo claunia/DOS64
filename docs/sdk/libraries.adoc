@@ -873,3 +873,20 @@ target whose `LINKER_LANGUAGE` is `CXX`. With Clang, link with `clang++`: `-lSDL
 Manual:: In `\DEV\DOCS\SDL2_TTF`, and the comments in the header.
 On DOS64:: It draws text with every font format FreeType reads, and HarfBuzz shapes it: kerning, ligatures, combining
 accents and text from right to left. It comes with no programs and no fonts.
+
+=== SDL_ttf 3
+
+[horizontal.entry,labelwidth=18]
+Package:: SDL3_TTF, which needs SDL3, FREETYPE and HARFBUZZ
+Version:: 3.2.2
+Licence:: Zlib
+Headers:: `<SDL3_ttf/SDL_ttf.h>`, and `<SDL3_ttf/SDL_textengine.h>` for a text engine of a program's own.
+Linking:: In CMake, `find_package(SDL3_ttf CONFIG)` and its `SDL3_ttf::SDL3_ttf` target, beside `SDL3::SDL3`, in a
+target whose `LINKER_LANGUAGE` is `CXX`. With Clang, link with `clang++`: `-lSDL3_ttf -lSDL3 -lharfbuzz -lfreetype
+-lpng -lbrotlidec -lbrotlicommon -lz -lm`.
+Programs:: `SHOWFONT` shows text in a font: `SHOWFONT` _font_ [_size_ [_text_]]. B, I, U and S change the style, O the
+outline, R the direction, A the alignment, and the up and down arrows the size; Esc ends. After a click in the grey box,
+the keys edit its text, until Esc leaves the box.
+Manual:: In `\DEV\DOCS\SDL3_TTF`, and the comments in the header.
+On DOS64:: It draws text with every font format FreeType reads, and HarfBuzz shapes it: kerning, ligatures, combining
+accents and text from right to left. Colour emoji that a font draws in SVG are not drawn. It comes with no fonts.

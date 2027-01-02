@@ -241,6 +241,10 @@ HEIC and AVIF ones, with `HEIF-ENC.EXE`, `HEIF-DEC.EXE` and its other programs. 
 |`\DEV`
 |SDL_ttf, the SDK's library that draws text with TrueType and other fonts for SDL 2.
 
+|SDL3_TTF
+|`\DEV`
+|SDL_ttf, the SDK's library that draws text with TrueType and other fonts for SDL 3, and `SHOWFONT`.
+
 |SQLITE
 |`\APPS\BIN`
 |SQLite's shell, `SQLITE3`, which creates, queries and changes SQL databases in files. It is a program of its own, not

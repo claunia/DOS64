@@ -216,3 +216,7 @@
 	path = third_party/sdl2_ttf
 	url = https://github.com/libsdl-org/SDL_ttf.git
 	shallow = true
+[submodule "third_party/sdl3_ttf"]
+	path = third_party/sdl3_ttf
+	url = https://github.com/libsdl-org/SDL_ttf.git
+	shallow = true

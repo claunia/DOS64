@@ -867,6 +867,29 @@ dos64_add_sdk_library(SDL2_TTF "${DESTINATION}"
                       CMAKE_ARGS -DSDL2TTF_HARFBUZZ=ON -DSDL2TTF_SAMPLES=OFF
                       DOCS ${docs_sdl2_ttf})
 
+set(docs_sdl3_ttf
+    README.md CHANGES.txt)
+list(TRANSFORM docs_sdl3_ttf PREPEND "${PROJECT_SOURCE_DIR}/third_party/sdl3_ttf/")
+
+# SDL_ttf for SDL 3, on the SDK's libraries as SDL_ttf for SDL 2 is, with SHOWFONT.EXE, which shows a font's text. Its
+# other samples need OpenGL, SDL's GPU or fonts of their developers'. The SDK has no PlutoSVG, for colour emoji drawn
+# in SVG.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/sdl3_ttf")
+set(DIRECTORIES CMakeLists.txt LICENSE.txt cmake include src examples)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/sdl3_ttf/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/sdl3_ttf/source")
+file(GLOB patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+dos64_add_sdk_library(SDL3_TTF "${DESTINATION}"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/sdl3_ttf/LICENSE.txt"
+                      LIBRARIES SDL3 FREETYPE HARFBUZZ
+                      INSTALL_COMPONENTS devel Unspecified
+                      CMAKE_ARGS -DSDLTTF_STRICT=ON -DSDLTTF_PLUTOSVG=OFF -DSDLTTF_SAMPLES=ON
+                                 -DSDLTTF_SAMPLES_INSTALL=ON
+                      DOCS ${docs_sdl3_ttf})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

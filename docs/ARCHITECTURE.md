@@ -16226,3 +16226,15 @@ libavif, without TIFF or JPEG XL.
   leaves off unless asked, is on, as the SDK has HarfBuzz.
 - **No programs:** upstream's CMake build installs none, and `showfont` and `glfont` are its examples (D566).
 - **`SDL2_ttf::SDL2_ttf` is defined for the static library,** as D573 does for SDL_image.
+
+### D578: SDL_ttf for SDL3 is in the SDK, as SDL_ttf for SDL2 is
+
+`SDL3_TTF` is SDL_ttf 3.2.2, built as D577 builds `SDL2_TTF`, on the SDK's FreeType and HarfBuzz.
+
+- **No PlutoSVG,** which the SDK has not: colour emoji that a font draws in SVG are not drawn.
+- **`SHOWFONT` is in the package** (D559), as upstream's build installs it on request. Its other samples are left out:
+  `glfont` needs OpenGL, `testgputext` SDL's GPU, and `testapp`, a hunter of bugs, draws with fonts its source names.
+- **HarfBuzz is found by its CMake configuration,** not by SDL_ttf's module, which needs `pkg-config` to name what
+  HarfBuzz links, and DOS64 has none.
+- **A change of kerning clears the font's laid-out text,** by DOS64's patch: upstream keeps it, and with it the old
+  kerning.

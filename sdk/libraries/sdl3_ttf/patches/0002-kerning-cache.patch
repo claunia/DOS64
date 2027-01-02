@@ -1,0 +1,15 @@
+Forget laid-out text when kerning changes
+
+TTF_SetFontKerning() kept the font's cache of laid-out strings, so that a string measured or drawn before kept the
+kerning it had then.
+
+--- a/src/SDL_ttf.c
++++ b/src/SDL_ttf.c
+@@ -5896,6 +5896,7 @@
+ #else
+     font->use_kerning   = enabled && FT_HAS_KERNING(font->face);
+ #endif
++    Flush_Cache(font);
+     UpdateFontText(font, NULL);
+ }
+ 

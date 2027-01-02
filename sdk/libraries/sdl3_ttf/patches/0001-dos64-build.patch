@@ -1,0 +1,76 @@
+SDL_ttf's build for DOS64
+
+HarfBuzz is found by its CMake configuration, by the library and by programs that use it, and SHOWFONT is the one
+sample program built.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -299,7 +299,12 @@
+             endif()
+         endif()
+     else()
+-        find_package(harfbuzz "${HARFBUZZ_REQUIRED_VERSION}" ${find_package_strict_arg})
++        # DOS64's HarfBuzz has a configuration that names what it needs, which the module here would find by pkg-config,
++        # which DOS64 has not.
++        if(CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++            set(harfbuzz_mode CONFIG)
++        endif()
++        find_package(harfbuzz "${HARFBUZZ_REQUIRED_VERSION}" ${harfbuzz_mode} ${find_package_strict_arg})
+         if(harfbuzz_FOUND)
+             message(STATUS "${PROJECT_NAME}: Using system harfbuzz library")
+             list(APPEND PC_REQUIRES harfbuzz)
+@@ -468,10 +473,15 @@
+         COMPONENT devel
+     )
+     if(NOT SDLTTF_VENDORED)
++      if(CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++          set(harfbuzz_module)
++      else()
++          set(harfbuzz_module cmake/Findharfbuzz.cmake)
++      endif()
+       install(
+           FILES
+               cmake/PkgConfigHelper.cmake
+-              cmake/Findharfbuzz.cmake
++              ${harfbuzz_module}
+               cmake/Findplutosvg.cmake
+               cmake/Findplutovg.cmake
+           DESTINATION "${SDLTTF_INSTALL_CMAKEDIR}"
+@@ -545,14 +555,24 @@
+ endif()
+ 
+ if(SDLTTF_SAMPLES)
+-    add_executable(glfont examples/glfont.c)
+     add_executable(showfont examples/showfont.c examples/editbox.c)
+-    add_executable(testapp examples/testapp.c)
+-    add_executable(testgputext examples/testgputext.c)
++    # DOS64 has neither OpenGL nor SDL's GPU, and testapp draws with fonts its source names.
++    if(CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++        # DOS64's HarfBuzz is a static library of C++, which C++'s driver links.
++        enable_language(CXX)
++        set_target_properties(showfont PROPERTIES LINKER_LANGUAGE CXX)
++        set(samples showfont)
++    else()
++        set(samples glfont showfont testapp testgputext)
++        add_executable(glfont examples/glfont.c)
++        add_executable(testapp examples/testapp.c)
++        add_executable(testgputext examples/testgputext.c)
++    endif()
+ 
+     set(OpenGL_GL_PREFERENCE GLVND)
+     find_package(OpenGL)
+-    if(TARGET OpenGL::OpenGL)
++    if(NOT TARGET glfont)
++    elseif(TARGET OpenGL::OpenGL)
+         target_compile_definitions(glfont PRIVATE HAVE_OPENGL)
+         target_link_libraries(glfont PRIVATE OpenGL::OpenGL)
+     elseif(TARGET OpenGL::GL)
+@@ -560,7 +580,7 @@
+         target_link_libraries(glfont PRIVATE OpenGL::GL)
+     endif()
+ 
+-    foreach(prog glfont showfont testapp testgputext)
++    foreach(prog ${samples})
+         sdl_add_warning_options(${prog} WARNING_AS_ERROR ${SDLTTF_WERROR})
+         target_link_libraries(${prog} PRIVATE SDL3_ttf::${sdl3_ttf_target_name})
+         target_link_libraries(${prog} PRIVATE ${sdl3_target_name})

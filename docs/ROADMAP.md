@@ -3789,7 +3789,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
   - [x] SDL_mixer for SDL2, the package `SDL2_MIXER` (D575)
   - [x] SDL_mixer for SDL3, the package `SDL3_MIXER` (D576)
   - [x] SDL_ttf for SDL2, the package `SDL2_TTF` (D577)
-  - [ ] SDL_ttf for SDL3
+  - [x] SDL_ttf for SDL3, the package `SDL3_TTF` (D578)
   - [ ] SDL_net for SDL2 and SDL3
   - [ ] PhysicsFS
 - [ ] Dear ImGui (MIT) with a backend on DOS64's graphics modes, keyboard and mouse, and one on SDL's

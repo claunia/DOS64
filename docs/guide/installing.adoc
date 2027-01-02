@@ -395,6 +395,10 @@ libopus, opusfile, libxmp and FluidSynth.
 
 SDL_ttf 2::
 SDL_ttf, which draws text with TrueType and other fonts for SDL 2, in `\DEV`. It needs SDL 2, FreeType and HarfBuzz.
+
+SDL_ttf 3::
+SDL_ttf, which draws text with TrueType and other fonts for SDL 3, and `SHOWFONT`, which shows a font's text, in
+`\DEV`. It needs SDL 3, FreeType and HarfBuzz.
 libFLAC::
 libFLAC and libFLAC++, which decode and encode FLAC sound, for programs, in `\DEV`. They need libogg.
 SQLite::
