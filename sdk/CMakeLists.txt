@@ -346,16 +346,14 @@ ExternalProject_Add(sdk-mbedtls
         -DUSE_SHARED_MBEDTLS_LIBRARY=OFF
         -DUSE_STATIC_MBEDTLS_LIBRARY=ON
         -DINSTALL_MBEDTLS_HEADERS=ON
+    # The configuration goes in after every install, which puts mbedTLS's own default one back.
     INSTALL_COMMAND "${CMAKE_COMMAND}" --install .
+            COMMAND "${CMAKE_COMMAND}" -E copy "${mbedtls_config}" "${DOS64_SYSROOT}/include/mbedtls/mbedtls_config.h"
             COMMAND ${sdk_relocate_pkgconfig}
     BUILD_ALWAYS ON
     INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libmbedtls.a" "${DOS64_SYSROOT}/lib/libmbedx509.a"
                        "${DOS64_SYSROOT}/lib/libmbedcrypto.a"
     DEPENDS sdk-libc sdk-builtins sdk-libdos64)
-
-ExternalProject_Add_Step(sdk-mbedtls config
-    COMMAND "${CMAKE_COMMAND}" -E copy "${mbedtls_config}" "${DOS64_SYSROOT}/include/mbedtls/mbedtls_config.h"
-    DEPENDEES install)
 
 ExternalProject_Add_Step(sdk-mbedtls license
     COMMAND "${CMAKE_COMMAND}" -E copy "${mbedtls_source}/LICENSE" "${DOS64_SYSROOT}/share/licenses/mbedtls/LICENSE"
