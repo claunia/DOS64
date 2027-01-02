@@ -485,7 +485,10 @@ The live USB image with a 1.44M FAT12 image in drive A:, as for the raw floppy I
    XDF disk is tried on a machine with a floppy controller: with `XDF`, `DIR A:` lists an XDF disk's files, a file
    copied to it and back is the same, and SCANDISK finds the disk clean; with `XDF /U`, the drive cannot read it.
    `XDFCOPY A: C:\DISK.XDF` makes an image of an XDF disk, `XDFCOPY C:\DISK.XDF A:` writes it to a blank disk,
-   which then reads the same with `XDF`, and `XDFCOPY A: A:` copies one with a disk change.
+   which then reads the same with `XDF`, and `XDFCOPY A: A:` copies one with a disk change. In a 2.88M drive, an
+   image of 3,768,320 bytes with XDF's 3.68M boot sector is written to an extra-high density disk the same way,
+   `XDFCOPY` says `XDF 3.68M 3.5" diskette copied.`, and the disk reads with `XDF`; in a 1.44M drive XDFCOPY says
+   `Drive A: cannot write XDF 3.68M 3.5" diskettes.`
 
 ## MAXVIEW
 

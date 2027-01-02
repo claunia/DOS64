@@ -26,7 +26,8 @@
  * sectors' ID fields through the raw floppy IOCTLs (D227), which only the floppy controller's drives take, laid out
  * as lib/floppy's XDF layouts say (D226); the whole disk goes through memory, in an image file's layout, so the same
  * drive can be the source and the target, with a diskette change between. A target diskette is formatted as XDF, a
- * cylinder at a time, written and read back.
+ * cylinder at a time, written and read back, at its format's data rate: high density's, or extra-high density's with
+ * the short GAP2 for 3.68 MB disks (D596).
  */
 
 #include <ctype.h>
@@ -39,8 +40,6 @@
 #include <ioctl.h>
 
 #include <floppy/xdf.h>
-
-#define RATE DOS64_FLOPPY_RATE_500K  ///< Both XDF formats are high density.
 
 /** A source or target: a floppy drive or an image file. */
 typedef struct
@@ -79,23 +78,38 @@ static int drive_of(const char *text)
     return 0;
 }
 
-/** True when @p drive is one of the floppy controller's drives, which read XDF diskettes. */
-static bool controller_drive(int drive)
+/** The capacity of @p drive's own format in KiB, as 1440; 0 when it is not one of the floppy controller's. */
+static unsigned drive_kib(int drive)
 {
     dos64_floppy_info info;
 
     memset(&info, 0, sizeof(info));
-    return dos64_ioctl(drive, DOS64_IOCTL_FLOPPY_INFO, (uint64_t)(uintptr_t)&info) >= 0 && info.drive_type != 0;
+
+    if(dos64_ioctl(drive, DOS64_IOCTL_FLOPPY_INFO, (uint64_t)(uintptr_t)&info) < 0 || !info.drive_type) return 0;
+
+    return info.drive_kib;
 }
 
-/** A sector by its ID: read, or written when @p write. */
-static int64_t raw(int drive, bool write, uint8_t cylinder, uint8_t head, xdf_sector sector, uint8_t *data)
+/** True when @p drive is one of the floppy controller's drives, which read XDF diskettes. */
+static bool controller_drive(int drive) { return drive_kib(drive) != 0; }
+
+/** True when @p drive records @p f: 5.25" XDF in 1.2M drives, 3.5" XDF in 1.44M and 2.88M ones, 3.68M in 2.88M ones. */
+static bool drive_takes(int drive, const xdf_format *f)
+{
+    unsigned kib = drive_kib(drive);
+
+    return f->sectors == 19 ? kib == 1200 : f->sectors == 23 ? kib == 1440 || kib == 2880 : kib == 2880;
+}
+
+/** A sector by its ID, at @p rate: read, or written when @p write. */
+static int64_t raw(int drive, bool write, uint8_t rate, uint8_t cylinder, uint8_t head, xdf_sector sector,
+                   uint8_t *data)
 {
     dos64_raw_sector request = {.cylinder  = cylinder,
                                 .head      = head,
                                 .id        = sector.id,
                                 .size_code = sector.size_code,
-                                .rate      = RATE,
+                                .rate      = rate,
                                 .buffer    = data};
 
     return dos64_ioctl(drive, write ? DOS64_IOCTL_FLOPPY_WRITE_RAW : DOS64_IOCTL_FLOPPY_READ_RAW,
@@ -125,21 +139,24 @@ static void progress(const char *what, int cylinder)
 /** Reads the XDF diskette in @p drive into @p image, in an image file's layout. */
 static const xdf_format *read_disk(int drive, uint8_t **image)
 {
-    static uint8_t sector[8192];
-    xdf_sector     boot_id = {0x81, 2};
-    int64_t        result  = raw(drive, false, 0, 0, boot_id, sector);
+    static uint8_t    sector[XDF_MAX_SECTOR];
+    xdf_sector        boot_id = {0x81, 2};
+    const xdf_format *f       = NULL;
+    int64_t           result  = 0;
 
-    if(result < 0)
+    // The boot sector at high density's rate, then in a 2.88M drive at extra-high density's, which 3.68M disks have.
+    for(int pass = 0; !f && pass < (drive_kib(drive) == 2880 ? 2 : 1); pass++)
     {
-        if(result == -DOS64_E_NOT_READY)
+        uint8_t rate = pass ? DOS64_FLOPPY_RATE_1M_SHORT : DOS64_FLOPPY_RATE_500K;
+
+        if((result = raw(drive, false, rate, 0, 0, boot_id, sector)) == -DOS64_E_NOT_READY)
+        {
             disk_error(result, false);
-        else
-            printf("The diskette in drive %c: is not an XDF diskette.\n", 'A' + drive - 1);
+            return NULL;
+        }
 
-        return NULL;
+        if(result >= 0 && (f = xdf_format_of(sector)) != NULL && f->rate != rate) f = NULL;
     }
-
-    const xdf_format *f = xdf_format_of(sector);
 
     if(!f)
     {
@@ -161,12 +178,12 @@ static const xdf_format *read_disk(int drive, uint8_t **image)
 
         for(uint8_t head = 0; head < XDF_HEADS; head++)
         {
-            xdf_sector sectors[32];
-            size_t     count = xdf_track_sectors(f, cylinder, head, sectors, 32);
+            xdf_sector sectors[XDF_MAX_TRACK];
+            size_t     count = xdf_track_sectors(f, cylinder, head, sectors, XDF_MAX_TRACK);
 
             for(size_t i = 0; i < count; i++)
             {
-                if((result = raw(drive, false, cylinder, head, sectors[i], sector)) < 0)
+                if((result = raw(drive, false, f->rate, cylinder, head, sectors[i], sector)) < 0)
                 {
                     printf("\n");
                     disk_error(result, false);
@@ -194,8 +211,14 @@ static const xdf_format *read_disk(int drive, uint8_t **image)
 /** Writes @p image to the diskette in @p drive, formatting it as XDF, and reads it back unless /NV. */
 static bool write_disk(int drive, const xdf_format *f, const uint8_t *image)
 {
-    static uint8_t sector[8192], again[8192];
+    static uint8_t sector[XDF_MAX_SECTOR], again[XDF_MAX_SECTOR];
     uint32_t       per = 2u * f->sectors;
+
+    if(!drive_takes(drive, f))
+    {
+        printf("Drive %c: cannot write XDF %s diskettes.\n", 'A' + drive - 1, f->name);
+        return false;
+    }
 
     for(uint8_t cylinder = 0; cylinder < XDF_CYLINDERS; cylinder++)
     {
@@ -203,7 +226,7 @@ static bool write_disk(int drive, const xdf_format *f, const uint8_t *image)
 
         for(uint8_t head = 0; head < XDF_HEADS; head++)
         {
-            uint8_t          ids[64 * 4];
+            uint8_t          ids[XDF_MAX_SLOTS * 4];
             xdf_track_format command;
             size_t           count  = xdf_format_track(f, cylinder, head, ids, &command);
             dos64_raw_format track  = {.cylinder  = cylinder,
@@ -212,7 +235,7 @@ static bool write_disk(int drive, const xdf_format *f, const uint8_t *image)
                                        .sectors   = (uint8_t)count,
                                        .gap       = command.gap,
                                        .fill      = command.fill,
-                                       .rate      = RATE,
+                                       .rate      = f->rate,
                                        .ids       = ids};
             int64_t          result = dos64_ioctl(drive, DOS64_IOCTL_FLOPPY_FORMAT_RAW, (uint64_t)(uintptr_t)&track);
 
@@ -228,8 +251,8 @@ static bool write_disk(int drive, const xdf_format *f, const uint8_t *image)
                 return false;
             }
 
-            xdf_sector sectors[32];
-            size_t     n = xdf_track_sectors(f, cylinder, head, sectors, 32);
+            xdf_sector sectors[XDF_MAX_TRACK];
+            size_t     n = xdf_track_sectors(f, cylinder, head, sectors, XDF_MAX_TRACK);
 
             for(size_t i = 0; i < n; i++)
             {
@@ -245,8 +268,8 @@ static bool write_disk(int drive, const xdf_format *f, const uint8_t *image)
                         memcpy(sector + p.offset, image + (uint64_t)lba * 512, 512);
                 }
 
-                if((result = raw(drive, true, cylinder, head, sectors[i], sector)) < 0 ||
-                   (verify && ((result = raw(drive, false, cylinder, head, sectors[i], again)) < 0 ||
+                if((result = raw(drive, true, f->rate, cylinder, head, sectors[i], sector)) < 0 ||
+                   (verify && ((result = raw(drive, false, f->rate, cylinder, head, sectors[i], again)) < 0 ||
                                memcmp(sector, again, size))))
                 {
                     printf("\n");

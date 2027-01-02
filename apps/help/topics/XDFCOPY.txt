@@ -2,7 +2,8 @@
 .title XDFCOPY
 Copies an XDF diskette, or an image file of one, formatting the target
 diskette as XDF: IBM's eXtended Density Format of 1.86 MB on 3.5" high
-density diskettes and 1.52 MB on 5.25" ones.
+density diskettes, 3.68 MB on 3.5" extra-high density ones and 1.52 MB on
+5.25" ones.
 
 XDFCOPY source target [/Y] [/NV]
 
@@ -17,13 +18,15 @@ once the source is read. A target diskette is formatted as XDF a cylinder at
 a time, written and read back, unless /NV. Whatever it held is lost.
 
 Only the floppy controller's drives read and write XDF diskettes, the 5.25"
-ones in 1.2M drives and the 3.5" ones in 1.44M and 2.88M drives; USB floppy
-drives read only standard formats. XDFCOPY reads diskettes by their sectors
-itself: <XDF> need not be on to copy one, only to use its files.
+ones in 1.2M drives, the 3.5" ones in 1.44M and 2.88M drives, and the 3.68
+MB ones in 2.88M drives; USB floppy drives read only standard formats. A
+drive that cannot write the source's format is refused. XDFCOPY reads
+diskettes by their sectors itself: <XDF> need not be on to copy one, only to
+use its files.
 
-An image file holds the diskette's logical sectors, 1,556,480 or 1,884,160
-bytes, as other XDF tools write them, with the eight standard sectors XDF
-diskettes keep for other systems in the place of the second FAT.
+An image file holds the diskette's logical sectors, 1,556,480, 1,884,160 or
+3,768,320 bytes, as other XDF tools write them, with the eight standard
+sectors XDF diskettes keep for other systems in the place of the second FAT.
 
 Exit codes: 0 when the copy was made, 1 otherwise.
 .page Examples
