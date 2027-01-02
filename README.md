@@ -271,7 +271,8 @@ own, `x86_64-pc-dos64`:
   TSR's interrupt to setting a video mode, playing sound, opening sockets and resolving names.
 - **Sapphire:** `<sapphire/sapphire.h>` and its bindings for graphical programs, with `SRSC` for their resources,
   `RSC2SRS` for GEM's, and CMake functions that make `.APP` and `.ACC` files.
-- **Libraries:** mbedTLS with DOS64's certificate store for TLS, zlib and Zstandard.
+- **Libraries:** mbedTLS with DOS64's certificate store for TLS, zlib and Zstandard, and the
+  [optional libraries](#the-sdks-optional-libraries) below.
 - **Samples:** some twenty-five of them, from "hello, world" in C, C++ and assembly to a resident clock, a driver,
   a TCP echo server and a graphics demo, each small and commented.
 
@@ -280,6 +281,29 @@ or to the classic Macintosh did. The SDK's runtime libraries are licensed Apache
 built with it may carry any license. The third-party libraries it includes keep their own, which apply to the programs
 that choose to link them. [sdk/README.md](sdk/README.md) tells how to build with it, and the SDK Reference tells
 everything else.
+
+### The SDK's optional libraries
+
+Third-party libraries come already built for DOS64, ported to its own API, so that programs find them ready to link.
+On DOS64 each is a package of its own, which `SETUP` installs with the SDK unless it is left out, and `PKG` installs
+and removes later. The SDK's archive for other computers has them all.
+
+| Area                 | Libraries
+|----------------------|------------------------------------------------------------------------------------------------
+| Compression          | libbz2, zlib-ng, liblzma, LZ4, LZO, Brotli
+| Archives             | libarchive, minizip-ng
+| Data and text        | SQLite, Expat, libxml2, cJSON, inih, PCRE2
+| Images               | libpng, libjpeg-turbo, giflib, libwebp, libavif, libheif
+| Video                | dav1d and libaom (AV1), libde265 and kvazaar (HEVC)
+| Fonts                | FreeType, HarfBuzz
+| Sound                | libogg, libvorbis, libFLAC, libopus, opusfile, dr_libs, libxmp, SpeexDSP, FluidSynth, libmt32emu
+| Games and graphics   | SDL 2 and SDL 3, each with its SDL_image, SDL_mixer, SDL_ttf and SDL_net; PhysicsFS, TinyGL, Box2D, Chipmunk2D
+| Text-mode interfaces | PDCurses
+| Network              | libcurl, nghttp2, libssh2
+| Unit tests           | GoogleTest and GoogleMock, Unity
+
+Most have permissive licenses. LZO is under the GPL, and libde265, libheif, FluidSynth and libmt32emu under the LGPL,
+whose terms reach the programs linked with them. The SDK Reference gives each library's version, license and use.
 
 ## Disclaimer
 
