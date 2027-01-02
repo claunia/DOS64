@@ -33,7 +33,8 @@ cmake --build build
 
 `HELLO.EXE` is then in `build`, and runs on DOS64. The project itself needs nothing of DOS64's: `add_executable()`
 makes a program, `add_library(... SHARED ...)` a DLL with its import library, and `find_package()` finds the
-libraries the SDK holds. Two cache variables change what the toolchain file takes: `DOS64_SYSROOT`, another sysroot
+libraries the SDK holds. `pkg-config`, where a project asks it, reads the sysroot's files alone too, so that it never
+answers with the host's libraries. Two cache variables change what the toolchain file takes: `DOS64_SYSROOT`, another sysroot
 than the SDK's own, and `DOS64_SDK_BIN`, another directory of clang and lld.
 
 An executable is named as the project names it; DOS64 runs `.EXE` files, so a project that wants DOS's upper case
