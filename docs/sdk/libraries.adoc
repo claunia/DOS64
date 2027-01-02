@@ -1000,3 +1000,17 @@ int main(void)
     return 0;
 }
 ----
+
+=== Box2D
+
+[horizontal.entry,labelwidth=18]
+Package:: BOX2D
+Version:: 3.2.0
+Licence:: MIT
+Headers:: `<box2d/box2d.h>`.
+Linking:: In CMake, `find_package(box2d CONFIG)` and its `box2d::box2d` target. With Clang, `-lbox2d -lm`.
+Programs:: None.
+Manual:: In `\DEV\DOCS\BOX2D`: `hello.md` first, then `simulation.md` and `collision.md`.
+On DOS64:: A world steps on as many threads as `workerCount` asks for, and gives the same results with any number. DOS64's
+threads run one at a time, on one processor: more workers make a step no faster. A task system of the program's own,
+given with `enqueueTask`, must let its threads run while it waits, with `thrd_yield` or a condition variable.

@@ -3812,7 +3812,8 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
   - [x] SDL_net for SDL3, the package `SDL3_NET` (D581)
   - [x] PhysicsFS, the package `PHYSFS` (D584)
 - [x] TinyGL (Fabrice Bellard's, MIT): a software OpenGL subset for 3D programs and ports, the package `TINYGL` (D585)
-- [ ] Box2D (MIT) and Chipmunk2D (MIT), physics for games
+- [x] Box2D (MIT), physics for games, the package `BOX2D` (D586)
+- [ ] Chipmunk2D (MIT), physics for games
 - [ ] libcurl (curl license) on mbedTLS through `libdos64tls`'s certificates (D151, D152) and DOS64's sockets and
       resolver (M15), with nghttp2 (MIT) for HTTP/2: HTTP, HTTPS, FTP and the rest for every program; `CURL.EXE` as an
       additional program. ClamAV's `FRESHCLAM` task then links it from the sysroot

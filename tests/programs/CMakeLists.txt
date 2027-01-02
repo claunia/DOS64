@@ -389,6 +389,11 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(tinygltest "${PROJECT_SOURCE_DIR}/tests/sdk/tinygltest" TGLTEST.EXE LIBRARIES TINYGL)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/tinygltest/TGLTEST.EXE" DESTINATION TESTS/TGLTEST.EXE
                      DEPENDS sdk-program-tinygltest)
+    dos64_add_sdk_program(box2dtest "${PROJECT_SOURCE_DIR}/tests/sdk/box2dtest" BOX2D.EXE B2SUITE.EXE LIBRARIES BOX2D)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/box2dtest/BOX2D.EXE" DESTINATION TESTS/BOX2D.EXE
+                     DEPENDS sdk-program-box2dtest)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/box2dtest/B2SUITE.EXE" DESTINATION TESTS/B2SUITE.EXE
+                     DEPENDS sdk-program-box2dtest)
     dos64_add_sdk_program(sdl3ttftest "${PROJECT_SOURCE_DIR}/tests/sdk/sdl3ttftest" SDL3TTF.EXE
                           LIBRARIES SDL3 SDL3_TTF)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sdl3ttftest/SDL3TTF.EXE" DESTINATION TESTS/SDL3TTF.EXE

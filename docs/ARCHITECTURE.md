@@ -16326,3 +16326,13 @@ repository. A CMake project of DOS64's builds what its Makefile does.
 - **Lighting switched between primitives is fixed** in the patch: upstream computed the matrices only when one changed.
 - **No programs:** upstream's build installs none (D566). The examples go with the documentation, with a `dos64.c` for
   their window.
+
+### D586: Box2D keeps its own scheduler on DOS64, over C11's threads
+
+The package `BOX2D` is Box2D 3.2.0. DOS64's patch gives `timer.c` a DOS64 section: libdos64's clock, C11's threads and
+mutexes, and a semaphore made of a condition variable.
+
+- **Workers are kept,** though DOS64's threads are fibers on one processor (D084) and make nothing faster: a program
+  that asks for them runs as it does elsewhere.
+- **The solver's wait for its thieves yields,** as a fiber that only spins keeps the others from running.
+- **Upstream's unit tests run on DOS64,** built against the package's library. The build installs no programs (D566).

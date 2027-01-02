@@ -970,6 +970,26 @@ dos64_add_sdk_library(TINYGL "${CMAKE_CURRENT_SOURCE_DIR}/tinygl"
                       CMAKE_ARGS "-DTINYGL_SOURCE=${DESTINATION}"
                       DOCS ${docs_tinygl})
 
+set(docs_box2d
+    README.md docs/overview.md docs/hello.md docs/foundation.md docs/simulation.md docs/collision.md docs/character.md
+    docs/large_worlds.md docs/recording.md docs/loose_ends.md docs/questions.md docs/release_notes_v320.md)
+list(TRANSFORM docs_box2d PREPEND "${PROJECT_SOURCE_DIR}/third_party/box2d/")
+
+# Box2D, 2D physics for games, by its own CMake build, on a copy of the release with DOS64's patch. Its build installs
+# no programs.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/box2d")
+set(DIRECTORIES CMakeLists.txt LICENSE include src)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/box2d/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/box2d/source")
+file(GLOB patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+dos64_add_sdk_library(BOX2D "${DESTINATION}"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/box2d/LICENSE"
+                      CMAKE_ARGS -DBOX2D_SAMPLES=OFF -DBOX2D_UNIT_TESTS=OFF -DBOX2D_BENCHMARKS=OFF
+                      DOCS ${docs_box2d})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

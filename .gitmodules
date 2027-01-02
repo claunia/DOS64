@@ -232,3 +232,7 @@
 	path = third_party/physfs
 	url = https://github.com/icculus/physfs.git
 	shallow = true
+[submodule "third_party/box2d"]
+	path = third_party/box2d
+	url = https://github.com/erincatto/box2d.git
+	shallow = true

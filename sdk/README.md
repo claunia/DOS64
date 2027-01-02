@@ -184,6 +184,7 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   PhysicsFS 3.2.0, directories and archives as one tree of files, and its `test_physfs`, in `PHYSFS`: link `physfs`.
   TinyGL 0.4.1, a subset of OpenGL that the processor draws, on the screen or in memory, in `TINYGL`: link `TinyGL`
   and `m`.
+  Box2D 3.2.0, 2D physics for games, in `BOX2D`: link `box2d` and `m`.
 - **`long`** is 32 bits wide, as on Windows; `wchar_t` is 32 bits wide, as on Unix.
 
 ## Programs in assembly

@@ -1,0 +1,188 @@
+Box2D 3.2.0 on DOS64.
+
+src/timer.c gets a DOS64 section beside upstream's Windows, Linux and macOS ones: libdos64's clock and C11's threads,
+mutexes and condition variables. DOS64's threads are cooperative, so the solver's wait for the threads that took its
+blocks yields. The library and its pkg-config file link libm, as on Linux.
+
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index bafb628..df235d6 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -206,7 +206,7 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/../include" PREFIX "include" FILE
+ add_library(box2d::box2d ALIAS box2d)
+ 
+ # libm is required on many Unix toolchains for sqrtf, etc.
+-if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
++if((UNIX AND NOT APPLE AND NOT EMSCRIPTEN) OR CMAKE_SYSTEM_NAME STREQUAL "DOS64")
+   target_link_libraries(box2d PUBLIC m)
+ endif()
+ 
+@@ -274,7 +274,7 @@ set(PKGCONFIG_LIBNAME "box2d$<$<CONFIG:Debug>:${CMAKE_DEBUG_POSTFIX}>")
+ # public link deps belong on the main line unless we are actually building a shared lib
+ set(PKGCONFIG_LIBS "")
+ set(PKGCONFIG_LIBS_PRIVATE "")
+-if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
++if((UNIX AND NOT APPLE AND NOT EMSCRIPTEN) OR CMAKE_SYSTEM_NAME STREQUAL "DOS64")
+ 	if(BUILD_SHARED_LIBS)
+ 		set(PKGCONFIG_LIBS_PRIVATE "-lm")
+ 	else()
+diff --git a/src/solver.c b/src/solver.c
+index 64cdae0..c537985 100644
+--- a/src/solver.c
++++ b/src/solver.c
+@@ -1008,6 +1008,10 @@ static void b2ExecuteMainStage( b2SolverStage* stage, b2StepContext* context, ui
+ 		while ( b2AtomicLoadInt( &stage->completionCount ) != blockCount )
+ 		{
+ 			b2Pause();
++#if defined( __DOS64__ )
++			// Threads are cooperative: a thief with a block runs only when this one lets it.
++			b2Yield();
++#endif
+ 		}
+ 
+ 		b2AtomicStoreInt( &stage->completionCount, 0 );
+diff --git a/src/timer.c b/src/timer.c
+index fff118c..220edb0 100644
+--- a/src/timer.c
++++ b/src/timer.c
+@@ -565,6 +565,140 @@ void b2JoinThread( b2Thread* t )
+ 	b2Free( t, sizeof( b2Thread ) );
+ }
+ 
++#elif defined( __DOS64__ )
++
++// DOS64: C11's threads, which are cooperative, and libdos64's clock.
++
++#include <dos64.h>
++#include <threads.h>
++
++uint64_t b2GetTicks( void )
++{
++	return (uint64_t)dos64_microseconds();
++}
++
++float b2GetMilliseconds( uint64_t ticks )
++{
++	uint64_t ticksNow = b2GetTicks();
++	return (float)( ( ticksNow - ticks ) / 1000.0 );
++}
++
++float b2GetMillisecondsAndReset( uint64_t* ticks )
++{
++	uint64_t ticksNow = b2GetTicks();
++	float ms = (float)( ( ticksNow - *ticks ) / 1000.0 );
++	*ticks = ticksNow;
++	return ms;
++}
++
++void b2Yield( void )
++{
++	thrd_yield();
++}
++
++typedef struct b2Mutex
++{
++	mtx_t mtx;
++} b2Mutex;
++
++b2Mutex* b2CreateMutex( void )
++{
++	b2Mutex* m = b2Alloc( sizeof( b2Mutex ) );
++	mtx_init( &m->mtx, mtx_plain );
++	return m;
++}
++
++void b2DestroyMutex( b2Mutex* m )
++{
++	mtx_destroy( &m->mtx );
++	*m = (b2Mutex){ 0 };
++	b2Free( m, sizeof( b2Mutex ) );
++}
++
++void b2LockMutex( b2Mutex* m )
++{
++	mtx_lock( &m->mtx );
++}
++
++void b2UnlockMutex( b2Mutex* m )
++{
++	mtx_unlock( &m->mtx );
++}
++
++typedef struct b2Semaphore
++{
++	mtx_t mtx;
++	cnd_t signaled;
++	int count;
++} b2Semaphore;
++
++b2Semaphore* b2CreateSemaphore( int initCount )
++{
++	b2Semaphore* s = b2Alloc( sizeof( b2Semaphore ) );
++	mtx_init( &s->mtx, mtx_plain );
++	cnd_init( &s->signaled );
++	s->count = initCount;
++	return s;
++}
++
++void b2DestroySemaphore( b2Semaphore* s )
++{
++	cnd_destroy( &s->signaled );
++	mtx_destroy( &s->mtx );
++	*s = (b2Semaphore){ 0 };
++	b2Free( s, sizeof( b2Semaphore ) );
++}
++
++void b2WaitSemaphore( b2Semaphore* s )
++{
++	mtx_lock( &s->mtx );
++	while ( s->count == 0 )
++	{
++		cnd_wait( &s->signaled, &s->mtx );
++	}
++	s->count -= 1;
++	mtx_unlock( &s->mtx );
++}
++
++void b2SignalSemaphore( b2Semaphore* s )
++{
++	mtx_lock( &s->mtx );
++	s->count += 1;
++	cnd_signal( &s->signaled );
++	mtx_unlock( &s->mtx );
++}
++
++typedef struct b2Thread
++{
++	thrd_t thread;
++	b2ThreadFunction* function;
++	void* context;
++} b2Thread;
++
++static int b2ThreadStart( void* param )
++{
++	b2Thread* t = (b2Thread*)param;
++	t->function( t->context );
++	return 0;
++}
++
++b2Thread* b2CreateThread( b2ThreadFunction* function, void* context, const char* name )
++{
++	(void)name;
++	b2Thread* t = b2Alloc( sizeof( b2Thread ) );
++	t->function = function;
++	t->context = context;
++	thrd_create( &t->thread, b2ThreadStart, t );
++	return t;
++}
++
++void b2JoinThread( b2Thread* t )
++{
++	thrd_join( t->thread, NULL );
++	*t = (b2Thread){ 0 };
++	b2Free( t, sizeof( b2Thread ) );
++}
++
+ #else
+ 
+ // Fallbacks for unknown platforms

@@ -261,6 +261,10 @@ HEIC and AVIF ones, with `HEIF-ENC.EXE`, `HEIF-DEC.EXE` and its other programs. 
 |`\DEV`
 |TinyGL, the SDK's library for a subset of OpenGL drawn by the processor.
 
+|BOX2D
+|`\DEV`
+|Box2D, the SDK's library for physics in two dimensions.
+
 |SQLITE
 |`\APPS\BIN`
 |SQLite's shell, `SQLITE3`, which creates, queries and changes SQL databases in files. It is a program of its own, not

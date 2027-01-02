@@ -409,6 +409,9 @@ PhysicsFS, which reads directories and archives, such as games' data files, as o
 TinyGL::
 TinyGL, a subset of OpenGL that the processor draws, for 3D programs, in `\DEV`.
 
+Box2D::
+Box2D, physics in two dimensions for games, in `\DEV`.
+
 SDL_ttf 3::
 SDL_ttf, which draws text with TrueType and other fonts for SDL 3, and `SHOWFONT`, which shows a font's text, in
 `\DEV`. It needs SDL 3, FreeType and HarfBuzz.
