@@ -3624,15 +3624,6 @@ Wanted someday, not scheduled in any milestone.
       controller's drives, 1.86M on a 3.5" high density diskette, 3.68M on an extra-high density one and 1.52M on
       a 5.25" one, with its HELP topic's page and `/?`: `/XDF[:size]`, which formats and writes every track by its
       sectors' ID fields and builds the volume in memory (D597), unit tested
-- [ ] GEM's other applications on Sapphire: GEM Publisher 2.0, GEM Graph 2.0, GEM Draw 2.0 and GEM 1st Word Plus 2.0
-      (GEM Paint is recreated as Sapphire Paint in M34). First where their sources are: OpenGEM SDK Release 3
-      (`https://github.com/shanecoughlan/OpenGEM`, under `source/opengem-sdk-release-3`, "GEM APPLICATIONS AND SOURCE
-      CODE") may hold only some of them, or none, and others may be elsewhere, in Caldera's and Lineo's releases of GEM
-      or other archives. Then whether the license of each, thought to be the GPL, allows porting and distributing it,
-      from the files themselves; for those it does, each really ported to Sapphire (D251) and DOS64's API; those whose
-      sources are not found recreated clean-room as Sapphire Paint is, from watching them run and from decompilation
-      read only to learn what they do; as additional applications with their packages (D247), HELP topics and `/?`;
-      after Sapphire's milestone
 - [ ] A PDF reader on Sapphire: pages shown at any size, scrolled, turned and searched, their text selected and copied,
       the outline and the links followed, and printed; on a PDF library whose licence allows it, chosen then, as an
       additional application with its package (D247); after Sapphire's milestone. It reads DOCS.PKG's documentation
