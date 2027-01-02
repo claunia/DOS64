@@ -61,7 +61,7 @@ libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cj
     sdl3 sdl2_image sdl3_image
     sdl2_mixer sdl3_mixer sdl2_ttf sdl3_ttf
     sdl2_net sdl3_net physfs tinygl box2d
-    libnghttp2 libcurl)
+    libnghttp2 libcurl chipmunk2d)
 selected=()
 
 for argument in "$@"; do
@@ -242,6 +242,8 @@ want libnghttp2 && cmake+=('find_package(nghttp2 CONFIG REQUIRED)' 'add_executab
     'target_link_libraries(ng nghttp2::nghttp2_static)')
 want libcurl && cmake+=('find_package(CURL CONFIG REQUIRED)' 'add_executable(ct curltest.c)'
     'target_link_libraries(ct CURL::libcurl)')
+want chipmunk2d && cmake+=('find_package(Chipmunk CONFIG REQUIRED)' 'add_executable(cm chipmunktest.c)'
+    'target_link_libraries(cm Chipmunk::chipmunk)')
 want fluidsynth && cmake+=('find_package(FluidSynth CONFIG REQUIRED)' 'add_executable(fs fluidsynthtest.c)'
     'target_link_libraries(fs FluidSynth::libfluidsynth)')
 want libmt32emu && cmake+=('find_package(MT32Emu CONFIG REQUIRED)' 'add_executable(mt mt32test.c)'
@@ -449,6 +451,8 @@ want box2d && host+=('C:\TESTS\BOX2D > AUX' 'C:\TESTS\B2SUITE >& AUX') &&
     clang+=('CLANG -o B2.EXE BOX2DTEST.C -lbox2d -lm >& AUX' 'B2 > AUX') && built+=('B\B2 > AUX')
 want libnghttp2 && host+=('C:\TESTS\NGHTTP2 > AUX') &&
     clang+=('CLANG -o NG.EXE NGHTTP2.C -lnghttp2 >& AUX' 'NG > AUX') && built+=('B\NG > AUX')
+want chipmunk2d && host+=('C:\TESTS\CHIPMUNK >& AUX') &&
+    clang+=('CLANG -o CH.EXE CHIPMUNKTEST.C -lchipmunk -lm >& AUX' 'CH >& AUX') && built+=('B\CM >& AUX')
 want speexdsp && host+=('C:\TESTS\SPXTEST > AUX') &&
     clang+=('CLANG -o SX.EXE SPXTEST.C -lspeexdsp -lm >& AUX' 'SX > AUX') && built+=('B\SX > AUX')
 want fluidsynth && host+=('C:\TESTS\FSTEST C:\BZ\T.SF2 KEEP > AUX'
@@ -872,6 +876,7 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/nghttp2test/nghttp2test.c" ::/BZ/nghttp
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/curltest/curltest.c" ::/BZ/curltest.c
 want libcurl && mcopy -o -i "$boot@@1M" "$state/$name-certs/testca.pem" ::/BZ/CA.PEM
 want libcurl && mcopy -o -i "$boot@@1M" "$state/$name-certs/big.bin" ::/BZ/BIG.REF
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/chipmunktest/chipmunktest.c" ::/BZ/chipmunktest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl3test/sdl3test.c" ::/BZ/sdl3test.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl2imagetest/sdl2imagetest.c" ::/BZ/sdl2imagetest.c
 if want sdl2_image; then
@@ -1267,6 +1272,7 @@ want tinygl && check "and TinyGL's" LIB-HOST LIB-LIST '^tinygltest: ok'
 want tinygl && check "whose gears example builds from its documentation and runs" LIB-HOST LIB-LIST '^gears drew its frames'
 want box2d && check "and Box2D's" LIB-HOST LIB-LIST '^box2dtest: ok'
 want box2d && check "Box2D's own unit tests" LIB-HOST LIB-LIST '^All Box2D tests passed!'
+want chipmunk2d && check "and Chipmunk2D's" LIB-HOST LIB-LIST '^chipmunktest: ok'
 want libnghttp2 && check "and nghttp2's" LIB-HOST LIB-LIST '^nghttp2test: ok'
 want libcurl && check "and libcurl's" LIB-HOST LIB-LIST '^curltest: ok'
 want libcurl && check "curl says what it is" LIB-HOST LIB-LIST '^curl 8\.24\.0 .*pc-dos64'
@@ -1359,6 +1365,7 @@ want libxmp && check "and libxmp's" LIB-LIST LIB-CLANG '^ *LIBXMP '
 want physfs && check "and PhysicsFS's" LIB-LIST LIB-CLANG '^ *PHYSFS '
 want tinygl && check "and TinyGL's" LIB-LIST LIB-CLANG '^ *TINYGL '
 want box2d && check "and Box2D's" LIB-LIST LIB-CLANG '^ *BOX2D '
+want chipmunk2d && check "and Chipmunk2D's" LIB-LIST LIB-CLANG '^ *CHIPMUNK2D '
 want libnghttp2 && check "and nghttp2's" LIB-LIST LIB-CLANG '^ *LIBNGHTTP2 '
 want libcurl && check "and libcurl's" LIB-LIST LIB-CLANG '^ *LIBCURL '
 want speexdsp && check "and SpeexDSP's" LIB-LIST LIB-CLANG '^ *SPEEXDSP '
@@ -1414,6 +1421,7 @@ want libxmp && check "and libxmp" LIB-CLANG LIB-CMAKE '^xmptest: ok'
 want physfs && check "and PhysicsFS" LIB-CLANG LIB-CMAKE '^physfstest: ok'
 want tinygl && check "and TinyGL" LIB-CLANG LIB-CMAKE '^tinygltest: ok'
 want box2d && check "and Box2D" LIB-CLANG LIB-CMAKE '^box2dtest: ok'
+want chipmunk2d && check "and Chipmunk2D's" LIB-CLANG LIB-CMAKE '^chipmunktest: ok'
 want libnghttp2 && check "and nghttp2" LIB-CLANG LIB-CMAKE '^nghttp2test: ok'
 want libcurl && check "and libcurl's" LIB-CLANG LIB-CMAKE '^curltest: ok'
 want speexdsp && check "and SpeexDSP" LIB-CLANG LIB-CMAKE '^spxtest: ok'
@@ -1466,6 +1474,7 @@ want libxmp && check "and libxmp" LIB-CMAKE LIB-TAR '^xmptest: ok'
 want physfs && check "and PhysicsFS" LIB-CMAKE LIB-TAR '^physfstest: ok'
 want tinygl && check "and TinyGL" LIB-CMAKE LIB-TAR '^tinygltest: ok'
 want box2d && check "and Box2D" LIB-CMAKE LIB-TAR '^box2dtest: ok'
+want chipmunk2d && check "and Chipmunk2D's" LIB-CMAKE LIB-TAR '^chipmunktest: ok'
 want libnghttp2 && check "and nghttp2" LIB-CMAKE LIB-TAR '^nghttp2test: ok'
 want libcurl && check "and libcurl's" LIB-CMAKE LIB-TAR '^curltest: ok'
 want speexdsp && check "and SpeexDSP" LIB-CMAKE LIB-TAR '^spxtest: ok'
@@ -1657,6 +1666,7 @@ want physfs && expect "and PhysicsFS" has with DEV/LIB/libphysfs.a
 want physfs && expect "and test_physfs" has with DEV/BIN/TEST_PHYSFS.EXE
 want tinygl && expect "and TinyGL" has with DEV/LIB/libTinyGL.a
 want box2d && expect "and Box2D" has with DEV/LIB/libbox2d.a
+want chipmunk2d && expect "and Chipmunk2D" has with DEV/LIB/libchipmunk.a
 want libnghttp2 && expect "and nghttp2" has with DEV/LIB/libnghttp2.a
 want libcurl && expect "and libcurl" has with DEV/LIB/libcurl.a
 want libcurl && expect "and CURL.EXE" has with APPS/BIN/CURL.EXE

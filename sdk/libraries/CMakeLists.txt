@@ -1033,6 +1033,24 @@ dos64_add_sdk_library(LIBCURL "${DESTINATION}"
                                  -DENABLE_CURL_MANUAL=OFF
                       DOCS ${docs_libcurl})
 
+set(docs_chipmunk2d README.textile VERSION.txt doc-src/chipmunk-docs.textile)
+list(TRANSFORM docs_chipmunk2d PREPEND "${PROJECT_SOURCE_DIR}/third_party/chipmunk2d/")
+
+# Chipmunk2D, 2D physics for games, by this project's CMake build, on a copy of the release with DOS64's patch. Its
+# demos, which draw with OpenGL, are not built.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/chipmunk2d")
+set(DIRECTORIES LICENSE.txt include src)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/chipmunk2d/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/chipmunk2d/source")
+file(GLOB patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+dos64_add_sdk_library(CHIPMUNK2D "${CMAKE_CURRENT_SOURCE_DIR}/chipmunk2d"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/chipmunk2d/LICENSE.txt"
+                      CMAKE_ARGS "-DCHIPMUNK_SOURCE=${DESTINATION}"
+                      DOCS ${docs_chipmunk2d})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

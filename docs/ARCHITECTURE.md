@@ -16375,3 +16375,12 @@ the systems DOS64 stands beside. Both are now `DOS64_SOCKET_MAX`, 2048. The tabl
 connection's 512 KiB of buffers come from the heap when it is made, go back when only TIME-WAIT is left, and a
 connection that finds no memory is refused. Searches of the connection table stop at the highest slot ever used.
 `DOS64_SYS_NET_POLL` takes as many sockets as there are, from the heap past 64. The 16 UDP ports are as before.
+
+### D592: Chipmunk2D is a library package of its own, built by DOS64's project
+
+The package `CHIPMUNK2D` is Chipmunk2D 7.0.3, its own package beside `BOX2D` (D533). Upstream's build installs nothing
+`find_package()` can use, so `sdk/libraries/chipmunk2d` builds the same sources with the same options and installs a
+package, `Chipmunk::chipmunk`. Upstream's `-ffast-math` is left out: with it a step never ends, as Clang then assumes
+there are no infinities, which Chipmunk uses. Clang's blocks are left out, as DOS64 has no runtime for them. `cpHastySpace`, written
+with POSIX and Windows threads, has DOS64's on C11's beside them. Its demos, which draw with OpenGL, are not built, and
+upstream has no tests: DOS64's program tests the library.

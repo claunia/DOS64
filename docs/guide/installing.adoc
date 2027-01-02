@@ -412,6 +412,9 @@ TinyGL, a subset of OpenGL that the processor draws, for 3D programs, in `\DEV`.
 Box2D::
 Box2D, physics in two dimensions for games, in `\DEV`.
 
+Chipmunk2D::
+Chipmunk2D, another library of physics in two dimensions for games, in `\DEV`.
+
 nghttp2::
 nghttp2, which speaks HTTP/2, in `\DEV`.
 

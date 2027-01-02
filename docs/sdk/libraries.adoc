@@ -1051,3 +1051,20 @@ file of its own; one the user accepted for a server is taken too, as `dos64_tls_
 meanwhile.
 * There is no `curl_multi_fdset()`: wait with `curl_multi_poll()` or `curl_multi_wait()`.
 * Unix sockets, SCP, SFTP, LDAP, internationalized domain names and the public suffix list are not built in.
+
+=== Chipmunk2D
+
+[horizontal.entry,labelwidth=18]
+Package:: CHIPMUNK2D
+Version:: 7.0.3
+Licence:: MIT
+Headers:: `<chipmunk/chipmunk.h>`, and `<chipmunk/cpHastySpace.h>` for the threaded solver.
+Linking:: In CMake, `find_package(Chipmunk CONFIG)` and its `Chipmunk::chipmunk` target. With Clang, `-lchipmunk -lm`.
+Programs:: None.
+Manual:: In `\DEV\DOCS\CHIPMUNK2D`: `chipmunk-docs.textile`.
+On DOS64::
+* `cpFloat` is `double`. The library's messages and failed assertions go to standard error.
+* Compile a program that hands the library infinite values, as for a static body, without `-ffast-math`.
+* `cpHastySpace` solves on up to two threads, which DOS64 runs one at a time on one processor: it makes a step no
+faster.
+* The functions that take Clang's blocks, whose names end in `_b`, are not there.

@@ -400,6 +400,10 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(curltest "${PROJECT_SOURCE_DIR}/tests/sdk/curltest" CURLTEST.EXE LIBRARIES LIBCURL)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/curltest/CURLTEST.EXE" DESTINATION TESTS/CURLTEST.EXE
                      DEPENDS sdk-program-curltest)
+    dos64_add_sdk_program(chipmunktest "${PROJECT_SOURCE_DIR}/tests/sdk/chipmunktest" CHIPMUNK.EXE
+                          LIBRARIES CHIPMUNK2D)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/chipmunktest/CHIPMUNK.EXE" DESTINATION TESTS/CHIPMUNK.EXE
+                     DEPENDS sdk-program-chipmunktest)
     dos64_add_sdk_program(sdl3ttftest "${PROJECT_SOURCE_DIR}/tests/sdk/sdl3ttftest" SDL3TTF.EXE
                           LIBRARIES SDL3 SDL3_TTF)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sdl3ttftest/SDL3TTF.EXE" DESTINATION TESTS/SDL3TTF.EXE

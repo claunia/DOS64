@@ -1,0 +1,221 @@
+Chipmunk2D on DOS64
+
+cpHastySpace, the solver on several threads, is written with POSIX threads and has its own for Windows; this adds
+DOS64's beside them, on C11's threads, whose waits each name what they wait for, as DOS64's threads take turns.
+chipmunk.h takes alloca() from the compiler, as there is no <alloca.h>.
+
+diff --git a/include/chipmunk/chipmunk.h b/include/chipmunk/chipmunk.h
+index d98ba7e..5396d11 100644
+--- a/include/chipmunk/chipmunk.h
++++ b/include/chipmunk/chipmunk.h
+@@ -30,6 +30,9 @@
+ 		#include <malloc.h>
+ 	#elif defined(__FreeBSD__)
+ 		/* already included in <stdlib.h> */
++	#elif defined(__DOS64__)
++		// ISO C has no <alloca.h>, and DOS64's SDK neither: the compiler's own.
++		#define alloca __builtin_alloca
+ 	#else
+ 		#include <alloca.h>
+ 	#endif
+diff --git a/src/cpHastySpace.c b/src/cpHastySpace.c
+index 8dca425..3c91687 100644
+--- a/src/cpHastySpace.c
++++ b/src/cpHastySpace.c
+@@ -7,7 +7,9 @@
+ //TODO: Move all the thread stuff to another file
+ 
+ //#include <sys/param.h >
+-#ifndef _WIN32
++#ifdef __DOS64__
++#include <threads.h>
++#elif !defined(_WIN32)
+ #include <sys/sysctl.h>
+ #include <pthread.h>
+ #else
+@@ -381,7 +383,13 @@ cpArbiterApplyImpulse_NEON(cpArbiter *arb)
+ #define MAX_THREADS 2
+ 
+ struct ThreadContext {
++#ifdef __DOS64__
++	thrd_t thread;
++	// The last work taken, so that none is taken twice nor missed.
++	unsigned long seen;
++#else
+ 	pthread_t thread;
++#endif
+ 	cpHastySpace *space;
+ 	unsigned long thread_num;
+ };
+@@ -400,8 +408,16 @@ struct cpHastySpace {
+ 	// Number of constraints (plus contacts) that must exist per step to start the worker threads.
+ 	unsigned long constraint_count_threshold;
+ 	
++#ifdef __DOS64__
++	mtx_t mutex;
++	cnd_t cond_work, cond_resume;
++	
++	// Counts the pieces of work given to the workers.
++	unsigned long generation;
++#else
+ 	pthread_mutex_t mutex;
+ 	pthread_cond_t cond_work, cond_resume;
++#endif
+ 	
+ 	// Work function to invoke.
+ 	cpHastySpaceWorkFunction work;
+@@ -409,6 +425,59 @@ struct cpHastySpace {
+ 	struct ThreadContext workers[MAX_THREADS - 1];
+ };
+ 
++#ifdef __DOS64__
++
++// DOS64's threads take turns: a worker runs when the others wait, so each wait says what it waits for.
++static int
++WorkerThreadLoop(void *argument)
++{
++	struct ThreadContext *context = argument;
++	cpHastySpace *hasty = context->space;
++	
++	mtx_lock(&hasty->mutex);
++	for(;;){
++		while(hasty->generation == context->seen) cnd_wait(&hasty->cond_work, &hasty->mutex);
++		context->seen = hasty->generation;
++		
++		cpHastySpaceWorkFunction func = hasty->work;
++		if(!func) break;
++		
++		unsigned long num_threads = hasty->num_threads;
++		mtx_unlock(&hasty->mutex);
++		func(&hasty->space, context->thread_num, num_threads);
++		mtx_lock(&hasty->mutex);
++		
++		if(--hasty->num_working == 0) cnd_signal(&hasty->cond_resume);
++	}
++	mtx_unlock(&hasty->mutex);
++	
++	return 0;
++}
++
++static void
++RunWorkers(cpHastySpace *hasty, cpHastySpaceWorkFunction func)
++{
++	if(hasty->num_threads > 1){
++		mtx_lock(&hasty->mutex);
++		hasty->num_working = hasty->num_threads - 1;
++		hasty->work = func;
++		hasty->generation++;
++		cnd_broadcast(&hasty->cond_work);
++		mtx_unlock(&hasty->mutex);
++		
++		func((cpSpace *)hasty, 0, hasty->num_threads);
++		
++		mtx_lock(&hasty->mutex);
++		while(hasty->num_working > 0) cnd_wait(&hasty->cond_resume, &hasty->mutex);
++		hasty->work = NULL;
++		mtx_unlock(&hasty->mutex);
++	} else {
++		func((cpSpace *)hasty, 0, hasty->num_threads);
++	}
++}
++
++#else
++
+ static void *
+ WorkerThreadLoop(struct ThreadContext *context)
+ {
+@@ -462,6 +531,8 @@ RunWorkers(cpHastySpace *hasty, cpHastySpaceWorkFunction func)
+ 	hasty->work = NULL;
+ }
+ 
++#endif
++
+ static void
+ Solver(cpSpace *space, unsigned long worker, unsigned long worker_count)
+ {
+@@ -493,6 +564,17 @@ Solver(cpSpace *space, unsigned long worker, unsigned long worker_count)
+ static void
+ HaltThreads(cpHastySpace *hasty)
+ {
++#ifdef __DOS64__
++	mtx_lock(&hasty->mutex);
++	hasty->work = NULL; // NULL work function means break and exit
++	hasty->generation++;
++	cnd_broadcast(&hasty->cond_work);
++	mtx_unlock(&hasty->mutex);
++	
++	for(unsigned long i=0; i+1<hasty->num_threads; i++){
++		thrd_join(hasty->workers[i].thread, NULL);
++	}
++#else
+ 	pthread_mutex_t *mutex = &hasty->mutex;
+ 	pthread_mutex_lock(mutex); {
+ 		hasty->work = NULL; // NULL work function means break and exit
+@@ -502,6 +584,7 @@ HaltThreads(cpHastySpace *hasty)
+ 	for(unsigned long i=0; i<(hasty->num_threads-1); i++){
+ 		pthread_join(hasty->workers[i].thread, NULL);
+ 	}
++#endif
+ }
+ 
+ void
+@@ -528,6 +611,19 @@ cpHastySpaceSetThreads(cpSpace *space, unsigned long threads)
+ 	hasty->num_threads = (threads < MAX_THREADS ? threads : MAX_THREADS);
+ 	hasty->num_working = hasty->num_threads - 1;
+ 	
++#ifdef __DOS64__
++	// A worker takes the work given after this, whenever it first runs.
++	for(unsigned long i=0; i+1<hasty->num_threads; i++){
++		hasty->workers[i].space = hasty;
++		hasty->workers[i].thread_num = i + 1;
++		hasty->workers[i].seen = hasty->generation;
++		
++		// With no memory for a thread, the space steps with those it has.
++		if(thrd_create(&hasty->workers[i].thread, WorkerThreadLoop, &hasty->workers[i]) != thrd_success){
++			hasty->num_threads = i + 1;
++		}
++	}
++#else
+ 	// Create the worker threads and wait for them to signal ready.
+ 	if(hasty->num_working > 0){
+ 		pthread_mutex_lock(&hasty->mutex);
+@@ -541,6 +637,7 @@ cpHastySpaceSetThreads(cpSpace *space, unsigned long threads)
+ 		pthread_cond_wait(&hasty->cond_resume, &hasty->mutex);
+ 		pthread_mutex_unlock(&hasty->mutex);
+ 	}
++#endif
+ }
+ 
+ unsigned long
+@@ -557,9 +654,15 @@ cpHastySpaceNew(void)
+ 	cpHastySpace *hasty = (cpHastySpace *)cpcalloc(1, sizeof(cpHastySpace));
+ 	cpSpaceInit((cpSpace *)hasty);
+ 	
++#ifdef __DOS64__
++	mtx_init(&hasty->mutex, mtx_plain);
++	cnd_init(&hasty->cond_work);
++	cnd_init(&hasty->cond_resume);
++#else
+ 	pthread_mutex_init(&hasty->mutex, NULL);
+ 	pthread_cond_init(&hasty->cond_work, NULL);
+ 	pthread_cond_init(&hasty->cond_resume, NULL);
++#endif
+ 	
+ 	// TODO magic number, should test this more thoroughly.
+ 	hasty->constraint_count_threshold = 50;
+@@ -578,9 +681,15 @@ cpHastySpaceFree(cpSpace *space)
+ 	
+ 	HaltThreads(hasty);
+ 	
++#ifdef __DOS64__
++	mtx_destroy(&hasty->mutex);
++	cnd_destroy(&hasty->cond_work);
++	cnd_destroy(&hasty->cond_resume);
++#else
+ 	pthread_mutex_destroy(&hasty->mutex);
+ 	pthread_cond_destroy(&hasty->cond_work);
+ 	pthread_cond_destroy(&hasty->cond_resume);
++#endif
+ 	
+ 	cpSpaceFree(space);
+ }

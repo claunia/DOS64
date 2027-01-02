@@ -140,6 +140,7 @@ PKG does, and records so that PKG can upgrade and remove them:
                  in \DEV.
   TINYGL         TinyGL, a subset of OpenGL drawn by the processor, in \DEV.
   BOX2D          Box2D, physics in two dimensions for games, in \DEV.
+  CHIPMUNK2D     Chipmunk2D, physics in two dimensions for games, in \DEV.
   LIBNGHTTP2     nghttp2, HTTP/2, in \DEV.
   LIBCURL        libcurl, transfers by URL, in \DEV, with LIBNGHTTP2
                  and BROTLI.

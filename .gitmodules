@@ -244,3 +244,7 @@
 	path = third_party/nghttp2
 	url = https://github.com/nghttp2/nghttp2.git
 	shallow = true
+[submodule "third_party/chipmunk2d"]
+	path = third_party/chipmunk2d
+	url = https://github.com/slembcke/Chipmunk2D.git
+	shallow = true
