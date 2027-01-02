@@ -32,6 +32,8 @@
 
 #include <dos64.h>
 
+#include "SDL_hints.h"
+
 #include "SDL_dos64video.h"
 #include "events/SDL_events_c.h"
 #include "events/SDL_keyboard_c.h"
@@ -93,6 +95,17 @@ static SDL_Cursor *shown_cursor  = NULL;
 static SDL_Rect   drawn;          // Where the cursor was last drawn, in the window.
 static char       typed[8];       // A character's UTF-8 bytes, which come one key event each.
 static int        typed_length = 0;
+
+static volatile SDL_bool broken = SDL_FALSE;  // Ctrl+Break was pressed.
+static int64_t       previous_break_handler = 0;
+
+/* DOS64 takes Ctrl+Break for itself and would end the program, leaving the screen as it is: the program is asked to
+ * end instead, as SDL's signal handlers ask it elsewhere. */
+static int on_break(void)
+{
+    broken = SDL_TRUE;
+    return 1;
+}
 
 static SDL_Scancode scancode_of(Uint8 key)
 {
@@ -225,11 +238,9 @@ static void key_events(const dos64_key_event *events, int count)
                 SDL_SendKeyboardKey(pressed ? SDL_PRESSED : SDL_RELEASED, scancode);
             }
 
-            // Alt+F4 closes the window, and Ctrl+Break asks the program to end, as on Windows.
+            // Alt+F4 closes the window, as on Windows.
             if (pressed && window && scancode == SDL_SCANCODE_F4 && (event->shifts & DOS64_KEY_ALT)) {
                 SDL_SendWindowEvent(window, SDL_WINDOWEVENT_CLOSE, 0, 0);
-            } else if (pressed && scancode == SDL_SCANCODE_PAUSE && (event->shifts & DOS64_KEY_CTRL)) {
-                SDL_SendQuit();
             }
         }
 
@@ -254,6 +265,11 @@ void SDL_DOS64_StartInput(void)
     }
 
     keyboard_taken = SDL_TRUE;
+
+    if (!SDL_GetHintBoolean(SDL_HINT_NO_SIGNAL_HANDLERS, SDL_FALSE)) {
+        previous_break_handler = dos64_set_handler(DOS64_HANDLER_CTRL_C, (void *)on_break);
+    }
+
     typed_length   = 0;
 
     if (locks >= 0) {
@@ -267,6 +283,8 @@ void SDL_DOS64_StopInput(void)
     if (keyboard_taken) {
         dos64_keyboard_raw(DOS64_KEYBOARD_MODE_NORMAL);
         dos64_console_flush();  // What was typed at the program is not for the next one.
+        dos64_set_handler(DOS64_HANDLER_CTRL_C, (void *)previous_break_handler);
+        previous_break_handler = 0;
         keyboard_taken = SDL_FALSE;
     }
 }
@@ -391,6 +409,11 @@ void SDL_DOS64_PumpInput(void)
     }
 
     mouse_events();
+
+    if (broken) {
+        broken = SDL_FALSE;
+        SDL_SendQuit();
+    }
 }
 
 static SDL_Cursor *create_cursor(SDL_Surface *surface, int hot_x, int hot_y)

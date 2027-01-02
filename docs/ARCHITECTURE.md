@@ -16141,6 +16141,8 @@ SDL include it and names DOS64 where upstream's files name each platform.
   kept, so a display mode is only a size. It maps the screen each time it sets the mode, as leaving it unmaps it.
 - **Keys are DOS64's press and release events**, with the UTF-8 they type. DOS64 does not tell a program what its layout
   puts on each key, so SDL's keymap learns it from the keys pressed alone.
+- **Ctrl+Break is DOS64's break,** which would end the program and leave its picture on the screen: the driver takes it
+  with a Ctrl+C handler and asks the program to end, unless `SDL_HINT_NO_SIGNAL_HANDLERS` is set.
 - **Audio streams do not wait:** SDL's audio thread sleeps while one has no room, so that the program runs.
 - **Joysticks are DOS64's,** and the driver maps Xbox controllers itself, as DOS64 gives their buttons in an order of
   its own.
