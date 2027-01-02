@@ -643,6 +643,16 @@ dos64_add_sdk_library(LIBXMP "${DESTINATION}"
                       CMAKE_ARGS -DBUILD_SHARED=OFF -DLIBXMP_DOCS=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
                       DOCS ${docs_libxmp})
 
+set(docs_speexdsp
+    README ChangeLog doc/manual.pdf)
+list(TRANSFORM docs_speexdsp PREPEND "${PROJECT_SOURCE_DIR}/third_party/speexdsp/")
+
+# SpeexDSP, for resampling, echo cancelling and noise suppression, by a CMake project of DOS64's.
+dos64_add_sdk_library(SPEEXDSP "${CMAKE_CURRENT_SOURCE_DIR}/speexdsp"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/speexdsp/COPYING"
+                      CMAKE_ARGS "-DSPEEXDSP_SOURCE=${PROJECT_SOURCE_DIR}/third_party/speexdsp"
+                      DOCS ${docs_speexdsp})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

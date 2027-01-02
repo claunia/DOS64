@@ -56,7 +56,7 @@ log="$state/$name.log"
 libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cjson inih
     pdcurses libpng giflib libwebp libjpeg
     libdav1d libaom libde265 libkvazaar libavif libheif libsqlite libxml2 minizip
-    freetype harfbuzz libogg libvorbis libflac libopus opusfile dr_libs libxmp)
+    freetype harfbuzz libogg libvorbis libflac libopus opusfile dr_libs libxmp speexdsp)
 selected=()
 
 for argument in "$@"; do
@@ -225,6 +225,8 @@ want dr_libs && cmake+=('find_package(dr_libs CONFIG REQUIRED)' 'add_executable(
     'target_link_libraries(dr dr_libs::dr_libs)')
 want libxmp && cmake+=('find_package(libxmp CONFIG REQUIRED)' 'add_executable(xm xmptest.c)'
     'target_link_libraries(xm libxmp::xmp_static)')
+want speexdsp && cmake+=('find_package(SpeexDSP CONFIG REQUIRED)' 'add_executable(sx spxtest.c)'
+    'target_link_libraries(sx SpeexDSP::speexdsp)')
 want minizip && cmake+=('find_package(minizip REQUIRED)' 'add_executable(mz mztest.c)'
     'target_link_libraries(mz MINIZIP::minizip)')
 want liblzma && cmake+=('find_package(LibLZMA REQUIRED)' 'add_executable(lz lzmatest.c)'
@@ -391,6 +393,8 @@ want dr_libs && host+=('C:\TESTS\DRTEST > AUX') &&
     clang+=('CLANG -o DR.EXE DRTEST.C -lm >& AUX' 'DR > AUX') && built+=('B\DR > AUX')
 want libxmp && host+=('C:\TESTS\XMPTEST T.XM T.ITZ T.FCH > AUX') &&
     clang+=('CLANG -o XM.EXE XMPTEST.C -lxmp -lm >& AUX' 'XM T.XM T.ITZ T.FCH > AUX') && built+=('B\XM T.FCH > AUX')
+want speexdsp && host+=('C:\TESTS\SPXTEST > AUX') &&
+    clang+=('CLANG -o SX.EXE SPXTEST.C -lspeexdsp -lm >& AUX' 'SX > AUX') && built+=('B\SX > AUX')
 want minizip && host+=('C:\TESTS\MZTEST KEEP > AUX') &&
     clang+=('MD MZ'
         'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz >& AUX'
@@ -659,6 +663,7 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/vorbistest/vorbistest.c" ::/BZ/vorbiste
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/flactest/flactest.cpp" ::/BZ/flactest.cpp
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/optest/optest.c" ::/BZ/optest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/xmptest/xmptest.c" ::/BZ/xmptest.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/spxtest/spxtest.c" ::/BZ/spxtest.c
 mcopy -o -i "$boot@@1M" "$root/third_party/libxmp/test/test.xm" ::/BZ/T.XM
 mcopy -o -i "$boot@@1M" "$root/third_party/libxmp/test/test.itz" ::/BZ/T.ITZ
 mcopy -o -i "$boot@@1M" "$root/third_party/libxmp/test-dev/data/lowtheme.fuchs" ::/BZ/T.FCH
@@ -1003,6 +1008,7 @@ want opusfile && check "and opusfile's" LIB-HOST LIB-LIST '^optest: ok'
 want dr_libs && check "and dr_libs'" LIB-HOST LIB-LIST '^drtest: ok'
 want libxmp && check "and libxmp's" LIB-HOST LIB-LIST '^xmptest: ok'
 want libxmp && check "libxmp unpacks a ProWizard module" LIB-HOST LIB-LIST '^xmptest: T.FCH: 4 channels, .*Fuchs'
+want speexdsp && check "and SpeexDSP's" LIB-HOST LIB-LIST '^spxtest: ok'
 want minizip && check "and minizip-ng's" LIB-HOST LIB-LIST '^mztest: ok'
 want minizip && check "MINIZIP.EXE extracts what it archived" LIB-HOST LIB-LIST '^minizip extracts what it archived'
 want minizip && check "and with AES a wildcard's files" LIB-HOST LIB-LIST '^and with AES'
@@ -1039,6 +1045,7 @@ want libopus && check "and libopus's" LIB-LIST LIB-CLANG '^ *LIBOPUS '
 want opusfile && check "and opusfile's" LIB-LIST LIB-CLANG '^ *OPUSFILE '
 want dr_libs && check "and dr_libs'" LIB-LIST LIB-CLANG '^ *DR_LIBS '
 want libxmp && check "and libxmp's" LIB-LIST LIB-CLANG '^ *LIBXMP '
+want speexdsp && check "and SpeexDSP's" LIB-LIST LIB-CLANG '^ *SPEEXDSP '
 want minizip && check "and minizip-ng's" LIB-LIST LIB-CLANG '^ *MINIZIP '
 want libbz2 && check "the package is installed" LIB-LIST LIB-CLANG '^ *LIBBZ2 '
 want libbz2 && check "the header is the library's" LIB-LIST LIB-CLANG 'BZLIB\.H.*LIBBZ2|LIBBZ2.*BZLIB\.H'
@@ -1076,6 +1083,7 @@ want libflac && check "and libFLAC" LIB-CLANG LIB-CMAKE '^flactest: ok'
 want opusfile && check "and opusfile" LIB-CLANG LIB-CMAKE '^optest: ok'
 want dr_libs && check "and dr_libs" LIB-CLANG LIB-CMAKE '^drtest: ok'
 want libxmp && check "and libxmp" LIB-CLANG LIB-CMAKE '^xmptest: ok'
+want speexdsp && check "and SpeexDSP" LIB-CLANG LIB-CMAKE '^spxtest: ok'
 want minizip && check "and minizip-ng" LIB-CLANG LIB-CMAKE '^mztest: ok'
 want libbz2 && check "CMake finds it" LIB-CMAKE LIB-TAR '^bz2test: ok'
 want zlib-ng && check "and zlib-ng" LIB-CMAKE LIB-TAR '^zngtest: ok'
@@ -1110,6 +1118,7 @@ want libflac && check "and libFLAC" LIB-CMAKE LIB-TAR '^flactest: ok'
 want opusfile && check "and opusfile" LIB-CMAKE LIB-TAR '^optest: ok'
 want dr_libs && check "and dr_libs" LIB-CMAKE LIB-TAR '^drtest: ok'
 want libxmp && check "and libxmp" LIB-CMAKE LIB-TAR '^xmptest: ok'
+want speexdsp && check "and SpeexDSP" LIB-CMAKE LIB-TAR '^spxtest: ok'
 want minizip && check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-TAR '^mztest: ok'
 want libarchive && check "CMake lists libarchive's archive" LIB-TAR LIB-DEBUG '^SRC/READONLY\.TXT'
 want libarchive && check "and extracts its own" LIB-TAR LIB-DEBUG '^CMake extracts the same'
@@ -1277,6 +1286,7 @@ want libopus && expect "and libopus" has with DEV/LIB/libopus.a
 want opusfile && expect "and opusfile" has with DEV/LIB/libopusfile.a
 want dr_libs && expect "and dr_libs" has with DEV/INCLUDE/dr_flac.h
 want libxmp && expect "and libxmp" has with DEV/LIB/libxmp.a
+want speexdsp && expect "and SpeexDSP" has with DEV/LIB/libspeexdsp.a
 want minizip && expect "and minizip-ng" has with DEV/LIB/libminizip.a
 want minizip && expect "and MINIZIP.EXE" has with DEV/BIN/MINIZIP.EXE
 want libsqlite && expect "and SQLite" has with DEV/LIB/libsqlite3.a

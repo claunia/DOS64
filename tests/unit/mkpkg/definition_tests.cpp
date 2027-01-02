@@ -192,7 +192,7 @@ TEST(MkpkgDefinition, RepositoryDefinitions)
          "LIBOGG", "LIBVORBIS",
          "LIBFLAC", "FLAC",
          "LIBOPUS", "OPUSFILE",
-         "DR_LIBS", "LIBXMP"})
+         "DR_LIBS", "LIBXMP", "SPEEXDSP"})
     {
         std::ifstream     in(std::string(DOS64_SOURCE_DIR) + "/packages/" + name + ".INI");
         std::stringstream text;

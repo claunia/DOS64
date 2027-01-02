@@ -343,6 +343,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(xmptest "${PROJECT_SOURCE_DIR}/tests/sdk/xmptest" XMPTEST.EXE LIBRARIES LIBXMP)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/xmptest/XMPTEST.EXE"
                      DESTINATION TESTS/XMPTEST.EXE DEPENDS sdk-program-xmptest)
+    dos64_add_sdk_program(spxtest "${PROJECT_SOURCE_DIR}/tests/sdk/spxtest" SPXTEST.EXE LIBRARIES SPEEXDSP)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/spxtest/SPXTEST.EXE"
+                     DESTINATION TESTS/SPXTEST.EXE DEPENDS sdk-program-spxtest)
     dos64_add_sdk_program(mztest "${PROJECT_SOURCE_DIR}/tests/sdk/mztest" MZTEST.EXE LIBRARIES MINIZIP)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mztest/MZTEST.EXE" DESTINATION TESTS/MZTEST.EXE
                      DEPENDS sdk-program-mztest)

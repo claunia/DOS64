@@ -201,6 +201,10 @@ HEIC and AVIF ones, with `HEIF-ENC.EXE`, `HEIF-DEC.EXE` and its other programs. 
 |`\DEV`
 |libxmp, the SDK's library that plays MOD, S3M, XM, IT and other tracker modules.
 
+|SPEEXDSP
+|`\DEV`
+|SpeexDSP, the SDK's library that resamples sound, cancels echoes and suppresses noise.
+
 |SQLITE
 |`\APPS\BIN`
 |SQLite's shell, `SQLITE3`, which creates, queries and changes SQL databases in files. It is a program of its own, not

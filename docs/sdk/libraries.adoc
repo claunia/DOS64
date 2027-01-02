@@ -668,3 +668,17 @@ Manual:: In `\DEV\DOCS\LIBXMP`, with the reference and examples.
 On DOS64:: It loads and renders modules, packed ones too, but does not play them: a program gives the samples to DOS64's
 audio calls. ProWizard formats are unpacked through a file in the directory `TEMP` or `TMP` names. Modules in MO3 and
 RAR files, which other systems unpack by running `unmo3` and `unrar`, are not loaded.
+
+=== SpeexDSP
+
+[horizontal.entry,labelwidth=18]
+Package:: SPEEXDSP
+Version:: 1.2.1
+Licence:: BSD-3-Clause
+Headers:: `<speex/speex_resampler.h>`, `<speex/speex_echo.h>`, `<speex/speex_preprocess.h>`, `<speex/speex_jitter.h>` and
+`<speex/speex_buffer.h>`.
+Linking:: `-lspeexdsp -lm`; in CMake, `find_package(SpeexDSP CONFIG)` and its `SpeexDSP::speexdsp` target; or
+pkg-config's `speexdsp`.
+Manual:: In `\DEV\DOCS\SPEEXDSP`, and the comments in each header.
+On DOS64:: The whole library is there, in floating point with its SSE code. It works on samples in memory: a program
+takes them from DOS64's audio calls or from files.
