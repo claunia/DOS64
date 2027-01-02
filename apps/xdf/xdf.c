@@ -23,8 +23,9 @@
  *     XDF [/U]
  *
  * PC-DOS 7's XDF.COM stayed resident to read XDF disks through INT 13h; DOS64's floppy controller driver reads them
- * itself (D228), so XDF only turns that on and off. XDF disks are those of 1.52 MB on 5.25" high density disks and of
- * 1.86 MB on 3.5" ones, in the floppy controller's drives: USB floppy drives cannot read them.
+ * itself (D228), so XDF only turns that on and off. XDF disks are those of 1.52 MB on 5.25" high density disks, of
+ * 1.86 MB on 3.5" ones and of 3.68 MB on 3.5" extra-high density ones, in the floppy controller's drives: USB floppy
+ * drives cannot read them.
  */
 
 #include <ctype.h>
@@ -38,8 +39,9 @@ static void usage(void)
     printf("Lets programs use the files of eXtended Density Format (XDF) diskettes.\n\n"
            "XDF [/U]\n\n"
            "  /U   Turns XDF support off again.\n\n"
-           "XDF diskettes hold 1.86 MB on 3.5\" high density diskettes and 1.52 MB on\n"
-           "5.25\" ones, in the floppy controller's drives.\n");
+           "XDF diskettes hold 1.86 MB on 3.5\" high density diskettes, 3.68 MB on 3.5\"\n"
+           "extra-high density ones and 1.52 MB on 5.25\" ones, in the floppy\n"
+           "controller's drives.\n");
 }
 
 int main(int argc, char **argv)
