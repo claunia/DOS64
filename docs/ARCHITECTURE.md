@@ -16139,3 +16139,5 @@ SDL include it and names DOS64 where upstream's files name each platform.
 - **No run-time loading:** the dynamic API is off and `SDL_LoadObject()` fails, as DOS64 has no shared libraries.
 - **The video driver draws on the display itself**, in DOS64's native mode: one window at a time, scaled with its shape
   kept, so a display mode is only a size. It maps the screen each time it sets the mode, as leaving it unmaps it.
+- **Keys are DOS64's press and release events**, with the UTF-8 they type. DOS64 does not tell a program what its layout
+  puts on each key, so SDL's keymap learns it from the keys pressed alone.

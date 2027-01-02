@@ -47,7 +47,7 @@ endif()
 
 if(SDL_VIDEO)
   set(SDL_VIDEO_DRIVER_DOS64 1)
-  list(APPEND SOURCE_FILES "${SDL_DOS64_DIR}/SDL_dos64video.c")
+  list(APPEND SOURCE_FILES "${SDL_DOS64_DIR}/SDL_dos64events.c" "${SDL_DOS64_DIR}/SDL_dos64video.c")
   # With SDL's own dummy driver, which programs can ask for.
   file(GLOB DOS64_OTHER_VIDEO_SOURCES "${SDL2_SOURCE_DIR}/src/video/dummy/*.c")
   list(APPEND SOURCE_FILES ${DOS64_OTHER_VIDEO_SOURCES})

@@ -3770,7 +3770,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
       SDK's sysroot, with CMake package files so that `find_package(SDL2)` works (D571)
   - [x] The package `SDL2`: threads, synchronization, timers, files, battery status, and SDL's software parts
   - [x] Video on the display itself, with the software renderer
-  - [ ] Keyboard and mouse
+  - [x] Keyboard and mouse
   - [ ] Audio, played and recorded
   - [ ] Joysticks and gamepads
   - [ ] A sample program

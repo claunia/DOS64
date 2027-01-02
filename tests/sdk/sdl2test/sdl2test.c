@@ -264,9 +264,67 @@ static int pictures(void)
     return 0;
 }
 
-int main(void)
+/** Logs the events of a window until Escape or a request to end, for a person or a scenario to check. */
+static int input(void)
+{
+    SDL_Event event;
+    SDL_bool  done = SDL_FALSE;
+
+    CHECK(SDL_Init(SDL_INIT_VIDEO) == 0);
+
+    SDL_Window *window = SDL_CreateWindow("sdl2test", 0, 0, 320, 200, 0);
+
+    CHECK(window);
+    CHECK(SDL_FillRect(SDL_GetWindowSurface(window), NULL, 0x404080) == 0 && SDL_UpdateWindowSurface(window) == 0);
+    puts("sdl2test: ready");
+    fflush(stdout);
+
+    while(!done && SDL_WaitEvent(&event))
+    {
+        switch(event.type)
+        {
+            case SDL_KEYDOWN:
+            case SDL_KEYUP:
+                printf("key %s %s %s%s\n", event.type == SDL_KEYDOWN ? "down" : "up",
+                       SDL_GetScancodeName(event.key.keysym.scancode), SDL_GetKeyName(event.key.keysym.sym),
+                       event.key.repeat ? " repeated" : "");
+                done = event.type == SDL_KEYUP && event.key.keysym.sym == SDLK_ESCAPE;
+                break;
+            case SDL_TEXTINPUT:
+                printf("text %s\n", event.text.text);
+                break;
+            case SDL_MOUSEMOTION:
+                printf("motion %d %d by %d %d\n", event.motion.x, event.motion.y, event.motion.xrel,
+                       event.motion.yrel);
+                break;
+            case SDL_MOUSEBUTTONDOWN:
+            case SDL_MOUSEBUTTONUP:
+                printf("button %d %s\n", event.button.button, event.type == SDL_MOUSEBUTTONDOWN ? "down" : "up");
+                break;
+            case SDL_MOUSEWHEEL:
+                printf("wheel %d\n", event.wheel.y);
+                break;
+            case SDL_QUIT:
+                puts("quit");
+                done = SDL_TRUE;
+                break;
+            default:
+                break;
+        }
+
+        fflush(stdout);
+    }
+
+    SDL_Quit();
+    puts("sdl2test: input done");
+    return 0;
+}
+
+int main(int argc, char *argv[])
 {
     SDL_version version;
+
+    if(argc > 1 && strcmp(argv[1], "input") == 0) return input();
 
     CHECK(SDL_Init(SDL_INIT_TIMER) == 0);
 
