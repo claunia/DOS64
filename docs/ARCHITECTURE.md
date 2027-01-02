@@ -16336,3 +16336,10 @@ mutexes, and a semaphore made of a condition variable.
   that asks for them runs as it does elsewhere.
 - **The solver's wait for its thieves yields,** as a fiber that only spins keeps the others from running.
 - **Upstream's unit tests run on DOS64,** built against the package's library. The build installs no programs (D566).
+
+### D587: nghttp2 is a library package of its own
+
+The package `LIBNGHTTP2` is nghttp2 1.72.0's library, which libcurl speaks HTTP/2 with, and other programs may: its own
+package, as every library of the SDK is (D533). Its programs (`nghttp`, `nghttpd`, `nghttpx`, `h2load`) are not built:
+they need libev and OpenSSL. DOS64's patch includes LLVM libc's `ssize_t` where there is no `<sys/types.h>`, makes the
+byte order calls the compiler's and leaves the documentation to DOS64's packaging.

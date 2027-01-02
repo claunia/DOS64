@@ -236,3 +236,7 @@
 	path = third_party/box2d
 	url = https://github.com/erincatto/box2d.git
 	shallow = true
+[submodule "third_party/nghttp2"]
+	path = third_party/nghttp2
+	url = https://github.com/nghttp2/nghttp2.git
+	shallow = true

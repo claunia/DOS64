@@ -1014,3 +1014,17 @@ Manual:: In `\DEV\DOCS\BOX2D`: `hello.md` first, then `simulation.md` and `colli
 On DOS64:: A world steps on as many threads as `workerCount` asks for, and gives the same results with any number. DOS64's
 threads run one at a time, on one processor: more workers make a step no faster. A task system of the program's own,
 given with `enqueueTask`, must let its threads run while it waits, with `thrd_yield` or a condition variable.
+
+
+=== nghttp2
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBNGHTTP2
+Version:: 1.72.0
+Licence:: MIT
+Headers:: `<nghttp2/nghttp2.h>`.
+Linking:: In CMake, `find_package(nghttp2 CONFIG)` and its `nghttp2::nghttp2_static` target. With Clang, `-lnghttp2`.
+Programs:: None.
+Manual:: In `\DEV\DOCS\LIBNGHTTP2`: `programmers-guide.rst`.
+On DOS64:: nghttp2 reads and writes no socket itself: a program carries what a session sends and receives, over
+`dos64_send` and `dos64_receive` or a TLS session. `ssize_t`, which its older functions return, is the C library's.

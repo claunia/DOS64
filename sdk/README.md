@@ -185,6 +185,7 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   TinyGL 0.4.1, a subset of OpenGL that the processor draws, on the screen or in memory, in `TINYGL`: link `TinyGL`
   and `m`.
   Box2D 3.2.0, 2D physics for games, in `BOX2D`: link `box2d` and `m`.
+  nghttp2 1.72.0, HTTP/2, in `LIBNGHTTP2`: link `nghttp2`.
 - **`long`** is 32 bits wide, as on Windows; `wchar_t` is 32 bits wide, as on Unix.
 
 ## Programs in assembly

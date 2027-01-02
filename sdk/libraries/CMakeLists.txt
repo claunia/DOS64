@@ -990,6 +990,23 @@ dos64_add_sdk_library(BOX2D "${DESTINATION}"
                       CMAKE_ARGS -DBOX2D_SAMPLES=OFF -DBOX2D_UNIT_TESTS=OFF -DBOX2D_BENCHMARKS=OFF
                       DOCS ${docs_box2d})
 
+# nghttp2's library, HTTP/2's framing and header compression, without its programs, from a copy of its sources with
+# DOS64's patches.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/nghttp2")
+set(DIRECTORIES cmake lib doc third-party src examples contrib bpf integration-tests CMakeLists.txt CMakeOptions.txt
+                cmakeconfig.h.in README.rst COPYING AUTHORS ChangeLog NEWS)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/libnghttp2/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/libnghttp2/source")
+file(GLOB patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+dos64_add_sdk_library(LIBNGHTTP2 "${DESTINATION}"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/nghttp2/COPYING"
+                      CMAKE_ARGS -DENABLE_LIB_ONLY=ON -DBUILD_STATIC_LIBS=ON -DENABLE_DOC=OFF -DBUILD_TESTING=OFF
+                      DOCS "${PROJECT_SOURCE_DIR}/third_party/nghttp2/README.rst"
+                           "${PROJECT_SOURCE_DIR}/third_party/nghttp2/doc/programmers-guide.rst")
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

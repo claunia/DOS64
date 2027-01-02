@@ -1,0 +1,82 @@
+nghttp2 on DOS64
+
+DOS64 has no <sys/types.h> or <arpa/inet.h>: ssize_t is LLVM libc's, and the byte order calls are the
+compiler's.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b995b49..7f18894 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -350,7 +350,7 @@ include(CheckTypeSize)
+ # Checks for typedefs, structures, and compiler characteristics.
+ # AC_TYPE_SIZE_T
+ check_type_size("ssize_t" SIZEOF_SSIZE_T)
+-if(SIZEOF_SSIZE_T STREQUAL "")
++if(SIZEOF_SSIZE_T STREQUAL "" AND NOT CMAKE_SYSTEM_NAME STREQUAL "DOS64")  # LLVM libc has it, in no <sys/types.h>
+   # ssize_t is a signed type in POSIX storing at least -1.
+   # Set it to "int" to match the behavior of AC_TYPE_SSIZE_T (autotools).
+   set(ssize_t int)
+@@ -483,7 +483,10 @@ include_directories(
+ set(PKGDATADIR "${CMAKE_INSTALL_FULL_DATADIR}/${CMAKE_PROJECT_NAME}")
+ set(PKGLIBDIR "${CMAKE_INSTALL_FULL_LIBDIR}/${CMAKE_PROJECT_NAME}")
+ 
+-install(FILES README.rst DESTINATION "${CMAKE_INSTALL_DOCDIR}")
++# DOS64 puts the documentation in \DEV\DOCS itself
++if(NOT CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++  install(FILES README.rst DESTINATION "${CMAKE_INSTALL_DOCDIR}")
++endif()
+ 
+ add_subdirectory(lib)
+ #add_subdirectory(lib/includes)
+diff --git a/lib/includes/nghttp2/nghttp2.h b/lib/includes/nghttp2/nghttp2.h
+index 77a8c9b..1fae0d6 100644
+--- a/lib/includes/nghttp2/nghttp2.h
++++ b/lib/includes/nghttp2/nghttp2.h
+@@ -49,7 +49,12 @@ extern "C" {
+ #else /* !defined(_MSC_VER) || (_MSC_VER >= 1800) */
+ #  include <inttypes.h>
+ #endif /* !defined(_MSC_VER) || (_MSC_VER >= 1800) */
+-#include <sys/types.h>
++#ifdef __DOS64__
++/* ssize_t is LLVM libc's: DOS64's headers have no <sys/types.h>. */
++#  include <llvm-libc-types/ssize_t.h>
++#else /* !defined(__DOS64__) */
++#  include <sys/types.h>
++#endif /* !defined(__DOS64__) */
+ #include <stdarg.h>
+ #include <stddef.h>
+ 
+diff --git a/lib/nghttp2_net.h b/lib/nghttp2_net.h
+index ef03253..39a35f1 100644
+--- a/lib/nghttp2_net.h
++++ b/lib/nghttp2_net.h
+@@ -50,4 +50,12 @@
+ #  define ntohs(N) _byteswap_ushort(N)
+ #endif /* defined(WIN32) */
+ 
++#ifdef __DOS64__
++/* DOS64 has no <arpa/inet.h>; all its machines are little endian. */
++#  define htonl(N) __builtin_bswap32(N)
++#  define htons(N) __builtin_bswap16(N)
++#  define ntohl(N) __builtin_bswap32(N)
++#  define ntohs(N) __builtin_bswap16(N)
++#endif /* defined(__DOS64__) */
++
+ #endif /* !defined(NGHTTP2_NET_H) */
+diff --git a/lib/sfparse.h b/lib/sfparse.h
+index 7f36ce8..497cf1b 100644
+--- a/lib/sfparse.h
++++ b/lib/sfparse.h
+@@ -45,7 +45,11 @@ extern "C" {
+ #else /* !(defined(_MSC_VER) && (_MSC_VER < 1800)) */
+ #  include <inttypes.h>
+ #endif /* !(defined(_MSC_VER) && (_MSC_VER < 1800)) */
+-#include <sys/types.h>
++#ifdef __DOS64__
++#  include <llvm-libc-types/ssize_t.h>
++#else /* !defined(__DOS64__) */
++#  include <sys/types.h>
++#endif /* !defined(__DOS64__) */
+ #include <stddef.h>
+ 
+ /**

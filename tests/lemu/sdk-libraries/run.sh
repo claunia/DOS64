@@ -60,7 +60,8 @@ libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cj
     freetype harfbuzz libogg libvorbis libflac libopus opusfile dr_libs libxmp speexdsp fluidsynth libmt32emu sdl2
     sdl3 sdl2_image sdl3_image
     sdl2_mixer sdl3_mixer sdl2_ttf sdl3_ttf
-    sdl2_net sdl3_net physfs tinygl box2d)
+    sdl2_net sdl3_net physfs tinygl box2d
+    libnghttp2)
 selected=()
 
 for argument in "$@"; do
@@ -237,6 +238,8 @@ want tinygl && cmake+=('find_package(TinyGL CONFIG REQUIRED)' 'add_executable(tg
     'target_link_libraries(tg TinyGL::TinyGL)')
 want box2d && cmake+=('find_package(box2d CONFIG REQUIRED)' 'add_executable(b2 box2dtest.c)'
     'target_link_libraries(b2 box2d::box2d)')
+want libnghttp2 && cmake+=('find_package(nghttp2 CONFIG REQUIRED)' 'add_executable(ng nghttp2test.c)'
+    'target_link_libraries(ng nghttp2::nghttp2_static)')
 want fluidsynth && cmake+=('find_package(FluidSynth CONFIG REQUIRED)' 'add_executable(fs fluidsynthtest.c)'
     'target_link_libraries(fs FluidSynth::libfluidsynth)')
 want libmt32emu && cmake+=('find_package(MT32Emu CONFIG REQUIRED)' 'add_executable(mt mt32test.c)'
@@ -442,6 +445,8 @@ want tinygl && host+=('C:\TESTS\TGLTEST > AUX'
     clang+=('CLANG -o TG.EXE TINYGLTEST.C -lTinyGL -lm >& AUX' 'TG > AUX') && built+=('B\TG > AUX')
 want box2d && host+=('C:\TESTS\BOX2D > AUX' 'C:\TESTS\B2SUITE >& AUX') &&
     clang+=('CLANG -o B2.EXE BOX2DTEST.C -lbox2d -lm >& AUX' 'B2 > AUX') && built+=('B\B2 > AUX')
+want libnghttp2 && host+=('C:\TESTS\NGHTTP2 > AUX') &&
+    clang+=('CLANG -o NG.EXE NGHTTP2.C -lnghttp2 >& AUX' 'NG > AUX') && built+=('B\NG > AUX')
 want speexdsp && host+=('C:\TESTS\SPXTEST > AUX') &&
     clang+=('CLANG -o SX.EXE SPXTEST.C -lspeexdsp -lm >& AUX' 'SX > AUX') && built+=('B\SX > AUX')
 want fluidsynth && host+=('C:\TESTS\FSTEST C:\BZ\T.SF2 KEEP > AUX'
@@ -809,6 +814,8 @@ fi
 
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/tinygltest/tinygltest.c" ::/BZ/tinygltest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/box2dtest/box2dtest.c" ::/BZ/box2dtest.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/nghttp2test/nghttp2test.c" ::/BZ/nghttp2.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/nghttp2test/nghttp2test.c" ::/BZ/nghttp2test.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl3test/sdl3test.c" ::/BZ/sdl3test.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl2imagetest/sdl2imagetest.c" ::/BZ/sdl2imagetest.c
 if want sdl2_image; then
@@ -1204,6 +1211,7 @@ want tinygl && check "and TinyGL's" LIB-HOST LIB-LIST '^tinygltest: ok'
 want tinygl && check "whose gears example builds from its documentation and runs" LIB-HOST LIB-LIST '^gears drew its frames'
 want box2d && check "and Box2D's" LIB-HOST LIB-LIST '^box2dtest: ok'
 want box2d && check "Box2D's own unit tests" LIB-HOST LIB-LIST '^All Box2D tests passed!'
+want libnghttp2 && check "and nghttp2's" LIB-HOST LIB-LIST '^nghttp2test: ok'
 want speexdsp && check "and SpeexDSP's" LIB-HOST LIB-LIST '^spxtest: ok'
 want fluidsynth && check "and FluidSynth's, played on the sound card" LIB-HOST LIB-LIST '^fluidsynthtest: ok'
 want fluidsynth && check "the fluidsynth program renders a MIDI file" LIB-HOST LIB-LIST '^fluidsynthtest: sound'
@@ -1277,6 +1285,7 @@ want libxmp && check "and libxmp's" LIB-LIST LIB-CLANG '^ *LIBXMP '
 want physfs && check "and PhysicsFS's" LIB-LIST LIB-CLANG '^ *PHYSFS '
 want tinygl && check "and TinyGL's" LIB-LIST LIB-CLANG '^ *TINYGL '
 want box2d && check "and Box2D's" LIB-LIST LIB-CLANG '^ *BOX2D '
+want libnghttp2 && check "and nghttp2's" LIB-LIST LIB-CLANG '^ *LIBNGHTTP2 '
 want speexdsp && check "and SpeexDSP's" LIB-LIST LIB-CLANG '^ *SPEEXDSP '
 want fluidsynth && check "and FluidSynth's" LIB-LIST LIB-CLANG '^ *FLUIDSYNTH '
 want libmt32emu && check "and libmt32emu's" LIB-LIST LIB-CLANG '^ *LIBMT32EMU '
@@ -1330,6 +1339,7 @@ want libxmp && check "and libxmp" LIB-CLANG LIB-CMAKE '^xmptest: ok'
 want physfs && check "and PhysicsFS" LIB-CLANG LIB-CMAKE '^physfstest: ok'
 want tinygl && check "and TinyGL" LIB-CLANG LIB-CMAKE '^tinygltest: ok'
 want box2d && check "and Box2D" LIB-CLANG LIB-CMAKE '^box2dtest: ok'
+want libnghttp2 && check "and nghttp2" LIB-CLANG LIB-CMAKE '^nghttp2test: ok'
 want speexdsp && check "and SpeexDSP" LIB-CLANG LIB-CMAKE '^spxtest: ok'
 want fluidsynth && check "and FluidSynth" LIB-CLANG LIB-CMAKE '^fluidsynthtest: ok'
 want libmt32emu && check "and libmt32emu" LIB-CLANG LIB-CMAKE '^mt32test: ok'
@@ -1380,6 +1390,7 @@ want libxmp && check "and libxmp" LIB-CMAKE LIB-TAR '^xmptest: ok'
 want physfs && check "and PhysicsFS" LIB-CMAKE LIB-TAR '^physfstest: ok'
 want tinygl && check "and TinyGL" LIB-CMAKE LIB-TAR '^tinygltest: ok'
 want box2d && check "and Box2D" LIB-CMAKE LIB-TAR '^box2dtest: ok'
+want libnghttp2 && check "and nghttp2" LIB-CMAKE LIB-TAR '^nghttp2test: ok'
 want speexdsp && check "and SpeexDSP" LIB-CMAKE LIB-TAR '^spxtest: ok'
 want fluidsynth && check "and FluidSynth" LIB-CMAKE LIB-TAR '^fluidsynthtest: ok'
 want libmt32emu && check "and libmt32emu" LIB-CMAKE LIB-TAR '^mt32test: ok'
@@ -1569,6 +1580,7 @@ want physfs && expect "and PhysicsFS" has with DEV/LIB/libphysfs.a
 want physfs && expect "and test_physfs" has with DEV/BIN/TEST_PHYSFS.EXE
 want tinygl && expect "and TinyGL" has with DEV/LIB/libTinyGL.a
 want box2d && expect "and Box2D" has with DEV/LIB/libbox2d.a
+want libnghttp2 && expect "and nghttp2" has with DEV/LIB/libnghttp2.a
 want speexdsp && expect "and SpeexDSP" has with DEV/LIB/libspeexdsp.a
 want fluidsynth && expect "and FluidSynth" has with DEV/LIB/libfluidsynth.a
 want libmt32emu && expect "and libmt32emu" has with DEV/LIB/libmt32emu.a

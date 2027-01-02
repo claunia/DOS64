@@ -394,6 +394,9 @@ if(DOS64_BUILD_SDK)
                      DEPENDS sdk-program-box2dtest)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/box2dtest/B2SUITE.EXE" DESTINATION TESTS/B2SUITE.EXE
                      DEPENDS sdk-program-box2dtest)
+    dos64_add_sdk_program(nghttp2test "${PROJECT_SOURCE_DIR}/tests/sdk/nghttp2test" NGHTTP2.EXE LIBRARIES LIBNGHTTP2)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/nghttp2test/NGHTTP2.EXE" DESTINATION TESTS/NGHTTP2.EXE
+                     DEPENDS sdk-program-nghttp2test)
     dos64_add_sdk_program(sdl3ttftest "${PROJECT_SOURCE_DIR}/tests/sdk/sdl3ttftest" SDL3TTF.EXE
                           LIBRARIES SDL3 SDL3_TTF)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sdl3ttftest/SDL3TTF.EXE" DESTINATION TESTS/SDL3TTF.EXE
