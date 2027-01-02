@@ -3821,4 +3821,4 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
       package `LIBSSH2` (D593)
 - [x] GoogleTest (BSD-3-Clause, already a submodule for the host's tests) built for DOS64, with GoogleMock:
       programs' own unit tests run on DOS64
-- [ ] Unity (MIT), for the unit tests of C programs run on DOS64
+- [x] Unity (MIT), for the unit tests of C programs run on DOS64

@@ -406,6 +406,11 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(gtesttest "${PROJECT_SOURCE_DIR}/tests/sdk/gtesttest" GTEST.EXE LIBRARIES GOOGLETEST)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/gtesttest/GTEST.EXE" DESTINATION TESTS/GTEST.EXE
                      DEPENDS sdk-program-gtesttest)
+    dos64_add_sdk_program(unitytest "${PROJECT_SOURCE_DIR}/tests/sdk/unitytest" UNITYT.EXE UNITYF.EXE LIBRARIES UNITY)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/unitytest/UNITYT.EXE" DESTINATION TESTS/UNITYT.EXE
+                     DEPENDS sdk-program-unitytest)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/unitytest/UNITYF.EXE" DESTINATION TESTS/UNITYF.EXE
+                     DEPENDS sdk-program-unitytest)
     dos64_add_sdk_program(chipmunktest "${PROJECT_SOURCE_DIR}/tests/sdk/chipmunktest" CHIPMUNK.EXE
                           LIBRARIES CHIPMUNK2D)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/chipmunktest/CHIPMUNK.EXE" DESTINATION TESTS/CHIPMUNK.EXE

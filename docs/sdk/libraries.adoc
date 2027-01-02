@@ -1111,3 +1111,25 @@ makes a copy of itself.
 * Paths in `--gtest_output` may have a drive and either separator. `::testing::TempDir()` is the directory of the
 `TEST_TMPDIR` or `TEMP` variable, or else the current one.
 * Results are coloured when they go to the screen.
+
+=== Unity
+
+[horizontal.entry,labelwidth=18]
+Package:: UNITY
+Version:: 2.7.0
+Licence:: MIT
+Headers:: `<unity/unity.h>`, `<unity/unity_fixture.h>` for fixtures and `<unity/unity_memory.h>` for the check of
+memory.
+Linking:: In CMake, `find_package(unity CONFIG)` and its `unity::framework` target, with which the headers are found
+without `unity/` too. With Clang, `-lunity`.
+Programs:: None.
+Manual:: In `\DEV\DOCS\UNITY`: upstream's guides and reference, in Markdown.
+On DOS64::
+* It is built with its fixtures, groups of tests with their own set-up, and with its tracking of memory. To have a
+test fail when it does not free what it allocated, call `UnityMalloc_StartTest()` in the group's set-up and
+`UnityMalloc_EndTest()` at the end of its tear-down.
+* The assertions of `double` are there without asking. Those of 64-bit integers are there as on other 64-bit systems.
+* A program that uses fixtures does not define `setUp()` or `tearDown()`: the library does.
+* Define `UNITY_INCLUDE_EXEC_TIME` before including it to show how long each test takes.
+* Upstream's scripts that write a test program's `main()` need Ruby: write it yourself, with `RUN_TEST()`, or run
+them on another computer.

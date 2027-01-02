@@ -1089,6 +1089,26 @@ dos64_add_sdk_library(GOOGLETEST "${DESTINATION}"
                                  -Dgtest_disable_pthreads=ON
                       DOCS ${docs_googletest})
 
+# Unity, unit tests for C programs, by upstream's CMake build on a copy of the release with DOS64's patch, with its
+# fixtures and its check of memory that is not freed.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/unity")
+set(DIRECTORIES CMakeLists.txt unityConfig.cmake LICENSE.txt src extras)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/unity/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/unity/source")
+file(GLOB patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+set(docs_unity
+    README.md docs/UnityAssertionsReference.md docs/UnityConfigurationGuide.md docs/UnityGettingStartedGuide.md
+    docs/UnityKnownIssues.md)
+list(TRANSFORM docs_unity PREPEND "${PROJECT_SOURCE_DIR}/third_party/unity/")
+
+dos64_add_sdk_library(UNITY "${DESTINATION}"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/unity/LICENSE.txt"
+                      CMAKE_ARGS -DUNITY_EXTENSION_FIXTURE=ON -DUNITY_EXTENSION_MEMORY=ON
+                      DOCS ${docs_unity})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

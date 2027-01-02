@@ -1,0 +1,28 @@
+DOS64's sections in Unity: the assertions of double precision are there without asking, and UNITY_INCLUDE_EXEC_TIME
+times the tests with ISO C's clock().
+
+diff --git a/src/unity_internals.h b/src/unity_internals.h
+index 67e9946..22b3178 100644
+--- a/src/unity_internals.h
++++ b/src/unity_internals.h
+@@ -241,6 +241,11 @@
+  * Float Support
+  *-------------------------------------------------------*/
+ 
++/* DOS64 runs on processors with double precision in hardware: its assertions are there unless left out. */
++#if defined(__DOS64__) && !defined(UNITY_EXCLUDE_DOUBLE) && !defined(UNITY_INCLUDE_DOUBLE)
++#define UNITY_INCLUDE_DOUBLE
++#endif
++
+ #ifdef UNITY_EXCLUDE_FLOAT
+ 
+ /* No Floating Point Support */
+@@ -408,7 +413,7 @@ typedef UNITY_FLOAT_TYPE UNITY_FLOAT;
+         UnityPrintNumberUnsigned(execTimeMs); \
+         UnityPrint(" ms)"); \
+         }
+-    #elif defined(_WIN32)
++    #elif defined(_WIN32) || defined(__DOS64__)
+       #include <time.h>
+       #define UNITY_TIME_TYPE clock_t
+       #define UNITY_GET_TIME(t) t = (clock_t)((clock() * 1000) / CLOCKS_PER_SEC)

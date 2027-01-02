@@ -16404,3 +16404,10 @@ which DOS64 does not have, so its assertions are for one thread at a time. There
 process that copies itself. Filters and `MatchesRegex()` use GoogleTest's own regular expressions, as on Windows.
 Captured output goes to a file in the temporary directory that takes the standard handle's place. Unity is left for a
 task of its own.
+
+### D595: Unity is a library package with its fixtures and memory check
+
+The package `UNITY` is Unity 2.7.0, built by upstream's CMake from a copy of the submodule with DOS64's patch, as one
+library with its fixture and memory extensions, upstream's own options. The patch turns the assertions of `double` on,
+as DOS64 only runs where the processor has it, and lets `UNITY_INCLUDE_EXEC_TIME` time tests with `clock()`. Upstream's
+Ruby scripts, which write a test program's `main()`, are not in the package.

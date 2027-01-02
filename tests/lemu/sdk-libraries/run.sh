@@ -62,7 +62,7 @@ libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cj
     sdl2_mixer sdl3_mixer sdl2_ttf sdl3_ttf
     sdl2_net sdl3_net physfs tinygl box2d
     libnghttp2 libcurl chipmunk2d libssh2
-    googletest)
+    googletest unity)
 selected=()
 
 for argument in "$@"; do
@@ -247,6 +247,9 @@ want libssh2 && cmake+=('find_package(Libssh2 CONFIG REQUIRED)' 'add_executable(
     'target_link_libraries(sh Libssh2::libssh2)')
 want googletest && cmake+=('find_package(GTest CONFIG REQUIRED)' 'add_executable(gt gtesttest.cpp)'
     'target_link_libraries(gt GTest::gmock GTest::gtest)')
+want unity && cmake+=('find_package(unity CONFIG REQUIRED)' 'add_executable(ut unitytest.c)'
+    'target_link_libraries(ut unity::framework)' 'add_executable(uf unityfixture.c)'
+    'target_link_libraries(uf unity::framework)')
 want chipmunk2d && cmake+=('find_package(Chipmunk CONFIG REQUIRED)' 'add_executable(cm chipmunktest.c)'
     'target_link_libraries(cm Chipmunk::chipmunk)')
 want fluidsynth && cmake+=('find_package(FluidSynth CONFIG REQUIRED)' 'add_executable(fs fluidsynthtest.c)'
@@ -555,6 +558,9 @@ want libssh2 && host+=("C:\\TESTS\\SSH2TEST $ssh_args > AUX") &&
         "SS $ssh_args > AUX") && built+=("B\\SH $ssh_args > AUX")
 want googletest && host+=('C:\TESTS\GTEST > AUX') &&
     clang+=('CALL CLANG++ -o GT.EXE GTESTTEST.CPP -lgmock -lgtest >& AUX' 'GT > AUX') && built+=('B\GT > AUX')
+want unity && host+=('C:\TESTS\UNITYT > AUX' 'C:\TESTS\UNITYF > AUX') &&
+    clang+=('CLANG -o UT.EXE UNITYTEST.C -lunity >& AUX' 'UT > AUX'
+        'CLANG -o UF.EXE UNITYFIXTURE.C -lunity >& AUX' 'UF > AUX') && built+=('B\UT > AUX' 'B\UF > AUX')
 # CURL.EXE, the CURL package's program, against the same servers.
 if want libcurl; then
     web="http://10.0.2.2:$curl_http"
@@ -900,6 +906,8 @@ want libcurl && mcopy -o -i "$boot@@1M" "$state/$name-certs/big.bin" ::/BZ/BIG.R
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/chipmunktest/chipmunktest.c" ::/BZ/chipmunktest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/ssh2test/ssh2test.c" ::/BZ/ssh2test.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/gtesttest/gtesttest.cpp" ::/BZ/gtesttest.cpp
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/unitytest/unitytest.c" ::/BZ/unitytest.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/unitytest/unityfixture.c" ::/BZ/unityfixture.c
 want libssh2 && mcopy -o -i "$boot@@1M" "$state/$name-sshd/plain" ::/BZ/PLAIN.KEY
 want libssh2 && mcopy -o -i "$boot@@1M" "$state/$name-sshd/plain.pub" ::/BZ/PLAIN.PUB
 want libssh2 && mcopy -o -i "$boot@@1M" "$state/$name-sshd/locked" ::/BZ/LOCKED.KEY
@@ -1304,6 +1312,8 @@ want libnghttp2 && check "and nghttp2's" LIB-HOST LIB-LIST '^nghttp2test: ok'
 want libcurl && check "and libcurl's" LIB-HOST LIB-LIST '^curltest: ok'
 want libssh2 && check "and libssh2's" LIB-HOST LIB-LIST '^ssh2test: ok'
 want googletest && check "and GoogleTest's" LIB-HOST LIB-LIST '^gtesttest: ok'
+want unity && check "and Unity's" LIB-HOST LIB-LIST '^unitytest: ok'
+want unity && check "and Unity's fixtures" LIB-HOST LIB-LIST '^unityfixture: ok'
 want libcurl && check "curl says what it is" LIB-HOST LIB-LIST '^curl 8\.24\.0 .*pc-dos64'
 want libcurl && check "with HTTP/2" LIB-HOST LIB-LIST '^Features:.*HTTP2'
 want libcurl && check "curl downloads" LIB-HOST LIB-LIST '^curl downloads to a file'
@@ -1398,6 +1408,7 @@ want chipmunk2d && check "and Chipmunk2D's" LIB-LIST LIB-CLANG '^ *CHIPMUNK2D '
 want libnghttp2 && check "and nghttp2's" LIB-LIST LIB-CLANG '^ *LIBNGHTTP2 '
 want libssh2 && check "and libssh2's" LIB-LIST LIB-CLANG '^ *LIBSSH2 '
 want googletest && check "and GoogleTest's" LIB-LIST LIB-CLANG '^ *GOOGLETEST '
+want unity && check "and Unity's" LIB-LIST LIB-CLANG '^ *UNITY '
 want libcurl && check "and libcurl's" LIB-LIST LIB-CLANG '^ *LIBCURL '
 want speexdsp && check "and SpeexDSP's" LIB-LIST LIB-CLANG '^ *SPEEXDSP '
 want fluidsynth && check "and FluidSynth's" LIB-LIST LIB-CLANG '^ *FLUIDSYNTH '
@@ -1457,6 +1468,8 @@ want libnghttp2 && check "and nghttp2" LIB-CLANG LIB-CMAKE '^nghttp2test: ok'
 want libcurl && check "and libcurl's" LIB-CLANG LIB-CMAKE '^curltest: ok'
 want libssh2 && check "and libssh2's" LIB-CLANG LIB-CMAKE '^ssh2test: ok'
 want googletest && check "and GoogleTest" LIB-CLANG LIB-CMAKE '^gtesttest: ok'
+want unity && check "and Unity's" LIB-CLANG LIB-CMAKE '^unitytest: ok'
+want unity && check "and Unity's fixtures" LIB-CLANG LIB-CMAKE '^unityfixture: ok'
 want speexdsp && check "and SpeexDSP" LIB-CLANG LIB-CMAKE '^spxtest: ok'
 want fluidsynth && check "and FluidSynth" LIB-CLANG LIB-CMAKE '^fluidsynthtest: ok'
 want libmt32emu && check "and libmt32emu" LIB-CLANG LIB-CMAKE '^mt32test: ok'
@@ -1512,6 +1525,8 @@ want libnghttp2 && check "and nghttp2" LIB-CMAKE LIB-TAR '^nghttp2test: ok'
 want libcurl && check "and libcurl's" LIB-CMAKE LIB-TAR '^curltest: ok'
 want libssh2 && check "and libssh2's" LIB-CMAKE LIB-TAR '^ssh2test: ok'
 want googletest && check "and GoogleTest" LIB-CMAKE LIB-TAR '^gtesttest: ok'
+want unity && check "and Unity's" LIB-CMAKE LIB-TAR '^unitytest: ok'
+want unity && check "and Unity's fixtures" LIB-CMAKE LIB-TAR '^unityfixture: ok'
 want speexdsp && check "and SpeexDSP" LIB-CMAKE LIB-TAR '^spxtest: ok'
 want fluidsynth && check "and FluidSynth" LIB-CMAKE LIB-TAR '^fluidsynthtest: ok'
 want libmt32emu && check "and libmt32emu" LIB-CMAKE LIB-TAR '^mt32test: ok'
