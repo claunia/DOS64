@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * This file is part of DOS64.
- * Copyright (c) 2026 Natalia Portillo.
+ * Copyright (c) 2026-2027 Natalia Portillo.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -364,12 +364,9 @@ static netdev_tx_t e1000_xmit(struct sk_buff *skb, struct net_device *netdev)
 static void e1000_set_rx_mode(struct net_device *netdev)
 {
     struct e1000 *e    = netdev_priv(netdev);
-    u32           rctl = rd(e, REG_RCTL) & ~(RCTL_UPE | RCTL_MPE);
+    u32           rctl = (rd(e, REG_RCTL) & ~RCTL_UPE) | RCTL_MPE;
 
-    if(netdev->flags & IFF_PROMISC)
-        rctl |= RCTL_UPE | RCTL_MPE;
-    else if(netdev->flags & IFF_ALLMULTI)
-        rctl |= RCTL_MPE;
+    if(netdev->flags & IFF_PROMISC) rctl |= RCTL_UPE;
 
     wr(e, REG_RCTL, rctl);
 }
@@ -405,7 +402,8 @@ static int e1000_open(struct net_device *netdev)
     wr(e, REG_RDH, 0);
     wr(e, REG_RDT, RING - 1);
     wr(e, REG_RDTR, 0);
-    wr(e, REG_RCTL, RCTL_EN | RCTL_BAM | RCTL_SECRC);
+    // Every multicast group passes (MPE): the stack sorts them out.
+    wr(e, REG_RCTL, RCTL_EN | RCTL_BAM | RCTL_MPE | RCTL_SECRC);
 
     wr(e, REG_TDBAL, lower_32_bits(e->tx_dma));
     wr(e, REG_TDBAH, upper_32_bits(e->tx_dma));
