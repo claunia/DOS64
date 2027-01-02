@@ -1,0 +1,298 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -3200,6 +3200,10 @@
+       psppower
+   )
+ 
++elseif(CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++  # DOS64's backends are not in this tree: SDL_DOS64_DIR has them, and what builds them.
++  include("${SDL_DOS64_DIR}/dos64.cmake")
++
+ elseif(PS2)
+   sdl_glob_sources("${SDL3_SOURCE_DIR}/src/main/ps2/*.c")
+ 
+@@ -4293,7 +4297,9 @@
+       )
+     endif()
+ 
+-    install(FILES "LICENSE.txt" DESTINATION "${SDL_INSTALL_LICENSEDIR}")
++    if(NOT CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++      install(FILES "LICENSE.txt" DESTINATION "${SDL_INSTALL_LICENSEDIR}")
++    endif()
+   endif()
+ 
+   if(SDL_INSTALL_CPACK)
+--- a/include/build_config/SDL_build_config.h.cmake
++++ b/include/build_config/SDL_build_config.h.cmake
+@@ -372,6 +372,7 @@
+ #cmakedefine SDL_THREAD_PSP 1
+ #cmakedefine SDL_THREAD_PS2 1
+ #cmakedefine SDL_THREAD_N3DS 1
++#cmakedefine SDL_THREAD_DOS64 1
+ 
+ #cmakedefine SDL_THREAD_PRIVATE 1
+ 
+@@ -383,6 +384,7 @@
+ #cmakedefine SDL_TIME_PS2 1
+ #cmakedefine SDL_TIME_N3DS 1
+ #cmakedefine SDL_TIME_NGAGE 1
++#cmakedefine SDL_TIME_DOS64 1
+ 
+ #cmakedefine SDL_TIME_PRIVATE 1
+ 
+@@ -394,6 +396,7 @@
+ #cmakedefine SDL_TIMER_PSP 1
+ #cmakedefine SDL_TIMER_PS2 1
+ #cmakedefine SDL_TIMER_N3DS 1
++#cmakedefine SDL_TIMER_DOS64 1
+ 
+ #cmakedefine SDL_TIMER_PRIVATE 1
+ 
+@@ -505,6 +508,7 @@
+ #cmakedefine SDL_POWER_VITA 1
+ #cmakedefine SDL_POWER_PSP 1
+ #cmakedefine SDL_POWER_N3DS 1
++#cmakedefine SDL_POWER_DOS64 1
+ 
+ #cmakedefine SDL_POWER_PRIVATE 1
+ 
+@@ -521,6 +525,7 @@
+ #cmakedefine SDL_FILESYSTEM_PSP 1
+ #cmakedefine SDL_FILESYSTEM_PS2 1
+ #cmakedefine SDL_FILESYSTEM_N3DS 1
++#cmakedefine SDL_FILESYSTEM_DOS64 1
+ 
+ #cmakedefine SDL_FILESYSTEM_PRIVATE 1
+ 
+@@ -533,6 +538,7 @@
+ #cmakedefine SDL_FSOPS_POSIX 1
+ #cmakedefine SDL_FSOPS_WINDOWS 1
+ #cmakedefine SDL_FSOPS_DUMMY 1
++#cmakedefine SDL_FSOPS_DOS64 1
+ 
+ #cmakedefine SDL_FSOPS_PRIVATE 1
+ 
+--- a/include/SDL3/SDL_platform_defines.h
++++ b/include/SDL3/SDL_platform_defines.h
+@@ -494,4 +494,12 @@
+ #define SDL_PLATFORM_HURD 1
+ #endif
+ 
++#ifdef __DOS64__
++
++/**
++ * A preprocessor macro that is only defined if compiling for DOS64.
++ */
++#define SDL_PLATFORM_DOS64 1
++#endif
++
+ #endif /* SDL_platform_defines_h_ */
+--- a/src/cpuinfo/SDL_cpuinfo.c
++++ b/src/cpuinfo/SDL_cpuinfo.c
+@@ -91,6 +91,9 @@
+ #ifdef SDL_PLATFORM_3DS
+ #include <3ds.h>
+ #endif
++#ifdef SDL_PLATFORM_DOS64
++#include <dos64.h>
++#endif
+ #ifdef SDL_PLATFORM_PS2
+ #include <kernel.h>
+ #endif
+@@ -1164,6 +1167,16 @@
+             }
+         }
+ #endif
++#ifdef SDL_PLATFORM_DOS64
++        if (SDL_SystemRAM <= 0) {
++            dos64_memory_info memory;
++            SDL_zero(memory);
++            memory.size = sizeof(memory);
++            if (dos64_get_memory_info(&memory) >= 0) {
++                SDL_SystemRAM = (int)(memory.total / (1024 * 1024));
++            }
++        }
++#endif
+ #ifdef SDL_PLATFORM_RISCOS
+         if (SDL_SystemRAM <= 0) {
+             _kernel_swi_regs regs;
+--- a/src/dynapi/SDL_dynapi.h
++++ b/src/dynapi/SDL_dynapi.h
+@@ -51,6 +51,8 @@
+ #define SDL_DYNAMIC_API 0
+ #elif defined(SDL_PLATFORM_EMSCRIPTEN) // probably not useful on Emscripten.
+ #define SDL_DYNAMIC_API 0
++#elif defined(SDL_PLATFORM_DOS64) // DOS64 loads no libraries at run time.
++#define SDL_DYNAMIC_API 0
+ #elif defined(SDL_PLATFORM_PS2) && SDL_PLATFORM_PS2
+ #define SDL_DYNAMIC_API 0
+ #elif defined(SDL_PLATFORM_PSP) && SDL_PLATFORM_PSP
+--- a/src/filesystem/SDL_filesystem.c
++++ b/src/filesystem/SDL_filesystem.c
+@@ -71,7 +71,7 @@
+         // in case there was a separator at the end of the path and it was
+         // upsetting something, chop it off.
+         const size_t slen = SDL_strlen(parents);
+-        #ifdef SDL_PLATFORM_WINDOWS
++        #if defined(SDL_PLATFORM_WINDOWS) || defined(SDL_PLATFORM_DOS64)
+         if ((parents[slen - 1] == '/') || (parents[slen - 1] == '\\'))
+         #else
+         if (parents[slen - 1] == '/')
+@@ -84,7 +84,7 @@
+         if (!retval) {
+             for (char *ptr = parents; *ptr; ptr++) {
+                 const char ch = *ptr;
+-                #ifdef SDL_PLATFORM_WINDOWS
++                #if defined(SDL_PLATFORM_WINDOWS) || defined(SDL_PLATFORM_DOS64)
+                 const bool issep = (ch == '/') || (ch == '\\');
+                 if (issep && ((ptr - parents) == 2) && (parents[1] == ':')) {
+                     continue;  // it's just the drive letter, skip it.
+@@ -191,7 +191,7 @@
+             pch = *pattern;
+         }
+ 
+-        #ifdef SDL_PLATFORM_WINDOWS
++        #if defined(SDL_PLATFORM_WINDOWS) || defined(SDL_PLATFORM_DOS64)
+         if (sch == '\\') {
+             sch = '/';
+         }
+--- a/src/io/SDL_iostream.c
++++ b/src/io/SDL_iostream.c
+@@ -22,6 +22,9 @@
+ 
+ #if defined(SDL_PLATFORM_WINDOWS)
+ #include "../core/windows/SDL_windows.h"
++#elif defined(SDL_PLATFORM_DOS64)
++#include <dos64.h>
++#include <dos64/stdio.h>
+ #else
+ #include <unistd.h>
+ #endif
+@@ -29,8 +32,10 @@
+ #ifdef HAVE_STDIO_H
+ #include <stdio.h>
+ #include <errno.h>
++#ifndef SDL_PLATFORM_DOS64
+ #include <sys/stat.h>
+ #endif
++#endif
+ #ifdef HAVE_LIMITS_H
+ #include <limits.h>
+ #endif
+@@ -371,7 +376,7 @@
+ }
+ #endif // defined(SDL_PLATFORM_WINDOWS)
+ 
+-#if !defined(SDL_PLATFORM_WINDOWS)
++#if !defined(SDL_PLATFORM_WINDOWS) && !defined(SDL_PLATFORM_DOS64)
+ 
+ // Functions to read/write file descriptors. Not used for windows.
+ 
+@@ -578,7 +583,11 @@
+ #ifdef HAVE_FOPEN64
+ #define fopen fopen64
+ #endif
+-#ifdef HAVE_FSEEKO64
++#if defined(SDL_PLATFORM_DOS64)
++#define fseek_off_t int64_t
++#define fseek       dos64_fseek64
++#define ftell       dos64_ftell64
++#elif defined(HAVE_FSEEKO64)
+ #define fseek_off_t off64_t
+ #define fseek       fseeko64
+ #define ftell       ftello64
+@@ -702,6 +711,13 @@
+         }
+     }
+ 
++#ifdef SDL_PLATFORM_DOS64
++    const int64_t result = dos64_flush(dos64_fileno(iodata->fp));
++
++    if (result < 0) {
++        return SDL_SetError("Error flushing datastream: DOS64 error %d", (int)-result);
++    }
++#else
+     int result;
+     int fd = fileno(iodata->fp);
+     do {
+@@ -711,6 +727,7 @@
+     if (result < 0) {
+         return SDL_SetError("Error flushing datastream: %s", strerror(errno));
+     }
++#endif
+     return true;
+ }
+ 
+@@ -756,7 +773,11 @@
+         const SDL_PropertiesID props = SDL_GetIOProperties(iostr);
+         if (props) {
+             SDL_SetPointerProperty(props, SDL_PROP_IOSTREAM_STDIO_FILE_POINTER, fp);
++#ifdef SDL_PLATFORM_DOS64
++            SDL_SetNumberProperty(props, SDL_PROP_IOSTREAM_FILE_DESCRIPTOR_NUMBER, dos64_fileno(fp));
++#else
+             SDL_SetNumberProperty(props, SDL_PROP_IOSTREAM_FILE_DESCRIPTOR_NUMBER, fileno(fp));
++#endif
+         }
+     }
+ 
+@@ -856,7 +877,7 @@
+ // Functions to create SDL_IOStream structures from various data sources
+ 
+ // private platforms might define SKIP_STDIO_DIR_TEST in their build configs, too.
+-#if defined(SDL_PLATFORM_WINDOWS) || defined(SDL_PLATFORM_EMSCRIPTEN)
++#if defined(SDL_PLATFORM_WINDOWS) || defined(SDL_PLATFORM_EMSCRIPTEN) || defined(SDL_PLATFORM_DOS64)
+ #define SKIP_STDIO_DIR_TEST 1
+ #endif
+ 
+--- a/src/joystick/SDL_steam_virtual_gamepad.c
++++ b/src/joystick/SDL_steam_virtual_gamepad.c
+@@ -28,7 +28,7 @@
+ #endif
+ #ifdef SDL_PLATFORM_WIN32
+ #include "../core/windows/SDL_windows.h"
+-#else
++#elif !defined(SDL_PLATFORM_DOS64)
+ #include <sys/types.h>
+ #include <sys/stat.h>
+ #endif
+@@ -59,6 +59,9 @@
+         }
+         SDL_free(wFile);
+     }
++#elif defined(SDL_PLATFORM_DOS64)
++    // The file is Steam's, which does not run on DOS64.
++    (void)file;
+ #else
+     struct stat sb;
+ 
+--- a/src/SDL.c
++++ b/src/SDL.c
+@@ -23,6 +23,8 @@
+ 
+ #if defined(SDL_PLATFORM_WINDOWS)
+ #include "core/windows/SDL_windows.h"
++#elif defined(SDL_PLATFORM_DOS64)
++#include <stdlib.h> // _Exit()
+ #else
+ #include <unistd.h> // _exit(), etc.
+ #endif
+@@ -820,6 +822,8 @@
+     return "iOS";
+ #elif defined(SDL_PLATFORM_TVOS)
+     return "tvOS";
++#elif defined(SDL_PLATFORM_DOS64)
++    return "DOS64";
+ #elif defined(SDL_PLATFORM_PS2)
+     return "PlayStation 2";
+ #elif defined(SDL_PLATFORM_PSP)
+--- a/src/thread/SDL_thread_c.h
++++ b/src/thread/SDL_thread_c.h
+@@ -30,6 +30,8 @@
+ #include "pthread/SDL_systhread_c.h"
+ #elif defined(SDL_THREAD_WINDOWS)
+ #include "windows/SDL_systhread_c.h"
++#elif defined(SDL_THREAD_DOS64)
++#include "SDL_systhread_c.h"
+ #elif defined(SDL_THREAD_PS2)
+ #include "ps2/SDL_systhread_c.h"
+ #elif defined(SDL_THREAD_PSP)

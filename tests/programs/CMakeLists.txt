@@ -359,6 +359,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(sdl2demo "${PROJECT_SOURCE_DIR}/sdk/libraries/sdl2/sample" SDL2DEMO.EXE LIBRARIES SDL2)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sdl2demo/SDL2DEMO.EXE" DESTINATION TESTS/SDL2DEMO.EXE
                      DEPENDS sdk-program-sdl2demo)
+    dos64_add_sdk_program(sdl3test "${PROJECT_SOURCE_DIR}/tests/sdk/sdl3test" SDL3TEST.EXE LIBRARIES SDL3)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sdl3test/SDL3TEST.EXE" DESTINATION TESTS/SDL3TEST.EXE
+                     DEPENDS sdk-program-sdl3test)
     dos64_add_sdk_program(mztest "${PROJECT_SOURCE_DIR}/tests/sdk/mztest" MZTEST.EXE LIBRARIES MINIZIP)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mztest/MZTEST.EXE" DESTINATION TESTS/MZTEST.EXE
                      DEPENDS sdk-program-mztest)

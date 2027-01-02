@@ -747,3 +747,17 @@ without waiting, looking for events or updating its window breaks the sound.
 Joysticks, gamepads and Xbox controllers are the ones DOS64 knows, plugged in and out while the program runs. Xbox
 controllers are game controllers by themselves; others are when SDL's list of mappings, or the program's, has them. There
 is no rumble, no lights and no haptics.
+
+=== SDL 3
+
+[horizontal.entry,labelwidth=18]
+Package:: SDL3
+Version:: 3.4.22
+Licence:: Zlib
+Headers:: `<SDL3/SDL.h>`, and the others in `\DEV\INCLUDE\SDL3`.
+Linking:: `-lSDL3 -lm`; in CMake, `find_package(SDL3 CONFIG)` and its `SDL3::SDL3` target; or pkg-config's `sdl3`.
+Manual:: In `\DEV\DOCS\SDL3`, and the comments in each header.
+On DOS64:: Threads are cooperative: a thread runs until it waits, so a program that works long without waiting calls
+`SDL_Delay`, or the others stop. Priorities do nothing. `SDL_GetPrefPath` makes its directory under the program's own,
+as DOS64 has no directory per user, and `SDL_GetUserFolder` fails. SDL starts no processes, shows no dialogs or tray
+icons and opens no URLs. DOS64 has no shared libraries, so `SDL_LoadObject` fails.

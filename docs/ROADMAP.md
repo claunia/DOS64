@@ -3775,6 +3775,13 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
   - [x] Joysticks and gamepads
   - [x] A sample program
 - [ ] SDL3 in the SDK, ported as SDL2 is (D571), with a sample program and `find_package(SDL3)`
+  - [x] The package `SDL3`: threads, synchronization, timers, the calendar, files, the locale, battery status and SDL's
+        software parts, with CMake and pkg-config files (D572)
+  - [ ] Video on DOS64's native graphics modes
+  - [ ] Keyboard and mouse
+  - [ ] Audio, played and recorded
+  - [ ] Joysticks and gamepads
+  - [ ] A sample program
 - [ ] After SDL's task: SDL_image, SDL_mixer, SDL_ttf and SDL_net (zlib) for SDL2 and SDL3, on the libraries
       above; and PhysicsFS (zlib), the archives-as-directories games read their data through
 - [ ] Dear ImGui (MIT) with a backend on DOS64's graphics modes, keyboard and mouse, and one on SDL's

@@ -192,7 +192,7 @@ TEST(MkpkgDefinition, RepositoryDefinitions)
          "LIBOGG", "LIBVORBIS",
          "LIBFLAC", "FLAC",
          "LIBOPUS", "OPUSFILE",
-         "DR_LIBS", "LIBXMP", "SPEEXDSP", "FLUIDSYNTH", "LIBMT32EMU", "SDL2"})
+         "DR_LIBS", "LIBXMP", "SPEEXDSP", "FLUIDSYNTH", "LIBMT32EMU", "SDL2", "SDL3"})
     {
         std::ifstream     in(std::string(DOS64_SOURCE_DIR) + "/packages/" + name + ".INI");
         std::stringstream text;

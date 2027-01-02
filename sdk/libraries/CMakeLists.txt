@@ -718,6 +718,28 @@ dos64_add_sdk_library(SDL2 "${DESTINATION}"
                                  -DSDL_SYSTEM_ICONV=OFF
                       DOCS ${docs_sdl2})
 
+set(docs_sdl3
+    README.md WhatsNew.txt CREDITS.md docs)
+list(TRANSFORM docs_sdl3 PREPEND "${PROJECT_SOURCE_DIR}/third_party/sdl3/")
+
+# SDL 3, ported as SDL 2 is: its own CMake build with DOS64's patches, which has it include the platform block of
+# sdl3/dos64, where DOS64's backends are.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/sdl3")
+set(DIRECTORIES CMakeLists.txt LICENSE.txt cmake include src)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/sdl3/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/sdl3/source")
+file(GLOB patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+dos64_add_sdk_library(SDL3 "${DESTINATION}"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/sdl3/LICENSE.txt"
+                      CMAKE_ARGS "-DSDL_DOS64_DIR=${CMAKE_CURRENT_SOURCE_DIR}/sdl3/dos64" -DSDL_SHARED=OFF
+                                 -DSDL_STATIC=ON -DSDL_TEST_LIBRARY=OFF -DSDL_EXAMPLES=OFF -DSDL_HIDAPI=OFF
+                                 -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF -DSDL_VULKAN=OFF -DSDL_GPU=OFF
+                                 -DSDL_CAMERA=OFF -DSDL_SYSTEM_ICONV=OFF
+                      DOCS ${docs_sdl3})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

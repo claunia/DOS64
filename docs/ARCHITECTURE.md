@@ -16148,3 +16148,15 @@ SDL include it and names DOS64 where upstream's files name each platform.
   program's other threads run meanwhile.
 - **The sample is in the package,** in `\DEV\DOCS\SDL2\SAMPLE`, as the SDK's own samples cannot need an optional
   package.
+
+### D572: SDL3 is in the SDK, ported as SDL2 is
+
+**Decision:** The package `SDL3` has SDL 3.4.22, from the `third_party/sdl3` submodule, ported as D571 ports SDL2:
+upstream's CMake build, DOS64's patch, and backends of DOS64's in `sdk/libraries/sdl3/dos64`. SDL2 stays a package of
+its own, as programs are written for one or the other, and the VDM keeps SDL2's headers.
+
+- **The backends are separate from SDL2's,** as SDL3's interfaces to them differ throughout.
+- **The patch defines `SDL_PLATFORM_DOS64`,** as SDL3 names platforms by such macros.
+- **The user's locale** is the `LANG` variable's, or the language of the `COUNTRY=` directive's country.
+- **Processes, dialogs, tray icons and URLs are SDL's dummies.** SDL3's processes are pipes to a program that runs
+  beside, and DOS64's EXEC waits for the program it starts.
