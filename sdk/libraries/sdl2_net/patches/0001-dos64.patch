@@ -9,7 +9,6 @@ What DOS64 does otherwise:
 - SDLNet_ResolveIP() gives the address in dotted form: DOS64 does not ask DNS for names.
 - A server given an address is refused unless that is the only network card's: DOS64 listens on every one of them.
 - UDP sockets join no multicast group: DOS64 receives no multicast.
-- A server cannot bind its port for ten seconds after it closed a connection on it: DOS64 has no SO_REUSEADDR.
 
 It also defines SDL2_net::SDL2_net when only the static library is installed.
 

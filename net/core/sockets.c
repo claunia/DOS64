@@ -367,7 +367,7 @@ bool sockets_port_bound(uint16_t port)
     return false;
 }
 
-/** Whether a socket or a connection, a listener's included, has the TCP port. */
+/** Whether a socket or a connection, a listener's or one in TIME-WAIT included, has the TCP port. */
 static bool stream_port_taken(uint16_t port)
 {
     net_stack *s = ipstack_stack();
@@ -409,9 +409,9 @@ static int64_t sys_bind(syscall_frame *frame)
     if(k->type == DOS64_SOCKET_DATAGRAM) return bind_udp(k, port);
 
     // 0 asks for any port, which listen() and connect() then use, as with a datagram socket.
-    if(port == 0)
-        port = free_stream_port();
-    else if(stream_port_taken(port))
+    if(port == 0) port = free_stream_port();
+    // One named may have connections in TIME-WAIT: a server that starts again listens at once.
+    else if(!net_tcp_port_listenable(ipstack_stack(), port) || sockets_port_bound(port))
         port = 0;
 
     if(port == 0) return SYSCALL_ERROR(DOS64_E_ADDRESS_IN_USE);

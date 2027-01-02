@@ -908,7 +908,6 @@ SDL_net on other systems:
 * `SDLNet_ResolveIP` gives an address in dotted form, not a name.
 * A server listens on every network card. `SDLNet_TCP_OpenServer` refuses an address, unless it is that of the only
   card that has one.
-* For ten seconds after a server closed a connection first, it cannot listen on that port again.
 * UDP sockets receive no multicast.
 +
 It comes with no programs.

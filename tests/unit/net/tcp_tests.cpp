@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * This file is part of DOS64.
- * Copyright (c) 2026 Natalia Portillo.
+ * Copyright (c) 2026-2027 Natalia Portillo.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -523,6 +523,42 @@ TEST_F(Tcp, ReusesAPortInTimeWaitOnlyWithAnotherPeer)
     EXPECT_FALSE(A()->tcp[client].used);
     EXPECT_TRUE(net_tcp_port_free(A(), 700, kIpB, 80));
     EXPECT_GE(net_tcp_connect_port(A(), kIpB, 80, 700), 0);
+}
+
+TEST_F(Tcp, ListensAgainOnAPortThatOnlyTimeWaitHolds)
+{
+    int listener = net_tcp_listen(B(), 80, 4);
+    int client   = net_tcp_connect(A(), kIpB, 80);
+
+    ASSERT_GE(listener, 0);
+    ASSERT_GE(client, 0);
+    Pump();
+
+    int server = net_tcp_accept(B(), listener);
+
+    ASSERT_GE(server, 0);
+    EXPECT_FALSE(net_tcp_port_listenable(B(), 80));  // A listener and a connection.
+
+    // The server closes first, so that the wait is its side's.
+    net_tcp_close(B(), listener);
+    EXPECT_FALSE(net_tcp_port_listenable(B(), 80));  // The connection is still open.
+    net_tcp_close(B(), server);
+    Pump();
+    net_tcp_close(A(), client);
+    Pump();
+    ASSERT_EQ(TCP_TIME_WAIT, B()->tcp[server].state);
+
+    EXPECT_TRUE(net_tcp_port_listenable(B(), 80));
+    ASSERT_GE(listener = net_tcp_listen(B(), 80, 4), 0);
+    EXPECT_EQ(-1, net_tcp_listen(B(), 80, 4));  // But one listener at a time.
+
+    int again = net_tcp_connect(A(), kIpB, 80);
+
+    ASSERT_GE(again, 0);
+    Pump();
+    EXPECT_EQ(TCP_ESTABLISHED, A()->tcp[again].state);
+    EXPECT_GE(net_tcp_accept(B(), listener), 0);
+    EXPECT_EQ(TCP_TIME_WAIT, B()->tcp[server].state);
 }
 
 TEST_F(Tcp, MovesMoreThanTheWindowThroughASlowReader)

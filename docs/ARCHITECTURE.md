@@ -16246,7 +16246,17 @@ libavif, without TIFF or JPEG XL.
 - **Socket sets are `dos64_poll()`,** for at most DOS64's 64 sockets.
 - **A server's address is not widened:** DOS64 binds a port on every card, so that a server given an address is
   refused, unless it is that of the only card that has one.
-- **What DOS64 has not stays missing,** and the SDK Reference says so: no loopback, no names for addresses, no
-  multicast, and no `SO_REUSEADDR`, so that a port is busy for ten seconds after its server closed a connection first.
+- **What DOS64 has not stays missing,** and the SDK Reference says so: no loopback, no names for addresses and no
+  multicast.
 - **No programs:** upstream's CMake build installs none; `chat`, `chatd` and `showinterfaces` are its examples (D566).
 - **`SDL2_net::SDL2_net` is defined for the static library,** as D573 does for SDL_image.
+
+### D580: A server listens again on a port that only TIME-WAIT holds
+
+`dos64_bind()` with a port and `dos64_listen()` take a port whose only connections are in TIME-WAIT, as BSD's sockets do
+with `SO_REUSEADDR`, which the servers of other systems set. Without it a server cannot start again for ten seconds after
+it closed a connection first.
+
+- **No option:** it is what an open listener does with such connections already, which take their late segments, while a
+  SYN from another connection reaches the listener.
+- **A port DOS64 chooses** avoids them still, and a connection from a port takes it only for another peer.

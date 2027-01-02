@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * This file is part of DOS64.
- * Copyright (c) 2026 Natalia Portillo.
+ * Copyright (c) 2026-2027 Natalia Portillo.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -504,6 +504,16 @@ bool net_tcp_port_free(const net_stack *s, uint16_t local_port, uint32_t address
     return true;
 }
 
+bool net_tcp_port_listenable(const net_stack *s, uint16_t port)
+{
+    if(port == 0) return false;
+
+    for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+        if(s->tcp[i].used && s->tcp[i].local_port == port && s->tcp[i].state != TCP_TIME_WAIT) return false;
+
+    return true;
+}
+
 /** Opens a connection from @p local_port, 0 for an ephemeral one: its index, or -1. */
 static int connect_from(net_stack *s, uint32_t address, uint16_t port, uint16_t local_port)
 {
@@ -568,7 +578,7 @@ int net_tcp_connect_reserved(net_stack *s, uint32_t address, uint16_t port, bool
 
 int net_tcp_listen(net_stack *s, uint16_t port, uint16_t backlog)
 {
-    if(port == 0 || port_used(s, port)) return -1;
+    if(!net_tcp_port_listenable(s, port)) return -1;
 
     for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
     {

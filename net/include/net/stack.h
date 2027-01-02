@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * This file is part of DOS64.
- * Copyright (c) 2026 Natalia Portillo.
+ * Copyright (c) 2026-2027 Natalia Portillo.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -477,6 +477,13 @@ extern "C"
      * but those in TIME-WAIT with another peer.
      */
     bool net_tcp_port_free(const net_stack *stack, uint16_t local_port, uint32_t address, uint16_t port);
+
+    /**
+     * Whether @p port may be listened on: no listener nor connection has it, but those in TIME-WAIT, as a server that
+     * stopped and starts again needs (BSD's SO_REUSEADDR). The listener takes new connections only, as one that never
+     * stopped would with them there.
+     */
+    bool net_tcp_port_listenable(const net_stack *stack, uint16_t port);
 
     /** Listens on @p port for up to @p backlog waiting connections: the listener's index, or -1. */
     int net_tcp_listen(net_stack *stack, uint16_t port, uint16_t backlog);

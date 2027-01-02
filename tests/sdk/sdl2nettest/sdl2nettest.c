@@ -181,16 +181,8 @@ static int server(Uint16 port, const IPaddress *local)
 
     ip.host = local->host;
 
-    TCPsocket        listener = NULL;
+    TCPsocket        listener = SDLNet_TCP_OpenServer(&ip);
     SDLNet_SocketSet set      = SDLNet_AllocSocketSet(2);
-
-    // DOS64 keeps a port for ten seconds after a connection on it was closed first, as this test's last run may have.
-    for(int tries = 0; !listener && tries < 150; tries++)
-    {
-        if(tries) SDL_Delay(100);
-
-        listener = SDLNet_TCP_OpenServer(&ip);
-    }
 
     CHECK(listener && set);
     CHECK(SDLNet_TCP_GetPeerAddress(listener) == NULL);
@@ -217,6 +209,12 @@ static int server(Uint16 port, const IPaddress *local)
     SDLNet_TCP_Close(sock);
     SDLNet_TCP_Close(listener);
     SDLNet_FreeSocketSet(set);
+
+    // A server can start again at once: once the host has closed too, only TIME-WAIT holds the port.
+    SDL_Delay(1000);
+    listener = SDLNet_TCP_OpenServer(&ip);
+    CHECK(listener);
+    SDLNet_TCP_Close(listener);
     return 0;
 }
 

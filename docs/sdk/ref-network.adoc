@@ -530,6 +530,9 @@ stream socket wait for connections, `backlog` of them at most; `dos64_accept` ta
 made it in the `dos64_net_peer` at `peer` when it is not NULL, its `address` and its `port`, waiting for one unless the
 socket does not wait.
 
+A stream socket's port is taken while a connection on it is open or closing. One that only closed connections still wait
+on, in TCP's TIME-WAIT state, can be bound and listened on at once, so that a server can start again.
+
 Returns::
 `dos64_accept`: the new socket; the others 0.
 
