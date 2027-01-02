@@ -1,0 +1,376 @@
+DOS64's support in GoogleTest and GoogleMock: paths with drive letters and either separator, files through libdos64,
+coloured results with the console's attributes, and output capture by redirecting the standard handles.
+
+There are no death tests, which need a process that copies itself, and no threads of GoogleTest's own: it is built
+without pthreads, so its locks do nothing. DOS64 has no regular expression library for it, so it uses its own simple
+one, as it does on Windows.
+
+diff --git a/googletest/include/gtest/internal/gtest-port-arch.h b/googletest/include/gtest/internal/gtest-port-arch.h
+index fbffc95b..0f95a1e1 100644
+--- a/googletest/include/gtest/internal/gtest-port-arch.h
++++ b/googletest/include/gtest/internal/gtest-port-arch.h
+@@ -36,7 +36,9 @@
+ #define GOOGLETEST_INCLUDE_GTEST_INTERNAL_GTEST_PORT_ARCH_H_
+ 
+ // Determines the platform on which Google Test is compiled.
+-#ifdef __CYGWIN__
++#ifdef __DOS64__
++#define GTEST_OS_DOS64 1
++#elif defined __CYGWIN__
+ #define GTEST_OS_CYGWIN 1
+ #elif defined(__MINGW__) || defined(__MINGW32__) || defined(__MINGW64__)
+ #define GTEST_OS_WINDOWS_MINGW 1
+diff --git a/googletest/include/gtest/internal/gtest-port.h b/googletest/include/gtest/internal/gtest-port.h
+index 92e6591d..d81b479b 100644
+--- a/googletest/include/gtest/internal/gtest-port.h
++++ b/googletest/include/gtest/internal/gtest-port.h
+@@ -301,7 +301,7 @@
+ #include <type_traits>
+ #include <vector>
+ 
+-#ifndef _WIN32_WCE
++#if !defined(_WIN32_WCE) && !defined(__DOS64__)
+ #include <sys/stat.h>
+ #include <sys/types.h>
+ #endif  // !_WIN32_WCE
+@@ -403,6 +403,10 @@ typedef struct _CRITICAL_SECTION GTEST_CRITICAL_SECTION;
+ // WindowsTypesTest.CRITICAL_SECTIONIs_RTL_CRITICAL_SECTION.
+ typedef struct _RTL_CRITICAL_SECTION GTEST_CRITICAL_SECTION;
+ #endif
++#elif defined(GTEST_OS_DOS64)
++// DOS64 has no <unistd.h> or <strings.h>: testing::internal::posix below calls libdos64.
++#include <dos64.h>
++#include <dos64/stdio.h>
+ #elif defined(GTEST_OS_XTENSA)
+ #include <unistd.h>
+ // Xtensa toolchains define strcasecmp in the string.h header instead of
+@@ -428,7 +432,7 @@ typedef struct _RTL_CRITICAL_SECTION GTEST_CRITICAL_SECTION;
+ #define GTEST_HAS_POSIX_RE (__ANDROID_API__ >= 9)
+ #else
+ #if !(defined(GTEST_OS_WINDOWS) || defined(GTEST_OS_XTENSA) || \
+-      defined(GTEST_OS_QURT))
++      defined(GTEST_OS_QURT) || defined(GTEST_OS_DOS64))
+ #define GTEST_HAS_POSIX_RE 1
+ #else
+ #define GTEST_HAS_POSIX_RE 0
+@@ -1955,7 +1959,7 @@ class GTEST_API_ [[nodiscard]] ThreadLocal {
+ // we cannot detect it.
+ GTEST_API_ size_t GetThreadCount();
+ 
+-#ifdef GTEST_OS_WINDOWS
++#if defined(GTEST_OS_WINDOWS) || defined(GTEST_OS_DOS64)
+ #define GTEST_PATH_SEP_ "\\"
+ #define GTEST_HAS_ALT_PATH_SEP_ 1
+ #else
+@@ -2064,6 +2068,21 @@ inline int RmDir(const char* dir) { return rmdir(dir); }
+ inline bool IsDir(const StatStruct& st) { return S_ISDIR(st.st_mode); }
+ #endif
+ 
++#elif defined(GTEST_OS_DOS64)
++
++typedef dos64_file_info StatStruct;
++
++inline int FileNo(FILE* file) { return dos64_fileno(file); }
++#if GTEST_HAS_FILE_SYSTEM
++inline int Stat(const char* path, StatStruct* buf) {
++  return dos64_get_info(path, buf) < 0 ? -1 : 0;
++}
++inline int RmDir(const char* dir) { return dos64_rmdir(dir) < 0 ? -1 : 0; }
++inline bool IsDir(const StatStruct& st) {
++  return (st.attributes & DOS64_ATTR_DIRECTORY) != 0;
++}
++#endif
++
+ #else
+ 
+ typedef struct stat StatStruct;
+@@ -2104,6 +2123,19 @@ inline int StrCaseCmp(const char* s1, const char* s2) {
+ }
+ #endif  // __BORLANDC__
+ 
++#elif defined(GTEST_OS_DOS64)
++
++inline int DoIsATTY(int fd) { return dos64_is_console(fd) > 0; }
++inline int StrCaseCmp(const char* s1, const char* s2) {
++  while (*s1 != '\0' && tolower(static_cast<unsigned char>(*s1)) ==
++                            tolower(static_cast<unsigned char>(*s2))) {
++    ++s1;
++    ++s2;
++  }
++  return tolower(static_cast<unsigned char>(*s1)) -
++         tolower(static_cast<unsigned char>(*s2));
++}
++
+ #else
+ 
+ inline int DoIsATTY(int fd) { return isatty(fd); }
+@@ -2136,8 +2168,12 @@ GTEST_DISABLE_DEPRECATED_PUSH_()
+     !defined(GTEST_OS_WINDOWS_RT) && !defined(GTEST_OS_WINDOWS_GAMES) &&     \
+     !defined(GTEST_OS_ESP8266) && !defined(GTEST_OS_XTENSA) &&               \
+     !defined(GTEST_OS_QURT)
++#ifdef GTEST_OS_DOS64
++inline int ChDir(const char* dir) { return dos64_chdir(dir) < 0 ? -1 : 0; }
++#else
+ inline int ChDir(const char* dir) { return chdir(dir); }
+ #endif
++#endif
+ inline FILE* FOpen(const char* path, const char* mode) {
+ #if defined(GTEST_OS_WINDOWS) && !defined(GTEST_OS_WINDOWS_MINGW)
+   struct wchar_codecvt : public std::codecvt<wchar_t, char, std::mbstate_t> {};
+@@ -2149,14 +2185,31 @@ inline FILE* FOpen(const char* path, const char* mode) {
+   return fopen(path, mode);
+ #endif  // GTEST_OS_WINDOWS && !GTEST_OS_WINDOWS_MINGW
+ }
+-#if !defined(GTEST_OS_WINDOWS_MOBILE) && !defined(GTEST_OS_QURT)
++// DOS64's C library has no freopen(); only GoogleTest's own output test uses it.
++#if !defined(GTEST_OS_WINDOWS_MOBILE) && !defined(GTEST_OS_QURT) && \
++    !defined(GTEST_OS_DOS64)
+ inline FILE* FReopen(const char* path, const char* mode, FILE* stream) {
+   return freopen(path, mode, stream);
+ }
++#ifdef GTEST_OS_DOS64
++inline FILE* FDOpen(int fd, const char* mode) { return dos64_fdopen(fd, mode); }
++#else
+ inline FILE* FDOpen(int fd, const char* mode) { return fdopen(fd, mode); }
++#endif
+ #endif  // !GTEST_OS_WINDOWS_MOBILE && !GTEST_OS_QURT
+ inline int FClose(FILE* fp) { return fclose(fp); }
+ #if !defined(GTEST_OS_WINDOWS_MOBILE) && !defined(GTEST_OS_QURT)
++#ifdef GTEST_OS_DOS64
++inline int Read(int fd, void* buf, unsigned int count) {
++  const int64_t done = dos64_read(fd, buf, count);
++  return done < 0 ? -1 : static_cast<int>(done);
++}
++inline int Write(int fd, const void* buf, unsigned int count) {
++  const int64_t done = dos64_write(fd, buf, count);
++  return done < 0 ? -1 : static_cast<int>(done);
++}
++inline int Close(int fd) { return dos64_close(fd) < 0 ? -1 : 0; }
++#else
+ inline int Read(int fd, void* buf, unsigned int count) {
+   return static_cast<int>(read(fd, buf, count));
+ }
+@@ -2164,6 +2217,7 @@ inline int Write(int fd, const void* buf, unsigned int count) {
+   return static_cast<int>(write(fd, buf, count));
+ }
+ inline int Close(int fd) { return close(fd); }
++#endif
+ #endif  // !GTEST_OS_WINDOWS_MOBILE && !GTEST_OS_QURT
+ #endif  // GTEST_HAS_FILE_SYSTEM
+ 
+diff --git a/googletest/src/gtest-filepath.cc b/googletest/src/gtest-filepath.cc
+index 902d8c7f..0add4e18 100644
+--- a/googletest/src/gtest-filepath.cc
++++ b/googletest/src/gtest-filepath.cc
+@@ -52,6 +52,8 @@
+ 
+ #ifdef GTEST_OS_WINDOWS
+ #define GTEST_PATH_MAX_ _MAX_PATH
++#elif defined(GTEST_OS_DOS64)
++#define GTEST_PATH_MAX_ DOS64_DIRECTORY_MAX
+ #elif defined(PATH_MAX)
+ #define GTEST_PATH_MAX_ PATH_MAX
+ #elif defined(_XOPEN_PATH_MAX)
+@@ -65,7 +67,7 @@
+ namespace testing {
+ namespace internal {
+ 
+-#ifdef GTEST_OS_WINDOWS
++#if defined(GTEST_OS_WINDOWS) || defined(GTEST_OS_DOS64)
+ // On Windows, '\\' is the standard path separator, but many tools and the
+ // Windows API also accept '/' as an alternate path separator. Unless otherwise
+ // noted, a file path can contain either kind of path separators, or a mixture
+@@ -107,6 +109,9 @@ FilePath FilePath::GetCurrentDir() {
+   // These platforms do not have a current directory, so we just return
+   // something reasonable.
+   return FilePath(kCurrentDirectoryString);
++#elif defined(GTEST_OS_DOS64)
++  char cwd[GTEST_PATH_MAX_ + 1] = {'\0'};
++  return FilePath(dos64_truename(".", cwd, sizeof(cwd)) < 0 ? "" : cwd);
+ #elif defined(GTEST_OS_WINDOWS)
+   char cwd[GTEST_PATH_MAX_ + 1] = {'\0'};
+   return FilePath(_getcwd(cwd, sizeof(cwd)) == nullptr ? "" : cwd);
+@@ -156,7 +161,7 @@ size_t FilePath::CalculateRootLength() const {
+   const auto& path = pathname_;
+   auto s = path.begin();
+   auto end = path.end();
+-#ifdef GTEST_OS_WINDOWS
++#if defined(GTEST_OS_WINDOWS) || defined(GTEST_OS_DOS64)
+   if (end - s >= 2 && s[1] == ':' && (end - s == 2 || IsPathSeparator(s[2])) &&
+       (('A' <= s[0] && s[0] <= 'Z') || ('a' <= s[0] && s[0] <= 'z'))) {
+     // A typical absolute path like "C:\Windows" or "D:"
+@@ -264,7 +269,7 @@ bool FilePath::FileOrDirectoryExists() const {
+ // that exists.
+ bool FilePath::DirectoryExists() const {
+   bool result = false;
+-#ifdef GTEST_OS_WINDOWS
++#if defined(GTEST_OS_WINDOWS) || defined(GTEST_OS_DOS64)
+   // Don't strip off trailing separator if path is a root directory on
+   // Windows (like "C:\\").
+   const FilePath& path(IsRootDirectory() ? *this
+@@ -354,6 +359,8 @@ bool FilePath::CreateFolder() const {
+   LPCWSTR unicode = String::AnsiToUtf16(removed_sep.c_str());
+   int result = CreateDirectory(unicode, nullptr) ? 0 : -1;
+   delete[] unicode;
++#elif defined(GTEST_OS_DOS64)
++  int result = dos64_mkdir(pathname_.c_str()) < 0 ? -1 : 0;
+ #elif defined(GTEST_OS_WINDOWS)
+   int result = _mkdir(pathname_.c_str());
+ #elif defined(GTEST_OS_ESP8266) || defined(GTEST_OS_XTENSA) || \
+@@ -387,7 +394,7 @@ void FilePath::Normalize() {
+   auto out = pathname_.begin();
+ 
+   auto i = pathname_.cbegin();
+-#ifdef GTEST_OS_WINDOWS
++#if defined(GTEST_OS_WINDOWS) || defined(GTEST_OS_DOS64)
+   // UNC paths are treated specially
+   if (pathname_.end() - i >= 3 && IsPathSeparator(*i) &&
+       IsPathSeparator(*(i + 1)) && !IsPathSeparator(*(i + 2))) {
+diff --git a/googletest/src/gtest-port.cc b/googletest/src/gtest-port.cc
+index 433586f3..fcf887aa 100644
+--- a/googletest/src/gtest-port.cc
++++ b/googletest/src/gtest-port.cc
+@@ -51,7 +51,7 @@
+ #ifdef _MSC_VER
+ #include <crtdbg.h>
+ #endif  // _MSC_VER
+-#else
++#elif !defined(GTEST_OS_DOS64)
+ #include <unistd.h>
+ #endif  // GTEST_OS_WINDOWS
+ 
+@@ -1085,6 +1085,31 @@ bool EndsWithPathSeparator(const std::string& path) {
+ class CapturedStream {
+  public:
+   // The ctor redirects the stream to a temporary file.
++#ifdef GTEST_OS_DOS64
++  explicit CapturedStream(int fd)
++      : fd_(fd), uncaptured_fd_(static_cast<int>(dos64_duplicate(fd))) {
++    // A file of its own in TEMP, or in the current directory, which no one else has.
++    const std::string directory = TempDir();
++    int captured_fd = -1;
++    for (int attempt = 0; captured_fd < 0 && attempt < 1000; ++attempt) {
++      char name[16];
++      snprintf(name, sizeof(name), "GT%06X.TMP",
++               static_cast<unsigned>(dos64_microseconds() + attempt) &
++                   0xFFFFFF);
++      filename_ = directory + name;
++      captured_fd = static_cast<int>(
++          dos64_open(filename_.c_str(),
++                     DOS64_OPEN_READ_WRITE | DOS64_OPEN_CREATE |
++                         DOS64_OPEN_EXCLUSIVE,
++                     0));
++    }
++    GTEST_CHECK_(captured_fd >= 0)
++        << "Failed to create temporary file " << filename_;
++    fflush(nullptr);
++    dos64_redirect(captured_fd, fd_);
++    dos64_close(captured_fd);
++  }
++#else
+   explicit CapturedStream(int fd) : fd_(fd), uncaptured_fd_(dup(fd)) {
+ #ifdef GTEST_OS_WINDOWS
+     char temp_dir_path[MAX_PATH + 1] = {'\0'};   // NOLINT
+@@ -1170,6 +1195,7 @@ class CapturedStream {
+     dup2(captured_fd, fd_);
+     close(captured_fd);
+   }
++#endif  // GTEST_OS_DOS64
+ 
+   ~CapturedStream() { remove(filename_.c_str()); }
+ 
+@@ -1177,8 +1203,13 @@ class CapturedStream {
+     if (uncaptured_fd_ != -1) {
+       // Restores the original stream.
+       fflush(nullptr);
++#ifdef GTEST_OS_DOS64
++      dos64_redirect(uncaptured_fd_, fd_);
++      dos64_close(uncaptured_fd_);
++#else
+       dup2(uncaptured_fd_, fd_);
+       close(uncaptured_fd_);
++#endif
+       uncaptured_fd_ = -1;
+     }
+ 
+@@ -1227,8 +1258,8 @@ static std::string GetCapturedStream(CapturedStream** captured_stream) {
+   return content;
+ }
+ 
+-#if defined(_MSC_VER) || defined(__BORLANDC__)
+-// MSVC and C++Builder do not provide a definition of STDERR_FILENO.
++#if defined(_MSC_VER) || defined(__BORLANDC__) || defined(GTEST_OS_DOS64)
++// MSVC, C++Builder and DOS64 do not provide a definition of STDERR_FILENO.
+ const int kStdOutFileno = 1;
+ const int kStdErrFileno = 2;
+ #else
+diff --git a/googletest/src/gtest.cc b/googletest/src/gtest.cc
+index 3c855468..356bffe0 100644
+--- a/googletest/src/gtest.cc
++++ b/googletest/src/gtest.cc
+@@ -110,6 +110,8 @@
+ #include <sys/time.h>  // NOLINT
+ #endif                 // GTEST_OS_WINDOWS_MINGW
+ 
++#elif defined(GTEST_OS_DOS64)
++
+ #else
+ 
+ // cpplint thinks that the header is already included, so we want to
+@@ -703,7 +705,8 @@ FilePath GetCurrentExecutableName() {
+ 
+   auto args = GetArgvs();
+   if (!args.empty()) {
+-#if defined(GTEST_OS_WINDOWS) || defined(GTEST_OS_OS2)
++#if defined(GTEST_OS_WINDOWS) || defined(GTEST_OS_OS2) || \
++    defined(GTEST_OS_DOS64)
+     result.Set(FilePath(args[0]).RemoveExtension("exe"));
+ #else
+     result.Set(FilePath(args[0]));
+@@ -3322,7 +3325,8 @@ bool ShouldUseColor(bool stdout_is_tty) {
+   const char* const gtest_color = c.c_str();
+ 
+   if (String::CaseInsensitiveCStringEquals(gtest_color, "auto")) {
+-#if defined(GTEST_OS_WINDOWS) && !defined(GTEST_OS_WINDOWS_MINGW)
++#if (defined(GTEST_OS_WINDOWS) && !defined(GTEST_OS_WINDOWS_MINGW)) || \
++    defined(GTEST_OS_DOS64)
+     // On Windows the TERM variable is usually not set, but the
+     // console there does support colors.
+     return stdout_is_tty;
+@@ -3399,6 +3403,17 @@ static void ColoredPrintf(GTestColor color, const char* fmt, ...) {
+   fflush(stdout);
+   // Restores the text color.
+   SetConsoleTextAttribute(stdout_handle, old_color_attrs);
++#elif defined(GTEST_OS_DOS64)
++  // The console's colours, with the background it has. Redirected output gets the text alone.
++  const int old_attribute = static_cast<int>(dos64_console_attribute(-1));
++  const int foreground = color == GTestColor::kRed     ? 0x0C
++                         : color == GTestColor::kGreen ? 0x0A
++                                                       : 0x0E;
++  fflush(stdout);
++  dos64_console_attribute((old_attribute & 0xF0) | foreground);
++  vprintf(fmt, args);
++  fflush(stdout);
++  dos64_console_attribute(old_attribute);
+ #else
+   printf("\033[0;3%sm", GetAnsiColorCode(color));
+   vprintf(fmt, args);
+@@ -7095,6 +7110,8 @@ std::string TempDir() {
+   return GTEST_CUSTOM_TEMPDIR_FUNCTION_();
+ #elif defined(GTEST_OS_WINDOWS) || defined(GTEST_OS_WINDOWS_MOBILE)
+   return GetDirFromEnv({"TEST_TMPDIR", "TEMP"}, "\\temp\\", '\\');
++#elif defined(GTEST_OS_DOS64)
++  return GetDirFromEnv({"TEST_TMPDIR", "TEMP"}, ".\\", '\\');
+ #elif defined(GTEST_OS_LINUX_ANDROID)
+   return GetDirFromEnv({"TEST_TMPDIR", "TMPDIR"}, "/data/local/tmp/", '/');
+ #else
+@@ -7118,6 +7135,9 @@ std::string SrcDir() {
+ #elif defined(GTEST_OS_WINDOWS) || defined(GTEST_OS_WINDOWS_MOBILE)
+   return GetDirFromEnv({"TEST_SRCDIR"}, GetCurrentExecutableDirectory().c_str(),
+                        '\\');
++#elif defined(GTEST_OS_DOS64)
++  return GetDirFromEnv({"TEST_SRCDIR"}, GetCurrentExecutableDirectory().c_str(),
++                       '\\');
+ #elif defined(GTEST_OS_LINUX_ANDROID)
+   return GetDirFromEnv({"TEST_SRCDIR"}, GetCurrentExecutableDirectory().c_str(),
+                        '/');

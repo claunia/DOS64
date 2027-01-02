@@ -145,6 +145,7 @@ PKG does, and records so that PKG can upgrade and remove them:
   LIBCURL        libcurl, transfers by URL, in \DEV, with LIBNGHTTP2
                  and BROTLI.
   LIBSSH2        libssh2, SSH and SFTP, in \DEV.
+  GOOGLETEST     GoogleTest and GoogleMock, unit tests for C++, in \DEV.
   SQLITE         SQLite's shell, SQLITE3, in \APPS\BIN, which is added to
                  the PATH in AUTOEXEC.BAT.
   FLAC           FLAC's programs for .flac files, FLAC and METAFLAC, in

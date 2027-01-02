@@ -403,6 +403,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(ssh2test "${PROJECT_SOURCE_DIR}/tests/sdk/ssh2test" SSH2TEST.EXE LIBRARIES LIBSSH2)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/ssh2test/SSH2TEST.EXE" DESTINATION TESTS/SSH2TEST.EXE
                      DEPENDS sdk-program-ssh2test)
+    dos64_add_sdk_program(gtesttest "${PROJECT_SOURCE_DIR}/tests/sdk/gtesttest" GTEST.EXE LIBRARIES GOOGLETEST)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/gtesttest/GTEST.EXE" DESTINATION TESTS/GTEST.EXE
+                     DEPENDS sdk-program-gtesttest)
     dos64_add_sdk_program(chipmunktest "${PROJECT_SOURCE_DIR}/tests/sdk/chipmunktest" CHIPMUNK.EXE
                           LIBRARIES CHIPMUNK2D)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/chipmunktest/CHIPMUNK.EXE" DESTINATION TESTS/CHIPMUNK.EXE

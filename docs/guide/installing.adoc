@@ -426,6 +426,10 @@ libssh2::
 libssh2, with which a program logs into servers over SSH, runs commands there and copies files with SFTP and SCP, in
 `\DEV`.
 
+GoogleTest::
+GoogleTest and GoogleMock, with which a C++ program's parts are tested one by one and stand-ins are made for the ones
+a test leaves out, in `\DEV`.
+
 SDL_ttf 3::
 SDL_ttf, which draws text with TrueType and other fonts for SDL 3, and `SHOWFONT`, which shows a font's text, in
 `\DEV`. It needs SDL 3, FreeType and HarfBuzz.

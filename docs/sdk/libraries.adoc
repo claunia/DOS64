@@ -1090,3 +1090,24 @@ library lets the program's other threads run.
 * What an SCP transfer says of a file is a `libssh2_struct_stat` with `st_size`, `st_mode`, `st_mtime` and `st_atime`.
 Use `libssh2_scp_recv2()`: `libssh2_scp_recv()` is not there.
 * There is no SSH agent.
+
+=== GoogleTest and GoogleMock
+
+[horizontal.entry,labelwidth=18]
+Package:: GOOGLETEST
+Version:: 1.18.0
+Licence:: BSD, three clauses
+Headers:: `<gtest/gtest.h>` and `<gmock/gmock.h>`.
+Linking:: In CMake, `find_package(GTest CONFIG)` and its `GTest::gtest`, `GTest::gtest_main`, `GTest::gmock` and
+`GTest::gmock_main` targets. With Clang++, `-lgtest`, with `-lgmock` before it for mocks, and `-lgtest_main` or
+`-lgmock_main` for their `main()`.
+Programs:: None.
+Manual:: In `\DEV\DOCS\GOOGLETEST`: upstream's guides and reference, in Markdown.
+On DOS64::
+* There are no death tests: `EXPECT_DEATH`, `ASSERT_DEATH` and the like are not there, as they need a process that
+makes a copy of itself.
+* Its assertions are for one thread at a time: it takes no locks.
+* Its regular expressions, in filters by expression and in `MatchesRegex()`, are its own simple ones, as on Windows.
+* Paths in `--gtest_output` may have a drive and either separator. `::testing::TempDir()` is the directory of the
+`TEST_TMPDIR` or `TEMP` variable, or else the current one.
+* Results are coloured when they go to the screen.

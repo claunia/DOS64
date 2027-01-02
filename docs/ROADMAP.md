@@ -3819,5 +3819,6 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
       additional program. ClamAV's `FRESHCLAM` task then links it from the sysroot
 - [x] libssh2 (BSD-3-Clause) on mbedTLS, which rsync's SSH transport needs, for SSH and SFTP in any program, the
       package `LIBSSH2` (D593)
-- [ ] GoogleTest (BSD-3-Clause, already a submodule for the host's tests) built for DOS64, and Unity (MIT) for C:
+- [x] GoogleTest (BSD-3-Clause, already a submodule for the host's tests) built for DOS64, with GoogleMock:
       programs' own unit tests run on DOS64
+- [ ] Unity (MIT), for the unit tests of C programs run on DOS64

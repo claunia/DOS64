@@ -281,6 +281,10 @@ HEIC and AVIF ones, with `HEIF-ENC.EXE`, `HEIF-DEC.EXE` and its other programs. 
 |`\DEV`
 |libssh2, the SDK's library for SSH, SFTP and SCP.
 
+|GOOGLETEST
+|`\DEV`
+|GoogleTest and GoogleMock, the SDK's libraries for unit tests of C++ programs.
+
 |SQLITE
 |`\APPS\BIN`
 |SQLite's shell, `SQLITE3`, which creates, queries and changes SQL databases in files. It is a program of its own, not

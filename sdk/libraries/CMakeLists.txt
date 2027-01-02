@@ -1068,6 +1068,27 @@ dos64_add_sdk_library(LIBSSH2 "${DESTINATION}"
                                  -DBUILD_TESTING=OFF -DCRYPTO_BACKEND=mbedTLS -DENABLE_ZLIB_COMPRESSION=ON
                                  -DCMAKE_INSTALL_DOCDIR=share/docs/LIBSSH2 -DCMAKE_INSTALL_MANDIR=share/docs/LIBSSH2)
 
+# GoogleTest and GoogleMock, unit tests for C++ programs, from a copy of the submodule the host's own tests use, with
+# DOS64's patch. It is built without pthreads: DOS64 has none.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/googletest")
+set(DIRECTORIES CMakeLists.txt googletest googlemock docs LICENSE README.md)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/googletest/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/googletest/source")
+file(GLOB patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+set(docs_googletest
+    README.md docs/primer.md docs/advanced.md docs/faq.md docs/samples.md docs/reference docs/gmock_for_dummies.md
+    docs/gmock_cheat_sheet.md docs/gmock_cook_book.md docs/gmock_faq.md)
+list(TRANSFORM docs_googletest PREPEND "${PROJECT_SOURCE_DIR}/third_party/googletest/")
+
+dos64_add_sdk_library(GOOGLETEST "${DESTINATION}"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/googletest/LICENSE"
+                      CMAKE_ARGS -DBUILD_SHARED_LIBS=OFF -DBUILD_GMOCK=ON -DINSTALL_GTEST=ON
+                                 -Dgtest_disable_pthreads=ON
+                      DOCS ${docs_googletest})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

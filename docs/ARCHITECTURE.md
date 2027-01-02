@@ -16395,3 +16395,12 @@ tell whether a socket waits, so the library takes it to wait and leaves it so. T
 
 Upstream's mbedTLS code is fixed where the test found it wrong: a login with an RSA private key and no public key file
 could not work, and a message about a key pointed at a dead buffer. It gains the public key of an ECDSA private key.
+
+### D594: GoogleTest is a library package, built without threads or death tests
+
+The package `GOOGLETEST` is GoogleTest 1.18.0 with GoogleMock, built by upstream's CMake from a copy of the submodule
+the host's tests use, with DOS64's patch, so the host's tests keep it as upstream has it. It is built without pthreads,
+which DOS64 does not have, so its assertions are for one thread at a time. There are no death tests, which need a
+process that copies itself. Filters and `MatchesRegex()` use GoogleTest's own regular expressions, as on Windows.
+Captured output goes to a file in the temporary directory that takes the standard handle's place. Unity is left for a
+task of its own.

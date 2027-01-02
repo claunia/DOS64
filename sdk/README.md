@@ -189,6 +189,7 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   nghttp2 1.72.0, HTTP/2, in `LIBNGHTTP2`: link `nghttp2`.
   libcurl 8.24.0, transfers by URL, in `LIBCURL`: `find_package(CURL CONFIG)`.
   libssh2 1.11.1, SSH, SFTP and SCP, in `LIBSSH2`: `find_package(Libssh2 CONFIG)`.
+  GoogleTest and GoogleMock 1.18.0, unit tests for C++, in `GOOGLETEST`: `find_package(GTest CONFIG)`.
 - **`long`** is 32 bits wide, as on Windows; `wchar_t` is 32 bits wide, as on Unix.
 
 ## Programs in assembly
