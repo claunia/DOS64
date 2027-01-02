@@ -931,6 +931,25 @@ dos64_add_sdk_library(SDL3_NET "${DESTINATION}"
                       CMAKE_ARGS -DSDLNET_SAMPLES=ON -DSDLNET_SAMPLES_INSTALL=ON
                       DOCS ${docs_sdl3_net})
 
+set(docs_physfs
+    README.txt docs/CHANGELOG.txt docs/CREDITS.txt)
+list(TRANSFORM docs_physfs PREPEND "${PROJECT_SOURCE_DIR}/third_party/physfs/")
+
+# PhysicsFS, which reads directories and archives as one tree of files, by its own CMake build, on a copy of the release
+# with DOS64's patch, which adds DOS64's platform layer. Its build installs test_physfs.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/physfs")
+set(DIRECTORIES CMakeLists.txt LICENSE.txt extras src test)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/physfs/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/physfs/source")
+file(GLOB patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+dos64_add_sdk_library(PHYSFS "${DESTINATION}"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/physfs/LICENSE.txt"
+                      CMAKE_ARGS -DPHYSFS_BUILD_SHARED=OFF -DPHYSFS_BUILD_DOCS=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+                      DOCS ${docs_physfs})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

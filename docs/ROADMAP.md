@@ -3800,7 +3800,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
   - [x] Audio, played and recorded
   - [x] Joysticks and gamepads
   - [x] A sample program
-- [ ] After SDL's task: SDL_image, SDL_mixer, SDL_ttf and SDL_net (zlib) for SDL2 and SDL3, on the libraries
+- [x] After SDL's task: SDL_image, SDL_mixer, SDL_ttf and SDL_net (zlib) for SDL2 and SDL3, on the libraries
       above; and PhysicsFS (zlib), the archives-as-directories games read their data through
   - [x] SDL_image for SDL2, the package `SDL2_IMAGE` (D573)
   - [x] SDL_image for SDL3, the package `SDL3_IMAGE` (D574)
@@ -3810,7 +3810,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
   - [x] SDL_ttf for SDL3, the package `SDL3_TTF` (D578)
   - [x] SDL_net for SDL2, the package `SDL2_NET` (D579)
   - [x] SDL_net for SDL3, the package `SDL3_NET` (D581)
-  - [ ] PhysicsFS
+  - [x] PhysicsFS, the package `PHYSFS` (D584)
 - [ ] Dear ImGui (MIT) with a backend on DOS64's graphics modes, keyboard and mouse, and one on SDL's
 - [ ] TinyGL (Fabrice Bellard's, zlib-style license) or PortableGL (MIT): a software OpenGL subset for 3D programs
       and ports, drawing into a buffer shown through `DOS64_SYS_VIDEO_MAP`

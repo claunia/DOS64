@@ -935,3 +935,24 @@ SDL_net on other systems:
   do while it waits.
 * A server or a datagram socket listens on every network card. Giving an address is refused, unless it is that of the
   only card that has one.
+
+=== PhysicsFS
+
+[horizontal.entry,labelwidth=18]
+Package:: PHYSFS
+Version:: 3.2.0
+Licence:: Zlib
+Headers:: `<physfs.h>`.
+Linking:: In CMake, `find_package(PhysFS CONFIG)` and its `PhysFS::PhysFS-static` target. With Clang, `-lphysfs`.
+Programs:: `TEST_PHYSFS`, which mounts directories and archives and reads, writes and lists what they hold, by the
+commands its `help` lists.
+Manual:: The comments in the header.
+On DOS64:: A program mounts directories and archives (ZIP, 7z, ISO 9660 images and the formats of games' data, such as
+GRP, WAD and PAK) into one tree, and reads them as files. It differs from PhysicsFS on other systems:
++
+* Names on the computer are DOS64's, with `\` between directories. Names in the tree have `/`, as everywhere.
+* A name with `*` or `?` names no file.
+* `PHYSFS_getBaseDir` and `PHYSFS_getUserDir` are the program's directory. `PHYSFS_getPrefDir` makes a directory for
+  the organization and the application under it.
+* `PHYSFS_getCdRomDirs` lists the CD drives that hold a disc, whose file system driver is loaded.
+* DOS64 has no symbolic links.

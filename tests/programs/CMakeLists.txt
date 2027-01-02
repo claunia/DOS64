@@ -383,6 +383,9 @@ if(DOS64_BUILD_SDK)
                           LIBRARIES SDL3 SDL3_NET)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sdl3nettest/SDL3NET.EXE" DESTINATION TESTS/SDL3NET.EXE
                      DEPENDS sdk-program-sdl3nettest)
+    dos64_add_sdk_program(physfstest "${PROJECT_SOURCE_DIR}/tests/sdk/physfstest" PFSTEST.EXE LIBRARIES PHYSFS)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/physfstest/PFSTEST.EXE" DESTINATION TESTS/PFSTEST.EXE
+                     DEPENDS sdk-program-physfstest)
     dos64_add_sdk_program(sdl3ttftest "${PROJECT_SOURCE_DIR}/tests/sdk/sdl3ttftest" SDL3TTF.EXE
                           LIBRARIES SDL3 SDL3_TTF)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sdl3ttftest/SDL3TTF.EXE" DESTINATION TESTS/SDL3TTF.EXE

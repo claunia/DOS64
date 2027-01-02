@@ -136,6 +136,8 @@ PKG does, and records so that PKG can upgrade and remove them:
                  It needs SDL2.
   SDL3_NET       SDL_net, TCP and UDP networking for SDL 3, in \DEV.
                  It needs SDL3.
+  PHYSFS         PhysicsFS, directories and archives as one tree of files,
+                 in \DEV.
   SQLITE         SQLite's shell, SQLITE3, in \APPS\BIN, which is added to
                  the PATH in AUTOEXEC.BAT.
   FLAC           FLAC's programs for .flac files, FLAC and METAFLAC, in

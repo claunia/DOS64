@@ -253,6 +253,10 @@ HEIC and AVIF ones, with `HEIF-ENC.EXE`, `HEIF-DEC.EXE` and its other programs. 
 |`\DEV`
 |SDL_net, the SDK's library for the TCP and UDP networking of SDL 3, and its examples.
 
+|PHYSFS
+|`\DEV`
+|PhysicsFS, the SDK's library for directories and archives as one tree of files, and its `TEST_PHYSFS` program.
+
 |SQLITE
 |`\APPS\BIN`
 |SQLite's shell, `SQLITE3`, which creates, queries and changes SQL databases in files. It is a program of its own, not

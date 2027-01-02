@@ -1,0 +1,546 @@
+PhysicsFS 3.2.0 on DOS64.
+
+src/physfs_platform_dos64.c is DOS64's platform layer, beside upstream's Unix, Windows and OS/2 ones: files and
+directories through libdos64, C11 mutexes. Names have DOS's backslash as their separator, the user directory is the
+program's and the preferences' directory is under it, the CD directories are the CD drives that hold a disc, and a name
+with a wildcard names no file, as DOS64's calls would take it for a pattern.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b3291cc..d300d54 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -83,6 +83,7 @@ set(PHYSFS_SRCS
+     src/physfs_platform_os2.c
+     src/physfs_platform_qnx.c
+     src/physfs_platform_android.c
++    src/physfs_platform_dos64.c
+     src/physfs_archiver_dir.c
+     src/physfs_archiver_unpacked.c
+     src/physfs_archiver_grp.c
+@@ -232,7 +233,10 @@ if(PHYSFS_BUILD_TEST)
+     endif()
+     add_executable(test_physfs test/test_physfs.c)
+     target_link_libraries(test_physfs PRIVATE ${PHYSFS_LIB_TARGET} ${TEST_PHYSFS_LIBS} ${OTHER_LDFLAGS})
+-    list(APPEND PHYSFS_INSTALL_TARGETS test_physfs)
++    # DOS64: not in the exported targets, as the SDK keeps programs apart from what the package's files name.
++    if(NOT PHYSFS_DISABLE_INSTALL)
++        install(TARGETS test_physfs RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
++    endif()
+ endif()
+ 
+ option(PHYSFS_DISABLE_INSTALL "Disable installing PhysFS" OFF)
+diff --git a/src/physfs_internal.h b/src/physfs_internal.h
+index 2200d4d..c584cb1 100644
+--- a/src/physfs_internal.h
++++ b/src/physfs_internal.h
+@@ -42,6 +42,11 @@
+ #include <alloca.h>
+ #endif
+ 
++/* DOS64's C library is ISO C's, with no alloca.h: the compiler has its own. */
++#ifdef PHYSFS_PLATFORM_DOS64
++#define alloca __builtin_alloca
++#endif
++
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
+@@ -453,7 +458,7 @@ void __PHYSFS_DirTreeDeinit(__PHYSFS_DirTree *dt);
+  *  Obviously, this isn't a function. If you need more than one char for this,
+  *  you'll need to pull some old pieces of PhysicsFS out of revision control.
+  */
+-#if defined(PHYSFS_PLATFORM_WINDOWS) || defined(PHYSFS_PLATFORM_OS2)
++#if defined(PHYSFS_PLATFORM_WINDOWS) || defined(PHYSFS_PLATFORM_OS2) || defined(PHYSFS_PLATFORM_DOS64)
+ #define __PHYSFS_platformDirSeparator '\\'
+ #else
+ #define __PHYSFS_STANDARD_DIRSEP 1
+diff --git a/src/physfs_platform_dos64.c b/src/physfs_platform_dos64.c
+new file mode 100644
+index 0000000..e5604e6
+--- /dev/null
++++ b/src/physfs_platform_dos64.c
+@@ -0,0 +1,470 @@
++// SPDX-License-Identifier: Zlib
++/*
++ * This file is part of DOS64.
++ * Copyright (c) 2027 Natalia Portillo.
++ *
++ * This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held
++ * liable for any damages arising from the use of this software.
++ *
++ * Permission is granted to anyone to use this software for any purpose, including commercial applications, and to
++ * alter it and redistribute it freely, subject to the following restrictions:
++ *
++ * 1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software.
++ *    If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is
++ *    not required.
++ * 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original
++ *    software.
++ * 3. This notice may not be removed or altered from any source distribution.
++ */
++/**
++ * @file physfs_platform_dos64.c
++ * @brief PhysicsFS's platform layer on DOS64.
++ *
++ * Files and directories go through libdos64, mutexes are C11's. DOS64 has no directory per user: the user directory is
++ * the program's, and the directory for its preferences is one for the organization and the application under it. The
++ * CD directories are the roots of the CD drives that hold a disc.
++ */
++
++#define __PHYSICSFS_INTERNAL__
++#include "physfs_platforms.h"
++
++#ifdef PHYSFS_PLATFORM_DOS64
++
++#include <dos64.h>
++#include <threads.h>
++#include <time.h>
++
++#include "physfs_internal.h"
++
++typedef struct
++{
++    int64_t handle;
++    int     writable;
++} Dos64File;
++
++static PHYSFS_ErrorCode errorCode(const int64_t result)
++{
++    switch (-result)
++    {
++        case DOS64_E_FILE_NOT_FOUND:
++        case DOS64_E_PATH_NOT_FOUND:
++        case DOS64_E_INVALID_DRIVE: return PHYSFS_ERR_NOT_FOUND;
++        case DOS64_E_ACCESS_DENIED: return PHYSFS_ERR_PERMISSION;
++        case DOS64_E_WRITE_PROTECT: return PHYSFS_ERR_READ_ONLY;
++        case DOS64_E_DISK_FULL: return PHYSFS_ERR_NO_SPACE;
++        case DOS64_E_SHARING_VIOLATION:
++        case DOS64_E_LOCK_VIOLATION:
++        case DOS64_E_CURRENT_DIRECTORY: return PHYSFS_ERR_BUSY;
++        case DOS64_E_NOT_READY: return PHYSFS_ERR_IO;
++        case DOS64_E_INVALID_NAME: return PHYSFS_ERR_BAD_FILENAME;
++        case DOS64_E_DIRECTORY_NOT_EMPTY: return PHYSFS_ERR_DIR_NOT_EMPTY;
++        default: return PHYSFS_ERR_OS_ERROR;
++    } /* switch */
++} /* errorCode */
++
++/* DOS64's calls take wildcards, and deleting takes every match: a name that has one names no single file. */
++static int hasWildcard(const char *path)
++{
++    return strpbrk(path, "*?") != NULL;
++} /* hasWildcard */
++
++/* A copy of @p first, @p second and a backslash, for the caller to free. */
++static char *directoryPath(const char *first, const size_t length, const char *second)
++{
++    const size_t more   = strlen(second);
++    char        *retval = (char *) allocator.Malloc(length + more + 2);
++
++    BAIL_IF(!retval, PHYSFS_ERR_OUT_OF_MEMORY, NULL);
++    memcpy(retval, first, length);
++    memcpy(retval + length, second, more);
++    retval[length + more]     = '\\';
++    retval[length + more + 1] = '\0';
++    return retval;
++} /* directoryPath */
++
++/* The program's directory, its backslash included. */
++static char *programDirectory(void)
++{
++    const char *program = dos64_get_pib()->program;
++    const char *end     = strrchr(program, '\\');
++
++    BAIL_IF(!end, PHYSFS_ERR_OS_ERROR, NULL);
++    return directoryPath(program, (size_t) (end - program), "");
++} /* programDirectory */
++
++int __PHYSFS_platformInit(void)
++{
++    return 1;
++} /* __PHYSFS_platformInit */
++
++void __PHYSFS_platformDeinit(void)
++{
++} /* __PHYSFS_platformDeinit */
++
++void __PHYSFS_platformDetectAvailableCDs(PHYSFS_StringCallback cb, void *data)
++{
++    dos64_drive_info info;
++    char             root[4] = "C:\\";
++    int              drive;
++
++    /* Drives are 1 for A:. A: and B: are floppy drives, which asking would spin up. */
++    for (drive = 3; drive <= 26; drive++)
++    {
++        if (dos64_get_drive_info(drive, &info) < 0)
++            continue;
++
++        if ((info.kind == DOS64_DRIVE_CDROM) && !(info.flags & (DOS64_DRIVE_FLAG_SUBST | DOS64_DRIVE_FLAG_ASSIGNED)))
++        {
++            root[0] = (char) ('A' + drive - 1);
++            cb(data, root);
++        } /* if */
++    } /* for */
++} /* __PHYSFS_platformDetectAvailableCDs */
++
++char *__PHYSFS_platformCalcBaseDir(const char *argv0)
++{
++    (void) argv0;
++    return programDirectory();
++} /* __PHYSFS_platformCalcBaseDir */
++
++char *__PHYSFS_platformCalcUserDir(void)
++{
++    return programDirectory();
++} /* __PHYSFS_platformCalcUserDir */
++
++char *__PHYSFS_platformCalcPrefDir(const char *org, const char *app)
++{
++    char *base = programDirectory();
++    char *organization;
++    char *retval = NULL;
++
++    BAIL_IF_ERRPASS(!base, NULL);
++    organization = directoryPath(base, strlen(base), org);
++
++    if (organization != NULL)
++        retval = directoryPath(organization, strlen(organization), app);
++
++    allocator.Free(organization);
++    allocator.Free(base);
++    return retval;
++} /* __PHYSFS_platformCalcPrefDir */
++
++PHYSFS_EnumerateCallbackResult __PHYSFS_platformEnumerate(const char *dirname, PHYSFS_EnumerateCallback callback,
++                                                          const char *origdir, void *callbackdata)
++{
++    PHYSFS_EnumerateCallbackResult retval = PHYSFS_ENUM_OK;
++    const size_t                   length = strlen(dirname);
++    const int                      ends   = (length > 0) && (dirname[length - 1] == '\\');
++    dos64_find_data               *found;
++    char                          *pattern;
++    int64_t                        search;
++    int64_t                        result;
++
++    BAIL_IF(hasWildcard(dirname), PHYSFS_ERR_BAD_FILENAME, PHYSFS_ENUM_ERROR);
++
++    /* The callback may enumerate too, as a walk of a tree does: neither is kept on the stack. */
++    pattern = (char *) allocator.Malloc(length + 3);
++    found   = (dos64_find_data *) allocator.Malloc(sizeof (dos64_find_data));
++
++    if (!pattern || !found)
++    {
++        allocator.Free(pattern);
++        allocator.Free(found);
++        BAIL(PHYSFS_ERR_OUT_OF_MEMORY, PHYSFS_ENUM_ERROR);
++    } /* if */
++
++    memcpy(pattern, dirname, length);
++    strcpy(pattern + length, ends ? "*" : "\\*");
++    search = dos64_find_first(pattern, DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM | DOS64_ATTR_DIRECTORY, found);
++    allocator.Free(pattern);
++
++    if (search < 0)
++    {
++        allocator.Free(found);
++
++        /* An empty root directory has nothing to find. */
++        if ((search == -DOS64_E_NO_MORE_FILES) || (search == -DOS64_E_FILE_NOT_FOUND))
++            return PHYSFS_ENUM_OK;
++
++        BAIL(errorCode(search), PHYSFS_ENUM_ERROR);
++    } /* if */
++
++    do
++    {
++        if ((strcmp(found->name, ".") != 0) && (strcmp(found->name, "..") != 0))
++        {
++            retval = callback(callbackdata, origdir, found->name);
++
++            if (retval == PHYSFS_ENUM_ERROR)
++                PHYSFS_setErrorCode(PHYSFS_ERR_APP_CALLBACK);
++        } /* if */
++
++        result = (retval == PHYSFS_ENUM_OK) ? dos64_find_next(search, found) : -DOS64_E_NO_MORE_FILES;
++    } while (result >= 0);
++
++    dos64_find_close(search);
++    allocator.Free(found);
++
++    if ((retval == PHYSFS_ENUM_OK) && (result != -DOS64_E_NO_MORE_FILES))
++        BAIL(errorCode(result), PHYSFS_ENUM_ERROR);
++
++    return retval;
++} /* __PHYSFS_platformEnumerate */
++
++int __PHYSFS_platformMkDir(const char *path)
++{
++    int64_t result;
++
++    BAIL_IF(hasWildcard(path), PHYSFS_ERR_BAD_FILENAME, 0);
++    result = dos64_mkdir(path);
++    BAIL_IF(result < 0, errorCode(result), 0);
++    return 1;
++} /* __PHYSFS_platformMkDir */
++
++static void *openFile(const char *filename, const unsigned flags)
++{
++    Dos64File *file;
++
++    BAIL_IF(hasWildcard(filename), PHYSFS_ERR_BAD_FILENAME, NULL);
++    file = (Dos64File *) allocator.Malloc(sizeof (Dos64File));
++    BAIL_IF(!file, PHYSFS_ERR_OUT_OF_MEMORY, NULL);
++    file->writable = (flags & DOS64_OPEN_ACCESS) != DOS64_OPEN_READ;
++    file->handle   = dos64_open(filename, flags | DOS64_OPEN_NO_INHERIT, 0);
++
++    if (file->handle < 0)
++    {
++        const PHYSFS_ErrorCode code = errorCode(file->handle);
++
++        allocator.Free(file);
++        BAIL(code, NULL);
++    } /* if */
++
++    return file;
++} /* openFile */
++
++void *__PHYSFS_platformOpenRead(const char *filename)
++{
++    return openFile(filename, DOS64_OPEN_READ);
++} /* __PHYSFS_platformOpenRead */
++
++void *__PHYSFS_platformOpenWrite(const char *filename)
++{
++    return openFile(filename, DOS64_OPEN_WRITE | DOS64_OPEN_CREATE | DOS64_OPEN_TRUNCATE);
++} /* __PHYSFS_platformOpenWrite */
++
++void *__PHYSFS_platformOpenAppend(const char *filename)
++{
++    Dos64File *file = (Dos64File *) openFile(filename, DOS64_OPEN_WRITE | DOS64_OPEN_CREATE);
++    int64_t    end;
++
++    BAIL_IF_ERRPASS(!file, NULL);
++
++    /* Not DOS64_OPEN_APPEND, with which a later seek would not move where the writes go. */
++    end = dos64_seek(file->handle, 0, DOS64_SEEK_END);
++
++    if (end < 0)
++    {
++        const PHYSFS_ErrorCode code = errorCode(end);
++
++        __PHYSFS_platformClose(file);
++        BAIL(code, NULL);
++    } /* if */
++
++    return file;
++} /* __PHYSFS_platformOpenAppend */
++
++PHYSFS_sint64 __PHYSFS_platformRead(void *opaque, void *buffer, PHYSFS_uint64 len)
++{
++    const Dos64File *file = (const Dos64File *) opaque;
++    int64_t          result;
++
++    BAIL_IF(!__PHYSFS_ui64FitsAddressSpace(len), PHYSFS_ERR_INVALID_ARGUMENT, -1);
++    result = dos64_read(file->handle, buffer, (size_t) len);
++    BAIL_IF(result < 0, errorCode(result), -1);
++    return result;
++} /* __PHYSFS_platformRead */
++
++PHYSFS_sint64 __PHYSFS_platformWrite(void *opaque, const void *buffer, PHYSFS_uint64 len)
++{
++    const Dos64File *file = (const Dos64File *) opaque;
++    int64_t          result;
++
++    BAIL_IF(!__PHYSFS_ui64FitsAddressSpace(len), PHYSFS_ERR_INVALID_ARGUMENT, -1);
++
++    if (len == 0)
++        return 0;
++
++    result = dos64_write(file->handle, buffer, (size_t) len);
++    BAIL_IF(result < 0, errorCode(result), -1);
++
++    /* A full disk takes nothing, and says so by that alone. */
++    BAIL_IF(result == 0, PHYSFS_ERR_NO_SPACE, -1);
++    return result;
++} /* __PHYSFS_platformWrite */
++
++int __PHYSFS_platformSeek(void *opaque, PHYSFS_uint64 pos)
++{
++    const Dos64File *file   = (const Dos64File *) opaque;
++    const int64_t    result = dos64_seek(file->handle, (int64_t) pos, DOS64_SEEK_SET);
++
++    BAIL_IF(result < 0, errorCode(result), 0);
++    return 1;
++} /* __PHYSFS_platformSeek */
++
++PHYSFS_sint64 __PHYSFS_platformTell(void *opaque)
++{
++    const Dos64File *file   = (const Dos64File *) opaque;
++    const int64_t    result = dos64_seek(file->handle, 0, DOS64_SEEK_CURRENT);
++
++    BAIL_IF(result < 0, errorCode(result), -1);
++    return result;
++} /* __PHYSFS_platformTell */
++
++PHYSFS_sint64 __PHYSFS_platformFileLength(void *opaque)
++{
++    const Dos64File *file = (const Dos64File *) opaque;
++    dos64_file_info  info;
++    const int64_t    result = dos64_handle_info(file->handle, &info);
++
++    BAIL_IF(result < 0, errorCode(result), -1);
++    return (PHYSFS_sint64) info.size;
++} /* __PHYSFS_platformFileLength */
++
++int __PHYSFS_platformFlush(void *opaque)
++{
++    const Dos64File *file = (const Dos64File *) opaque;
++
++    if (file->writable)
++    {
++        const int64_t result = dos64_flush(file->handle);
++
++        BAIL_IF(result < 0, errorCode(result), 0);
++    } /* if */
++
++    return 1;
++} /* __PHYSFS_platformFlush */
++
++void __PHYSFS_platformClose(void *opaque)
++{
++    Dos64File *file = (Dos64File *) opaque;
++
++    dos64_close(file->handle);
++    allocator.Free(file);
++} /* __PHYSFS_platformClose */
++
++int __PHYSFS_platformDelete(const char *path)
++{
++    int64_t result;
++
++    BAIL_IF(hasWildcard(path), PHYSFS_ERR_BAD_FILENAME, 0);
++    result = dos64_get_attributes(path);
++    BAIL_IF(result < 0, errorCode(result), 0);
++    result = (result & DOS64_ATTR_DIRECTORY) ? dos64_rmdir(path) : dos64_delete(path);
++    BAIL_IF(result < 0, errorCode(result), 0);
++    return 1;
++} /* __PHYSFS_platformDelete */
++
++/* Seconds since 1970 of a file's local time; -1 for one that is not known. */
++static PHYSFS_sint64 unixTime(const dos64_time *time)
++{
++    struct tm local;
++
++    if (time->year == 0)
++        return -1;
++
++    memset(&local, '\0', sizeof (local));
++    local.tm_year  = time->year - 1900;
++    local.tm_mon   = time->month - 1;
++    local.tm_mday  = time->day;
++    local.tm_hour  = time->hour;
++    local.tm_min   = time->minute;
++    local.tm_sec   = time->second;
++    local.tm_isdst = -1;
++    return (PHYSFS_sint64) mktime(&local);
++} /* unixTime */
++
++int __PHYSFS_platformStat(const char *filename, PHYSFS_Stat *st, const int follow)
++{
++    dos64_file_info info;
++    size_t          length = strlen(filename);
++    char           *path;
++    int64_t         result;
++    int             directory = 0;
++
++    (void) follow;
++    BAIL_IF(hasWildcard(filename), PHYSFS_ERR_NOT_FOUND, 0);
++    path = (char *) allocator.Malloc(length + 1);
++    BAIL_IF(!path, PHYSFS_ERR_OUT_OF_MEMORY, 0);
++    memcpy(path, filename, length + 1);
++
++    /* A directory named with its separator, as a mounted one may be; a root keeps it. */
++    while ((length > 1) && (path[length - 1] == '\\') && (path[length - 2] != ':'))
++    {
++        path[--length] = '\0';
++        directory      = 1;
++    } /* while */
++
++    result = dos64_get_info(path, &info);
++    allocator.Free(path);
++    BAIL_IF(result < 0, errorCode(result), 0);
++
++    if (info.attributes & DOS64_ATTR_DIRECTORY)
++    {
++        st->filetype = PHYSFS_FILETYPE_DIRECTORY;
++        st->filesize = 0;
++    } /* if */
++    else
++    {
++        BAIL_IF(directory, PHYSFS_ERR_NOT_FOUND, 0);
++        st->filetype = PHYSFS_FILETYPE_REGULAR;
++        st->filesize = (PHYSFS_sint64) info.size;
++    } /* else */
++
++    st->modtime    = unixTime(&info.modified);
++    st->createtime = unixTime(&info.created);
++    st->accesstime = unixTime(&info.accessed);
++    st->readonly   = (info.attributes & DOS64_ATTR_READ_ONLY) != 0;
++    return 1;
++} /* __PHYSFS_platformStat */
++
++void *__PHYSFS_platformGetThreadID(void)
++{
++    static _Thread_local char own;
++
++    return &own;
++} /* __PHYSFS_platformGetThreadID */
++
++void *__PHYSFS_platformCreateMutex(void)
++{
++    mtx_t *mutex = (mtx_t *) allocator.Malloc(sizeof (mtx_t));
++
++    BAIL_IF(!mutex, PHYSFS_ERR_OUT_OF_MEMORY, NULL);
++
++    if (mtx_init(mutex, mtx_plain | mtx_recursive) != thrd_success)
++    {
++        allocator.Free(mutex);
++        BAIL(PHYSFS_ERR_OS_ERROR, NULL);
++    } /* if */
++
++    return mutex;
++} /* __PHYSFS_platformCreateMutex */
++
++void __PHYSFS_platformDestroyMutex(void *mutex)
++{
++    mtx_destroy((mtx_t *) mutex);
++    allocator.Free(mutex);
++} /* __PHYSFS_platformDestroyMutex */
++
++int __PHYSFS_platformGrabMutex(void *mutex)
++{
++    return mtx_lock((mtx_t *) mutex) == thrd_success;
++} /* __PHYSFS_platformGrabMutex */
++
++void __PHYSFS_platformReleaseMutex(void *mutex)
++{
++    mtx_unlock((mtx_t *) mutex);
++} /* __PHYSFS_platformReleaseMutex */
++
++#endif  /* PHYSFS_PLATFORM_DOS64 */
++
++/* end of physfs_platform_dos64.c ... */
+\ No newline at end of file
+diff --git a/src/physfs_platforms.h b/src/physfs_platforms.h
+index 1ac17d9..8822b89 100644
+--- a/src/physfs_platforms.h
++++ b/src/physfs_platforms.h
+@@ -28,6 +28,8 @@
+ #  endif
+ #elif (((defined _WIN32) || (defined _WIN64)) && (!defined __CYGWIN__))
+ #  define PHYSFS_PLATFORM_WINDOWS 1
++#elif defined(__DOS64__)
++#  define PHYSFS_PLATFORM_DOS64 1
+ #elif defined(__OS2__) || defined(OS2)
+ #  define PHYSFS_PLATFORM_OS2 1
+ #elif ((defined __MACH__) && (defined __APPLE__))

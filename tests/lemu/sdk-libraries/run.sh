@@ -60,7 +60,7 @@ libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cj
     freetype harfbuzz libogg libvorbis libflac libopus opusfile dr_libs libxmp speexdsp fluidsynth libmt32emu sdl2
     sdl3 sdl2_image sdl3_image
     sdl2_mixer sdl3_mixer sdl2_ttf sdl3_ttf
-    sdl2_net sdl3_net)
+    sdl2_net sdl3_net physfs)
 selected=()
 
 for argument in "$@"; do
@@ -231,6 +231,8 @@ want libxmp && cmake+=('find_package(libxmp CONFIG REQUIRED)' 'add_executable(xm
     'target_link_libraries(xm libxmp::xmp_static)')
 want speexdsp && cmake+=('find_package(SpeexDSP CONFIG REQUIRED)' 'add_executable(sx spxtest.c)'
     'target_link_libraries(sx SpeexDSP::speexdsp)')
+want physfs && cmake+=('find_package(PhysFS CONFIG REQUIRED)' 'add_executable(pf physfstest.c)'
+    'target_link_libraries(pf PhysFS::PhysFS-static)')
 want fluidsynth && cmake+=('find_package(FluidSynth CONFIG REQUIRED)' 'add_executable(fs fluidsynthtest.c)'
     'target_link_libraries(fs FluidSynth::libfluidsynth)')
 want libmt32emu && cmake+=('find_package(MT32Emu CONFIG REQUIRED)' 'add_executable(mt mt32test.c)'
@@ -427,6 +429,9 @@ want dr_libs && host+=('C:\TESTS\DRTEST > AUX') &&
     clang+=('CLANG -o DR.EXE DRTEST.C -lm >& AUX' 'DR > AUX') && built+=('B\DR > AUX')
 want libxmp && host+=('C:\TESTS\XMPTEST T.XM T.ITZ T.FCH > AUX') &&
     clang+=('CLANG -o XM.EXE XMPTEST.C -lxmp -lm >& AUX' 'XM T.XM T.ITZ T.FCH > AUX') && built+=('B\XM T.FCH > AUX')
+want physfs && host+=('C:\TESTS\PFSTEST T.ZIP T.7Z > AUX'
+    'ECHO quit | C:\DEV\BIN\TEST_PHYSFS >& AUX' 'ECHO. > AUX') &&
+    clang+=('CLANG -o PF.EXE PHYSFSTEST.C -lphysfs >& AUX' 'PF T.ZIP > AUX') && built+=('B\PF T.7Z > AUX')
 want speexdsp && host+=('C:\TESTS\SPXTEST > AUX') &&
     clang+=('CLANG -o SX.EXE SPXTEST.C -lspeexdsp -lm >& AUX' 'SX > AUX') && built+=('B\SX > AUX')
 want fluidsynth && host+=('C:\TESTS\FSTEST C:\BZ\T.SF2 KEEP > AUX'
@@ -744,6 +749,7 @@ mmd -i "$boot@@1M" ::/BZ 2>/dev/null
 mcopy -o -i "$boot@@1M" "$state/$name-autoexec.bat" ::/AUTOEXEC.BAT
 # A zone with summer time, which the dates of archives must not depend on.
 printf 'TZ=Europe/Madrid\r\n' >"$state/$name-config.sys"
+want physfs && printf 'IFS=C:\\DOS64\\CDFS.IFS\r\n' >>"$state/$name-config.sys"
 want fluidsynth || want sdl2 || want sdl3 || want sdl2_mixer || want sdl3_mixer && printf 'DEVICE=C:\\DOS64\\HDA.SYS\r\n' >>"$state/$name-config.sys"
 want sdl2_net || want sdl3_net && printf 'DEVICE=C:\\DOS64\\VIRTIO.SYS\r\n' >>"$state/$name-config.sys"
 mcopy -o -i "$boot@@1M" "$state/$name-config.sys" ::/CONFIG.SYS
@@ -769,6 +775,28 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/fluidsynthtest/fluidsynthtest.c" ::/BZ/
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl2test/sdl2test.c" ::/BZ/sdl2test.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl2nettest/sdl2nettest.c" ::/BZ/sdl2nettest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl3nettest/sdl3nettest.c" ::/BZ/sdl3nettest.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/physfstest/physfstest.c" ::/BZ/physfstest.c
+# The archives PhysicsFS mounts, and a disc for the CD drive it finds.
+cd_drive=()
+
+if want physfs; then
+    rm -rf "$state/$name-physfs"
+    mkdir -p "$state/$name-physfs/files/sub"
+    printf 'Hello from an archive\n' >"$state/$name-physfs/files/HELLO.TXT"
+
+    for ((byte = 0; byte < 256; byte++)); do
+        # shellcheck disable=SC2059
+        printf "\\$(printf '%03o' "$byte")"
+    done >"$state/$name-physfs/files/sub/numbers.bin"
+
+    (cd "$state/$name-physfs/files" && cmake -E tar cf ../T.ZIP --format=zip HELLO.TXT sub &&
+        cmake -E tar cf ../T.7Z --format=7zip HELLO.TXT sub) || exit 1
+    mcopy -o -i "$boot@@1M" "$state/$name-physfs/T.ZIP" "$state/$name-physfs/T.7Z" ::/BZ
+    xorriso -as mkisofs -quiet -V PHYSFS -o "$state/$name-cd.iso" "$state/$name-physfs/files" || exit 1
+    rm -rf "$state/$name-physfs"
+    cd_drive=(-drive "if=none,id=cd,media=cdrom,format=raw,file=$state/$name-cd.iso" -device ide-cd,drive=cd,bus=ahci.3)
+fi
+
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl3test/sdl3test.c" ::/BZ/sdl3test.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl2imagetest/sdl2imagetest.c" ::/BZ/sdl2imagetest.c
 if want sdl2_image; then
@@ -897,7 +925,7 @@ want fluidsynth || want sdl2 || want sdl3 || want sdl2_mixer || want sdl3_mixer 
 # shellcheck disable=SC2086
 timeout "${TIMEOUT:-7200}" "$qemu" -name "dos64-$name" -machine q35 $accel -m 2048 -display none \
     -drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE:-/usr/share/edk2/x64/OVMF_CODE.4m.fd}" \
-    -drive "if=pflash,format=raw,file=$vars" -serial "file:$log" -device ahci,id=ahci "${sound[@]}" "${nic[@]}" \
+    -drive "if=pflash,format=raw,file=$vars" -serial "file:$log" -device ahci,id=ahci "${sound[@]}" "${nic[@]}" "${cd_drive[@]}" \
     -drive "if=none,id=boot,format=raw,file=$boot" -device ide-hd,drive=boot,bus=ahci.0,bootindex=0 \
     -drive "if=none,id=with,format=raw,file=$state/$name-with.img" -device ide-hd,drive=with,bus=ahci.1 \
     -drive "if=none,id=without,format=raw,file=$state/$name-without.img" -device ide-hd,drive=without,bus=ahci.2
@@ -1155,6 +1183,11 @@ want opusfile && check "and opusfile's" LIB-HOST LIB-LIST '^optest: ok'
 want dr_libs && check "and dr_libs'" LIB-HOST LIB-LIST '^drtest: ok'
 want libxmp && check "and libxmp's" LIB-HOST LIB-LIST '^xmptest: ok'
 want libxmp && check "libxmp unpacks a ProWizard module" LIB-HOST LIB-LIST '^xmptest: T.FCH: 4 channels, .*Fuchs'
+want physfs && check "and PhysicsFS's" LIB-HOST LIB-LIST '^physfstest: ok'
+want physfs && check "which reads a ZIP" LIB-HOST LIB-LIST '^physfstest: read T\.ZIP'
+want physfs && check "and a 7z archive" LIB-HOST LIB-LIST '^physfstest: read T\.7Z'
+want physfs && check "and finds the CD drive" LIB-HOST LIB-LIST '^physfstest: CD in [C-Z]:'
+want physfs && check "TEST_PHYSFS.EXE runs" LIB-HOST LIB-LIST 'Compiled against PhysicsFS version 3\.2\.0'
 want speexdsp && check "and SpeexDSP's" LIB-HOST LIB-LIST '^spxtest: ok'
 want fluidsynth && check "and FluidSynth's, played on the sound card" LIB-HOST LIB-LIST '^fluidsynthtest: ok'
 want fluidsynth && check "the fluidsynth program renders a MIDI file" LIB-HOST LIB-LIST '^fluidsynthtest: sound'
@@ -1225,6 +1258,7 @@ want libopus && check "and libopus's" LIB-LIST LIB-CLANG '^ *LIBOPUS '
 want opusfile && check "and opusfile's" LIB-LIST LIB-CLANG '^ *OPUSFILE '
 want dr_libs && check "and dr_libs'" LIB-LIST LIB-CLANG '^ *DR_LIBS '
 want libxmp && check "and libxmp's" LIB-LIST LIB-CLANG '^ *LIBXMP '
+want physfs && check "and PhysicsFS's" LIB-LIST LIB-CLANG '^ *PHYSFS '
 want speexdsp && check "and SpeexDSP's" LIB-LIST LIB-CLANG '^ *SPEEXDSP '
 want fluidsynth && check "and FluidSynth's" LIB-LIST LIB-CLANG '^ *FLUIDSYNTH '
 want libmt32emu && check "and libmt32emu's" LIB-LIST LIB-CLANG '^ *LIBMT32EMU '
@@ -1275,6 +1309,7 @@ want libflac && check "and libFLAC" LIB-CLANG LIB-CMAKE '^flactest: ok'
 want opusfile && check "and opusfile" LIB-CLANG LIB-CMAKE '^optest: ok'
 want dr_libs && check "and dr_libs" LIB-CLANG LIB-CMAKE '^drtest: ok'
 want libxmp && check "and libxmp" LIB-CLANG LIB-CMAKE '^xmptest: ok'
+want physfs && check "and PhysicsFS" LIB-CLANG LIB-CMAKE '^physfstest: ok'
 want speexdsp && check "and SpeexDSP" LIB-CLANG LIB-CMAKE '^spxtest: ok'
 want fluidsynth && check "and FluidSynth" LIB-CLANG LIB-CMAKE '^fluidsynthtest: ok'
 want libmt32emu && check "and libmt32emu" LIB-CLANG LIB-CMAKE '^mt32test: ok'
@@ -1322,6 +1357,7 @@ want libflac && check "and libFLAC" LIB-CMAKE LIB-TAR '^flactest: ok'
 want opusfile && check "and opusfile" LIB-CMAKE LIB-TAR '^optest: ok'
 want dr_libs && check "and dr_libs" LIB-CMAKE LIB-TAR '^drtest: ok'
 want libxmp && check "and libxmp" LIB-CMAKE LIB-TAR '^xmptest: ok'
+want physfs && check "and PhysicsFS" LIB-CMAKE LIB-TAR '^physfstest: ok'
 want speexdsp && check "and SpeexDSP" LIB-CMAKE LIB-TAR '^spxtest: ok'
 want fluidsynth && check "and FluidSynth" LIB-CMAKE LIB-TAR '^fluidsynthtest: ok'
 want libmt32emu && check "and libmt32emu" LIB-CMAKE LIB-TAR '^mt32test: ok'
@@ -1507,6 +1543,8 @@ want libopus && expect "and libopus" has with DEV/LIB/libopus.a
 want opusfile && expect "and opusfile" has with DEV/LIB/libopusfile.a
 want dr_libs && expect "and dr_libs" has with DEV/INCLUDE/dr_flac.h
 want libxmp && expect "and libxmp" has with DEV/LIB/libxmp.a
+want physfs && expect "and PhysicsFS" has with DEV/LIB/libphysfs.a
+want physfs && expect "and test_physfs" has with DEV/BIN/TEST_PHYSFS.EXE
 want speexdsp && expect "and SpeexDSP" has with DEV/LIB/libspeexdsp.a
 want fluidsynth && expect "and FluidSynth" has with DEV/LIB/libfluidsynth.a
 want libmt32emu && expect "and libmt32emu" has with DEV/LIB/libmt32emu.a

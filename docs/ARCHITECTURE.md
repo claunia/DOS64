@@ -16300,3 +16300,16 @@ with IGMPv2 (RFC 2236).
 - **Cards pass every group,** and the stack takes those joined, so that no driver keeps a filter of its own.
 - **224.0.0.1 needs no join** (RFC 1112), which is what SDL_net's sockets ask of other systems.
 - **An IGMPv1 querier is answered in its version,** and told of no leaving.
+
+### D584: PhysicsFS has a platform layer of its own on DOS64
+
+The package `PHYSFS` is PhysicsFS 3.2.0. DOS64's patch adds `physfs_platform_dos64.c` beside upstream's Unix, Windows and
+OS/2 layers, on libdos64 and C11 mutexes.
+
+- **Names have DOS's backslash,** as on Windows.
+- **A name with a wildcard names no file.** PhysicsFS allows `*` and `?` in a name, and DOS64's calls take them for a
+  pattern: `PHYSFS_delete("*")` would delete every file of the write directory.
+- **No directory per user,** as for SDL (D571): the user directory is the program's, and the preferences are under it.
+- **CD directories** are the roots of the CD drives with a disc. A: and B: are not asked, which would spin the floppy
+  drives up.
+- **`test_physfs` is installed and not exported** by the library's CMake package, as the SDK keeps programs apart.

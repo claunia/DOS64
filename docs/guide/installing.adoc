@@ -402,6 +402,10 @@ SDL_net, the TCP and UDP networking of SDL 2, in `\DEV`. It needs SDL 2.
 SDL_net 3::
 SDL_net, the TCP and UDP networking of SDL 3, and its example programs, in `\DEV`. It needs SDL 3.
 
+PhysicsFS::
+PhysicsFS, which reads directories and archives, such as games' data files, as one tree of files, and its
+`TEST_PHYSFS` program, in `\DEV`.
+
 SDL_ttf 3::
 SDL_ttf, which draws text with TrueType and other fonts for SDL 3, and `SHOWFONT`, which shows a font's text, in
 `\DEV`. It needs SDL 3, FreeType and HarfBuzz.
