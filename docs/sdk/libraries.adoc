@@ -956,3 +956,47 @@ GRP, WAD and PAK) into one tree, and reads them as files. It differs from Physic
   the organization and the application under it.
 * `PHYSFS_getCdRomDirs` lists the CD drives that hold a disc, whose file system driver is loaded.
 * DOS64 has no symbolic links.
+
+=== TinyGL
+
+[horizontal.entry,labelwidth=18]
+Package:: TINYGL
+Version:: 0.4.1
+Licence:: MIT
+Headers:: `<GL/gl.h>`, the subset of OpenGL; `<GL/dos64gl.h>`, drawing on the screen; `<GL/oscontext.h>`, drawing in
+memory, in buffers of 16 bits a pixel (5 of red, 6 of green, 5 of blue).
+Linking:: In CMake, `find_package(TinyGL CONFIG)` and its `TinyGL::TinyGL` target. With Clang, `-lTinyGL -lm`.
+Programs:: None. TinyGL's examples come as sources, in its documentation. `gears.c`, `spin.c` and `texobj.c` each need
+only `dos64.c`, their window on DOS64, and `mech.c` needs `glu.c` too.
+Manual:: In `\DEV\DOCS\TINYGL`: `README`, and `LIMITATIONS`, which lists the calls there are and how they differ from
+OpenGL's.
+On DOS64:: The processor draws: there is no acceleration. `dos64glOpen(width, height)` takes the screen in the display's
+own mode, with a picture of that size in the middle of it, or of the whole screen for zeroes. `dos64glSwapBuffers` shows
+what has been drawn, and `dos64glClose`, or the program's end, gives the screen back. The keyboard and the mouse are
+read with the SDK's own calls. A program has one context at a time.
++
+[source,c]
+----
+#include <GL/dos64gl.h>
+#include <stdio.h>
+
+int main(void)
+{
+    if (!dos64glOpen(640, 480))
+        return 1;
+
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glBegin(GL_TRIANGLES);
+    glColor3f(1, 0, 0);
+    glVertex3f(-1, -1, 0);
+    glColor3f(0, 1, 0);
+    glVertex3f(1, -1, 0);
+    glColor3f(0, 0, 1);
+    glVertex3f(0, 1, 0);
+    glEnd();
+    dos64glSwapBuffers();
+    getchar();  // Enter
+    dos64glClose();
+    return 0;
+}
+----

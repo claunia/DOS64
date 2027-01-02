@@ -60,7 +60,7 @@ libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cj
     freetype harfbuzz libogg libvorbis libflac libopus opusfile dr_libs libxmp speexdsp fluidsynth libmt32emu sdl2
     sdl3 sdl2_image sdl3_image
     sdl2_mixer sdl3_mixer sdl2_ttf sdl3_ttf
-    sdl2_net sdl3_net physfs)
+    sdl2_net sdl3_net physfs tinygl)
 selected=()
 
 for argument in "$@"; do
@@ -233,6 +233,8 @@ want speexdsp && cmake+=('find_package(SpeexDSP CONFIG REQUIRED)' 'add_executabl
     'target_link_libraries(sx SpeexDSP::speexdsp)')
 want physfs && cmake+=('find_package(PhysFS CONFIG REQUIRED)' 'add_executable(pf physfstest.c)'
     'target_link_libraries(pf PhysFS::PhysFS-static)')
+want tinygl && cmake+=('find_package(TinyGL CONFIG REQUIRED)' 'add_executable(tg tinygltest.c)'
+    'target_link_libraries(tg TinyGL::TinyGL)')
 want fluidsynth && cmake+=('find_package(FluidSynth CONFIG REQUIRED)' 'add_executable(fs fluidsynthtest.c)'
     'target_link_libraries(fs FluidSynth::libfluidsynth)')
 want libmt32emu && cmake+=('find_package(MT32Emu CONFIG REQUIRED)' 'add_executable(mt mt32test.c)'
@@ -432,6 +434,10 @@ want libxmp && host+=('C:\TESTS\XMPTEST T.XM T.ITZ T.FCH > AUX') &&
 want physfs && host+=('C:\TESTS\PFSTEST T.ZIP T.7Z > AUX'
     'ECHO quit | C:\DEV\BIN\TEST_PHYSFS >& AUX' 'ECHO. > AUX') &&
     clang+=('CLANG -o PF.EXE PHYSFSTEST.C -lphysfs >& AUX' 'PF T.ZIP > AUX') && built+=('B\PF T.7Z > AUX')
+want tinygl && host+=('C:\TESTS\TGLTEST > AUX'
+    'CLANG -o GEARS.EXE C:\DEV\DOCS\TINYGL\gears.c C:\DEV\DOCS\TINYGL\dos64.c -lTinyGL -lm >& AUX'
+    'GEARS 20 && ECHO gears drew its frames > AUX') &&
+    clang+=('CLANG -o TG.EXE TINYGLTEST.C -lTinyGL -lm >& AUX' 'TG > AUX') && built+=('B\TG > AUX')
 want speexdsp && host+=('C:\TESTS\SPXTEST > AUX') &&
     clang+=('CLANG -o SX.EXE SPXTEST.C -lspeexdsp -lm >& AUX' 'SX > AUX') && built+=('B\SX > AUX')
 want fluidsynth && host+=('C:\TESTS\FSTEST C:\BZ\T.SF2 KEEP > AUX'
@@ -797,6 +803,7 @@ if want physfs; then
     cd_drive=(-drive "if=none,id=cd,media=cdrom,format=raw,file=$state/$name-cd.iso" -device ide-cd,drive=cd,bus=ahci.3)
 fi
 
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/tinygltest/tinygltest.c" ::/BZ/tinygltest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl3test/sdl3test.c" ::/BZ/sdl3test.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl2imagetest/sdl2imagetest.c" ::/BZ/sdl2imagetest.c
 if want sdl2_image; then
@@ -1188,6 +1195,8 @@ want physfs && check "which reads a ZIP" LIB-HOST LIB-LIST '^physfstest: read T\
 want physfs && check "and a 7z archive" LIB-HOST LIB-LIST '^physfstest: read T\.7Z'
 want physfs && check "and finds the CD drive" LIB-HOST LIB-LIST '^physfstest: CD in [C-Z]:'
 want physfs && check "TEST_PHYSFS.EXE runs" LIB-HOST LIB-LIST 'Compiled against PhysicsFS version 3\.2\.0'
+want tinygl && check "and TinyGL's" LIB-HOST LIB-LIST '^tinygltest: ok'
+want tinygl && check "whose gears example builds from its documentation and runs" LIB-HOST LIB-LIST '^gears drew its frames'
 want speexdsp && check "and SpeexDSP's" LIB-HOST LIB-LIST '^spxtest: ok'
 want fluidsynth && check "and FluidSynth's, played on the sound card" LIB-HOST LIB-LIST '^fluidsynthtest: ok'
 want fluidsynth && check "the fluidsynth program renders a MIDI file" LIB-HOST LIB-LIST '^fluidsynthtest: sound'
@@ -1259,6 +1268,7 @@ want opusfile && check "and opusfile's" LIB-LIST LIB-CLANG '^ *OPUSFILE '
 want dr_libs && check "and dr_libs'" LIB-LIST LIB-CLANG '^ *DR_LIBS '
 want libxmp && check "and libxmp's" LIB-LIST LIB-CLANG '^ *LIBXMP '
 want physfs && check "and PhysicsFS's" LIB-LIST LIB-CLANG '^ *PHYSFS '
+want tinygl && check "and TinyGL's" LIB-LIST LIB-CLANG '^ *TINYGL '
 want speexdsp && check "and SpeexDSP's" LIB-LIST LIB-CLANG '^ *SPEEXDSP '
 want fluidsynth && check "and FluidSynth's" LIB-LIST LIB-CLANG '^ *FLUIDSYNTH '
 want libmt32emu && check "and libmt32emu's" LIB-LIST LIB-CLANG '^ *LIBMT32EMU '
@@ -1310,6 +1320,7 @@ want opusfile && check "and opusfile" LIB-CLANG LIB-CMAKE '^optest: ok'
 want dr_libs && check "and dr_libs" LIB-CLANG LIB-CMAKE '^drtest: ok'
 want libxmp && check "and libxmp" LIB-CLANG LIB-CMAKE '^xmptest: ok'
 want physfs && check "and PhysicsFS" LIB-CLANG LIB-CMAKE '^physfstest: ok'
+want tinygl && check "and TinyGL" LIB-CLANG LIB-CMAKE '^tinygltest: ok'
 want speexdsp && check "and SpeexDSP" LIB-CLANG LIB-CMAKE '^spxtest: ok'
 want fluidsynth && check "and FluidSynth" LIB-CLANG LIB-CMAKE '^fluidsynthtest: ok'
 want libmt32emu && check "and libmt32emu" LIB-CLANG LIB-CMAKE '^mt32test: ok'
@@ -1358,6 +1369,7 @@ want opusfile && check "and opusfile" LIB-CMAKE LIB-TAR '^optest: ok'
 want dr_libs && check "and dr_libs" LIB-CMAKE LIB-TAR '^drtest: ok'
 want libxmp && check "and libxmp" LIB-CMAKE LIB-TAR '^xmptest: ok'
 want physfs && check "and PhysicsFS" LIB-CMAKE LIB-TAR '^physfstest: ok'
+want tinygl && check "and TinyGL" LIB-CMAKE LIB-TAR '^tinygltest: ok'
 want speexdsp && check "and SpeexDSP" LIB-CMAKE LIB-TAR '^spxtest: ok'
 want fluidsynth && check "and FluidSynth" LIB-CMAKE LIB-TAR '^fluidsynthtest: ok'
 want libmt32emu && check "and libmt32emu" LIB-CMAKE LIB-TAR '^mt32test: ok'
@@ -1545,6 +1557,7 @@ want dr_libs && expect "and dr_libs" has with DEV/INCLUDE/dr_flac.h
 want libxmp && expect "and libxmp" has with DEV/LIB/libxmp.a
 want physfs && expect "and PhysicsFS" has with DEV/LIB/libphysfs.a
 want physfs && expect "and test_physfs" has with DEV/BIN/TEST_PHYSFS.EXE
+want tinygl && expect "and TinyGL" has with DEV/LIB/libTinyGL.a
 want speexdsp && expect "and SpeexDSP" has with DEV/LIB/libspeexdsp.a
 want fluidsynth && expect "and FluidSynth" has with DEV/LIB/libfluidsynth.a
 want libmt32emu && expect "and libmt32emu" has with DEV/LIB/libmt32emu.a

@@ -1,0 +1,424 @@
+TinyGL 0.4.1 on DOS64.
+
+src/dos64.c and include/GL/dos64gl.h are DOS64's driver, beside upstream's for GLX, NanoX and BeOS: it takes the screen
+and shows what TinyGL draws. examples/dos64.c is the examples' user interface, as x11.c is on X; they leave GLX's
+header out. zdither.c casts a pointer to an integer that holds it, as long does not on DOS64.
+
+misc.c also fixes upstream's lighting switched on or off after something was drawn, which used matrices never computed:
+what was lit came out black.
+
+diff --git a/examples/dos64.c b/examples/dos64.c
+new file mode 100644
+index 000000000..9fb048c87
+--- /dev/null
++++ b/examples/dos64.c
+@@ -0,0 +1,81 @@
++// SPDX-License-Identifier: MIT
++/*
++ * This file is part of DOS64.
++ * Copyright (c) 2027 Natalia Portillo.
++ *
++ * Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
++ * documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
++ * rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
++ * permit persons to whom the Software is furnished to do so, subject to the following conditions:
++ *
++ * The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
++ * Software.
++ *
++ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
++ * WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
++ * COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
++ * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
++ */
++/**
++ * @file dos64.c
++ * @brief The examples' user interface on DOS64, beside upstream's x11.c and nanox.c.
++ *
++ * A 640x480 picture in the middle of the screen. The examples' keys are read as DOS reads them; those that leave on
++ * Escape do.
++ */
++
++#include <stdio.h>
++
++#include <GL/dos64gl.h>
++#include <dos64.h>
++
++#include "ui.h"
++
++void tkSwapBuffers(void)
++{
++    dos64glSwapBuffers();
++}
++
++int ui_loop(int argc, char **argv, const char *name)
++{
++    GLint viewport[4];
++
++    (void) argc;
++    (void) argv;
++
++    if (!dos64glOpen(640, 480)) {
++        fprintf(stderr, "%s: cannot set the screen up\n", name);
++        return 1;
++    }
++
++    glGetIntegerv(GL_VIEWPORT, viewport);
++    init();
++    reshape(viewport[2], viewport[3]);
++
++    for (;;) {
++        const int64_t word = dos64_keyboard_read();
++        int           k;
++
++        if (word < 0) {
++            idle();
++            continue;
++        }
++
++        k = (int) (word & 0xFF);
++
++        /* The arrows type no character: their scan codes say which they are. */
++        if (k == 0 || k == 0xE0) {
++            switch ((word >> 8) & 0xFF) {
++            case 0x48: k = KEY_UP; break;
++            case 0x50: k = KEY_DOWN; break;
++            case 0x4B: k = KEY_LEFT; break;
++            case 0x4D: k = KEY_RIGHT; break;
++            default: continue;
++            }
++        } else if (k == 27) {
++            k = KEY_ESCAPE;
++        }
++
++        key(k, 0);
++    }
++}
+diff --git a/examples/gears.c b/examples/gears.c
+index 7ccf5bf21..772edfbe2 100644
+--- a/examples/gears.c
++++ b/examples/gears.c
+@@ -12,7 +12,10 @@
+ #include <stdio.h>
+ #include <string.h>
+ 
++/* DOS64 has no GLX: its ui_loop() is in dos64.c. */
++#ifndef __DOS64__
+ #include <GL/glx.h> 
++#endif
+ #include <GL/gl.h> 
+ #include "ui.h"
+ 
+diff --git a/examples/mech.c b/examples/mech.c
+index f071ee39f..91c3bb19d 100644
+--- a/examples/mech.c
++++ b/examples/mech.c
+@@ -61,7 +61,10 @@
+ #define GLUT_KEY
+ #define GLUT_SPEC
+ #include <GL/gl.h>
++/* DOS64 has no GLX: its ui_loop() is in dos64.c. */
++#ifndef __DOS64__
+ #include <GL/glx.h>
++#endif
+ #include "glu.h"
+ #include "ui.h"
+ 
+diff --git a/examples/spin.c b/examples/spin.c
+index be4e4ef13..7c8788b0d 100644
+--- a/examples/spin.c
++++ b/examples/spin.c
+@@ -12,7 +12,10 @@
+ #include <math.h>
+ #include <stdio.h>
+ 
++/* DOS64 has no GLX: its ui_loop() is in dos64.c. */
++#ifndef __DOS64__
+ #include <GL/glx.h> 
++#endif
+ #include <GL/gl.h> 
+ #include "ui.h"
+ 
+diff --git a/examples/texobj.c b/examples/texobj.c
+index 913d35aa2..446f50c7d 100644
+--- a/examples/texobj.c
++++ b/examples/texobj.c
+@@ -10,7 +10,10 @@
+ #include <stdio.h>
+ #include <string.h>
+ 
++/* DOS64 has no GLX: its ui_loop() is in dos64.c. */
++#ifndef __DOS64__
+ #include <GL/glx.h> 
++#endif
+ #include <GL/gl.h> 
+ #include "ui.h"
+ 
+diff --git a/include/GL/dos64gl.h b/include/GL/dos64gl.h
+new file mode 100644
+index 000000000..b5ae86072
+--- /dev/null
++++ b/include/GL/dos64gl.h
+@@ -0,0 +1,53 @@
++// SPDX-License-Identifier: MIT
++/*
++ * This file is part of DOS64.
++ * Copyright (c) 2027 Natalia Portillo.
++ *
++ * Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
++ * documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
++ * rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
++ * permit persons to whom the Software is furnished to do so, subject to the following conditions:
++ *
++ * The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
++ * Software.
++ *
++ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
++ * WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
++ * COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
++ * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
++ */
++/**
++ * @file dos64gl.h
++ * @brief TinyGL on DOS64's screen, as GLX is on X's.
++ *
++ * One context at a time, which takes the whole screen in the display's own mode and draws there: its buffer is centred.
++ * A program that ends without dos64glClose() gets its screen back too.
++ */
++
++#ifndef DOS64GL_H
++#define DOS64GL_H
++
++#include <GL/gl.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++/**
++ * Sets the screen up and makes a context that draws @p width by @p height pixels, or the whole screen for 0; a size
++ * larger than the screen is cut to it, and both are rounded down to multiples of 4. glViewport() draws in part of it.
++ * Returns 0, with nothing changed, when there is no such screen or memory, or a context is open already.
++ */
++int dos64glOpen(int width, int height);
++
++/** Shows what has been drawn. */
++void dos64glSwapBuffers(void);
++
++/** Frees the context and gives the screen back as it was. */
++void dos64glClose(void);
++
++#ifdef __cplusplus
++}
++#endif
++
++#endif
+diff --git a/src/dos64.c b/src/dos64.c
+new file mode 100644
+index 000000000..02b67f03f
+--- /dev/null
++++ b/src/dos64.c
+@@ -0,0 +1,169 @@
++// SPDX-License-Identifier: MIT
++/*
++ * This file is part of DOS64.
++ * Copyright (c) 2027 Natalia Portillo.
++ *
++ * Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
++ * documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
++ * rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
++ * permit persons to whom the Software is furnished to do so, subject to the following conditions:
++ *
++ * The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
++ * Software.
++ *
++ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
++ * WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
++ * COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
++ * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
++ */
++/**
++ * @file dos64.c
++ * @brief TinyGL's driver for DOS64's screen, beside upstream's for GLX, NanoX and BeOS.
++ *
++ * TinyGL draws 16 bits a pixel into a buffer of its own, which each swap converts to the screen's 32.
++ */
++
++#include <GL/dos64gl.h>
++#include <dos64.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include "zgl.h"
++
++static struct
++{
++    ZBuffer        *buffer;  /* NULL while closed. */
++    dos64_video_map screen;
++    unsigned        mode;  /* The one to give back. */
++    int             left, top;
++    int             width, height;
++} display;
++
++static void clear_screen(void)
++{
++    int y;
++
++    for (y = 0; y < display.screen.height; y++)
++        memset((char *) display.screen.address + (size_t) y * display.screen.pitch, 0,
++               (size_t) display.screen.width * 4);
++
++    dos64_video_present(NULL);
++}
++
++/* The buffer keeps its size, so that a viewport of part of it keeps what is drawn elsewhere. */
++static int cut_viewport(GLContext *c, int *xsize, int *ysize)
++{
++    (void) c;
++
++    if (*xsize > display.width)
++        *xsize = display.width;
++
++    if (*ysize > display.height)
++        *ysize = display.height;
++
++    return 0;
++}
++
++static void close_at_exit(void)
++{
++    dos64glClose();
++}
++
++int dos64glOpen(int width, int height)
++{
++    static int       registered;
++    dos64_video_mode mode;
++
++    if (display.buffer || width < 0 || height < 0 || dos64_video_get_mode(&mode) < 0)
++        return 0;
++
++    display.mode = mode.number;
++
++    if (dos64_video_set_mode(DOS64_VIDEO_NATIVE, 0) < 0)
++        return 0;
++
++    if (dos64_video_map_screen(&display.screen) < 0 || display.screen.bits_per_pixel != 32)
++        goto failed;
++
++    if (width == 0 || width > display.screen.width)
++        width = display.screen.width;
++
++    if (height == 0 || height > display.screen.height)
++        height = display.screen.height;
++
++    display.width  = width & ~3;
++    display.height = height & ~3;
++    display.left   = (display.screen.width - display.width) / 2;
++    display.top    = (display.screen.height - display.height) / 2;
++
++    if (!display.width || !display.height)
++        goto failed;
++
++    /* ZB_MODE_RGBA draws 16 bits a pixel too, and copies to 32. */
++    display.buffer = ZB_open(display.width, display.height, ZB_MODE_RGBA, 0, NULL, NULL, NULL);
++
++    if (!display.buffer)
++        goto failed;
++
++    clear_screen();
++    glInit(display.buffer);
++    gl_get_context()->gl_resize_viewport = cut_viewport;
++
++    if (!registered) {
++        registered = 1;
++        atexit(close_at_exit);
++    }
++
++    return 1;
++
++failed:
++    dos64_video_set_mode(display.mode, 0);
++    return 0;
++}
++
++/* Exchanges red and blue, for a screen whose red is its lowest byte. */
++static void swap_red_and_blue(char *row)
++{
++    int x;
++
++    for (x = 0; x < display.width; x++) {
++        const char red = row[x * 4 + 2];
++
++        row[x * 4 + 2] = row[x * 4];
++        row[x * 4]     = red;
++    }
++}
++
++void dos64glSwapBuffers(void)
++{
++    char      *first;
++    dos64_rect area;
++    int        y;
++
++    if (!display.buffer)
++        return;
++
++    first = (char *) display.screen.address + (size_t) display.top * display.screen.pitch + (size_t) display.left * 4;
++    ZB_copyFrameBuffer(display.buffer, first, (int) display.screen.pitch);
++
++    if (display.screen.red_shift == 0)
++        for (y = 0; y < display.height; y++)
++            swap_red_and_blue(first + (size_t) y * display.screen.pitch);
++
++    area.top    = (uint16_t) display.top;
++    area.left   = (uint16_t) display.left;
++    area.bottom = (uint16_t) (display.top + display.height - 1);
++    area.right  = (uint16_t) (display.left + display.width - 1);
++    dos64_video_present(&area);
++}
++
++void dos64glClose(void)
++{
++    if (!display.buffer)
++        return;
++
++    glClose();
++    ZB_close(display.buffer);
++    display.buffer = NULL;
++    dos64_video_set_mode(display.mode, 0);
++}
+diff --git a/src/misc.c b/src/misc.c
+index 6b827712a..79e48da04 100644
+--- a/src/misc.c
++++ b/src/misc.c
+@@ -53,6 +53,8 @@ void glopEnableDisable(GLContext *c,GLParam *p)
+     break;
+   case GL_LIGHTING:
+     c->lighting_enabled=v;
++    /* The matrices glBegin computes are not the same with and without lighting. */
++    c->matrix_model_projection_updated=1;
+     break;
+   case GL_COLOR_MATERIAL:
+     c->color_material_enabled=v;
+diff --git a/src/zdither.c b/src/zdither.c
+index 34f823051..6c828ff12 100644
+--- a/src/zdither.c
++++ b/src/zdither.c
+@@ -3,6 +3,7 @@
+  * The formulas were taken in Mesa (Bob Mercier mercier@hollywood.cinenet.net).
+  */
+ 
++#include <stdint.h>
+ #include <stdlib.h>
+ #include <stdio.h>
+ #include "zbuffer.h"
+@@ -117,7 +118,7 @@ void ZB_ditherFrameBuffer(ZBuffer *zb,unsigned char *buf,
+   register unsigned char *dest;
+   register unsigned short *pp;
+ 
+-  assert( ((long)buf & 1) == 0 && (linesize & 1) == 0);
++  assert( ((uintptr_t)buf & 1) == 0 && (linesize & 1) == 0);
+ 
+   for(yk=0;yk<4;yk++) {
+     for(xk=0;xk<4;xk+=2) {

@@ -3811,8 +3811,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
   - [x] SDL_net for SDL2, the package `SDL2_NET` (D579)
   - [x] SDL_net for SDL3, the package `SDL3_NET` (D581)
   - [x] PhysicsFS, the package `PHYSFS` (D584)
-- [ ] TinyGL (Fabrice Bellard's, zlib-style license) or PortableGL (MIT): a software OpenGL subset for 3D programs
-      and ports, drawing into a buffer shown through `DOS64_SYS_VIDEO_MAP`
+- [x] TinyGL (Fabrice Bellard's, MIT): a software OpenGL subset for 3D programs and ports, the package `TINYGL` (D585)
 - [ ] Box2D (MIT) and Chipmunk2D (MIT), physics for games
 - [ ] libcurl (curl license) on mbedTLS through `libdos64tls`'s certificates (D151, D152) and DOS64's sockets and
       resolver (M15), with nghttp2 (MIT) for HTTP/2: HTTP, HTTPS, FTP and the rest for every program; `CURL.EXE` as an

@@ -257,6 +257,10 @@ HEIC and AVIF ones, with `HEIF-ENC.EXE`, `HEIF-DEC.EXE` and its other programs. 
 |`\DEV`
 |PhysicsFS, the SDK's library for directories and archives as one tree of files, and its `TEST_PHYSFS` program.
 
+|TINYGL
+|`\DEV`
+|TinyGL, the SDK's library for a subset of OpenGL drawn by the processor.
+
 |SQLITE
 |`\APPS\BIN`
 |SQLite's shell, `SQLITE3`, which creates, queries and changes SQL databases in files. It is a program of its own, not

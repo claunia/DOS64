@@ -16313,3 +16313,16 @@ OS/2 layers, on libdos64 and C11 mutexes.
 - **CD directories** are the roots of the CD drives with a disc. A: and B: are not asked, which would spin the floppy
   drives up.
 - **`test_physfs` is installed and not exported** by the library's CMake package, as the SDK keeps programs apart.
+
+### D585: TinyGL is Bellard's 0.4.1, with a DOS64 driver
+
+The package `TINYGL` is TinyGL 0.4.1, imported in `third_party/tinygl`, as upstream publishes archives and no
+repository. A CMake project of DOS64's builds what its Makefile does.
+
+- **TinyGL over PortableGL:** the roadmap allowed either.
+- **`<GL/dos64gl.h>` is the screen's driver,** beside upstream's for GLX, NanoX and BeOS: three calls, the display's own
+  mode, one context, as TinyGL has one global state. Input is left to `libdos64`.
+- **A viewport is cut to the buffer,** which is not resized as GLX's is: a program that draws in parts of it keeps them.
+- **Lighting switched between primitives is fixed** in the patch: upstream computed the matrices only when one changed.
+- **No programs:** upstream's build installs none (D566). The examples go with the documentation, with a `dos64.c` for
+  their window.

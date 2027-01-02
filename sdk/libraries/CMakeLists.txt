@@ -950,6 +950,26 @@ dos64_add_sdk_library(PHYSFS "${DESTINATION}"
                       CMAKE_ARGS -DPHYSFS_BUILD_SHARED=OFF -DPHYSFS_BUILD_DOCS=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
                       DOCS ${docs_physfs})
 
+# TinyGL, a software OpenGL subset, by a CMake project of DOS64's, on a copy of the imported release with DOS64's patch,
+# which adds its driver for DOS64's screen. Upstream's build installs nothing: its examples go with its documentation.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/tinygl")
+set(DIRECTORIES include src examples LICENSE README LIMITATIONS Changelog)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/tinygl/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/tinygl/source")
+file(GLOB patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+set(docs_tinygl
+    README LIMITATIONS Changelog examples/gears.c examples/spin.c examples/mech.c examples/texobj.c examples/glu.c
+    examples/glu.h examples/ui.h examples/dos64.c)
+list(TRANSFORM docs_tinygl PREPEND "${DESTINATION}/")
+
+dos64_add_sdk_library(TINYGL "${CMAKE_CURRENT_SOURCE_DIR}/tinygl"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/tinygl/LICENSE"
+                      CMAKE_ARGS "-DTINYGL_SOURCE=${DESTINATION}"
+                      DOCS ${docs_tinygl})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

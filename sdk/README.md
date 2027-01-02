@@ -182,6 +182,8 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   SDL_net 2.4.0, the TCP and UDP networking of SDL 2, on DOS64's sockets, in `SDL2_NET`: link `SDL2_net` and `SDL2`.
   SDL_net 3.2.0, the same for SDL 3, and its examples, in `SDL3_NET`: link `SDL3_net` and `SDL3`.
   PhysicsFS 3.2.0, directories and archives as one tree of files, and its `test_physfs`, in `PHYSFS`: link `physfs`.
+  TinyGL 0.4.1, a subset of OpenGL that the processor draws, on the screen or in memory, in `TINYGL`: link `TinyGL`
+  and `m`.
 - **`long`** is 32 bits wide, as on Windows; `wchar_t` is 32 bits wide, as on Unix.
 
 ## Programs in assembly

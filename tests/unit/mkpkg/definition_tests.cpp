@@ -195,7 +195,7 @@ TEST(MkpkgDefinition, RepositoryDefinitions)
          "DR_LIBS", "LIBXMP", "SPEEXDSP", "FLUIDSYNTH", "LIBMT32EMU", "SDL2", "SDL3",
          "SDL2_IMAGE", "SDL3_IMAGE", "SDL2_MIXER",
          "SDL3_MIXER", "SDL2_TTF", "SDL3_TTF",
-         "SDL2_NET", "SDL3_NET", "PHYSFS"})
+         "SDL2_NET", "SDL3_NET", "PHYSFS", "TINYGL"})
     {
         std::ifstream     in(std::string(DOS64_SOURCE_DIR) + "/packages/" + name + ".INI");
         std::stringstream text;

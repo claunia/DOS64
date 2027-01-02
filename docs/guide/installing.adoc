@@ -406,6 +406,9 @@ PhysicsFS::
 PhysicsFS, which reads directories and archives, such as games' data files, as one tree of files, and its
 `TEST_PHYSFS` program, in `\DEV`.
 
+TinyGL::
+TinyGL, a subset of OpenGL that the processor draws, for 3D programs, in `\DEV`.
+
 SDL_ttf 3::
 SDL_ttf, which draws text with TrueType and other fonts for SDL 3, and `SHOWFONT`, which shows a font's text, in
 `\DEV`. It needs SDL 3, FreeType and HarfBuzz.

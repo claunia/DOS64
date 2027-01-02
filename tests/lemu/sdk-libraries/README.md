@@ -4,7 +4,7 @@ Each of the SDK's optional libraries (`sdk/libraries`, D533) is a package of its
 the SDK. `run.sh` checks by itself the packages and SETUP with the first of them, LIBBZ2, and that programs use
 ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE, PCRE2, EXPAT, CJSON, INIH, PDCURSES,
 LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDAV1D, LIBDE265, LIBHEIF, LIBSQLITE, LIBXML2, MINIZIP, FREETYPE, HARFBUZZ,
-LIBOGG, LIBVORBIS, LIBFLAC, LIBOPUS, OPUSFILE, DR_LIBS, LIBXMP, SPEEXDSP, FLUIDSYNTH, LIBMT32EMU, SDL2, SDL3, SDL2_IMAGE, SDL3_IMAGE, SDL2_MIXER, SDL3_MIXER, SDL2_TTF, SDL3_TTF, SDL2_NET, SDL3_NET and PHYSFS, and
+LIBOGG, LIBVORBIS, LIBFLAC, LIBOPUS, OPUSFILE, DR_LIBS, LIBXMP, SPEEXDSP, FLUIDSYNTH, LIBMT32EMU, SDL2, SDL3, SDL2_IMAGE, SDL3_IMAGE, SDL2_MIXER, SDL3_MIXER, SDL2_TTF, SDL3_TTF, SDL2_NET, SDL3_NET, PHYSFS and TINYGL, and
 SQLite's shell, the SQLITE package, and that SETUP installs each one's documentation in `\DEV\DOCS`:
 
     tests/lemu/sdk-libraries/run.sh
@@ -70,6 +70,8 @@ What it expects:
    `\TESTS\PFSTEST` says `physfstest: ok`: PhysicsFS writes, lists and deletes files, mounts a ZIP and a 7z archive
    made on the host, reads them on two threads and finds the disc in the CD drive, whose driver `CONFIG.SYS` loads;
    `TEST_PHYSFS` runs.
+   `\TESTS\TGLTEST` says `tinygltest: ok`: TinyGL draws in memory and on the screen, and gives the screen back;
+   `gears`, built from the package's documentation, draws 20 frames.
    `\TESTS\SDL3TEST` says `sdl3test: ok`: SDL 3's threads, synchronization, timers, calendar, files and pictures
    on the screen work, and it plays and
    records on the sound card.
