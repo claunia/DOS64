@@ -3771,7 +3771,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
   - [x] The package `SDL2`: threads, synchronization, timers, files, battery status, and SDL's software parts
   - [x] Video on the display itself, with the software renderer
   - [x] Keyboard and mouse
-  - [ ] Audio, played and recorded
+  - [x] Audio, played and recorded
   - [ ] Joysticks and gamepads
   - [ ] A sample program
 - [ ] SDL3 in the SDK, ported as SDL2 is (D571), with a sample program and `find_package(SDL3)`

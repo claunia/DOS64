@@ -18,7 +18,7 @@
  */
 /**
  * @file sdl2test.c
- * @brief SDL 2 on DOS64: its threads, synchronization, clock, files, information about the machine and video.
+ * @brief SDL 2 on DOS64: its threads, synchronization, clock, files, information about the machine, video and audio.
  */
 #include <stdio.h>
 #include <string.h>
@@ -264,6 +264,83 @@ static int pictures(void)
     return 0;
 }
 
+static int played, recorded;
+
+static void SDLCALL square_wave(void *userdata, Uint8 *data, int length)
+{
+    Sint16 *samples = (Sint16 *)data;
+
+    (void)userdata;
+
+    for(int i = 0; i < length / 2; i++) samples[i] = (played / 2 + i / 2) % 120 < 60 ? 4000 : -4000;
+
+    played += length / 2;
+}
+
+static void SDLCALL record(void *userdata, Uint8 *data, int length)
+{
+    (void)userdata;
+    (void)data;
+    recorded += length;
+}
+
+/** Half a second of a 400 Hz square wave on the sound card, and of what its input records; nothing without a card. */
+static int sound(void)
+{
+    SDL_AudioSpec wanted, got;
+
+    CHECK(SDL_Init(SDL_INIT_AUDIO) == 0);
+    CHECK(strcmp(SDL_GetCurrentAudioDriver(), "dos64") == 0);
+
+    if(SDL_GetNumAudioDevices(0) == 0)
+    {
+        puts("sdl2test: no sound card");
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
+        return 0;
+    }
+
+    SDL_zero(wanted);
+    wanted.freq     = 48000;
+    wanted.format   = AUDIO_S16SYS;
+    wanted.channels = 2;
+    wanted.samples  = 1024;
+    wanted.callback = square_wave;
+
+    const SDL_AudioDeviceID output = SDL_OpenAudioDevice(NULL, 0, &wanted, &got, 0);
+
+    CHECK(output);
+    SDL_PauseAudioDevice(output, 0);
+
+    Uint64 before = SDL_GetTicks64();
+
+    SDL_Delay(500);
+
+    const Uint64 took = SDL_GetTicks64() - before;
+
+    // The card takes samples at its rate: a second's are 96000, and the stream holds two periods more.
+    CHECK(took < 1000 && played >= 96000 * 4 / 10 && played <= (int)(96 * took) + 8192);
+    SDL_CloseAudioDevice(output);
+
+    if(SDL_GetNumAudioDevices(1) > 0)
+    {
+        wanted.channels = 1;
+        wanted.callback = record;
+
+        const SDL_AudioDeviceID input = SDL_OpenAudioDevice(NULL, 1, &wanted, &got, 0);
+
+        CHECK(input);
+        SDL_PauseAudioDevice(input, 0);
+        SDL_Delay(500);
+        SDL_CloseAudioDevice(input);
+        CHECK(recorded >= 48000 * 2 * 3 / 10);
+        puts("sdl2test: recorded");
+    }
+
+    SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    puts("sdl2test: played");
+    return 0;
+}
+
 /** Logs the events of a window until Escape or a request to end, for a person or a scenario to check. */
 static int input(void)
 {
@@ -334,7 +411,7 @@ int main(int argc, char *argv[])
     CHECK(SDL_GetCPUCount() >= 1);
     CHECK(SDL_GetSystemRAM() >= 16);
 
-    if(threads() || timers() || files() || pictures()) return 1;
+    if(threads() || timers() || files() || pictures() || sound()) return 1;
 
     SDL_Quit();
     puts("sdl2test: ok");

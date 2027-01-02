@@ -663,7 +663,7 @@ mmd -i "$boot@@1M" ::/BZ 2>/dev/null
 mcopy -o -i "$boot@@1M" "$state/$name-autoexec.bat" ::/AUTOEXEC.BAT
 # A zone with summer time, which the dates of archives must not depend on.
 printf 'TZ=Europe/Madrid\r\n' >"$state/$name-config.sys"
-want fluidsynth && printf 'DEVICE=C:\\DOS64\\HDA.SYS\r\n' >>"$state/$name-config.sys"
+want fluidsynth || want sdl2 && printf 'DEVICE=C:\\DOS64\\HDA.SYS\r\n' >>"$state/$name-config.sys"
 mcopy -o -i "$boot@@1M" "$state/$name-config.sys" ::/CONFIG.SYS
 mcopy -o -i "$boot@@1M" "$state/$name-cmake.txt" ::/BZ/CMakeLists.txt
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/bz2test/bz2test.c" ::/BZ/bz2test.c
@@ -775,7 +775,7 @@ rm -f "$log"
 
 # FluidSynth's audio driver needs a sound card; what it plays is thrown away.
 sound=()
-want fluidsynth && sound=(-audiodev none,id=snd -device intel-hda -device hda-duplex,audiodev=snd)
+want fluidsynth || want sdl2 && sound=(-audiodev none,id=snd -device intel-hda -device hda-duplex,audiodev=snd)
 
 # shellcheck disable=SC2086
 timeout "${TIMEOUT:-7200}" "$qemu" -name "dos64-$name" -machine q35 $accel -m 2048 -display none \
@@ -1045,6 +1045,8 @@ want fluidsynth && check "and reads a command file" LIB-HOST LIB-LIST 'from-the-
 want fluidsynth && check "and its shell" LIB-HOST LIB-LIST 'typed-at-the-shell'
 want libmt32emu && check "and libmt32emu's" LIB-HOST LIB-LIST '^mt32test: ok'
 want sdl2 && check "and SDL 2's" LIB-HOST LIB-LIST '^sdl2test: ok'
+want sdl2 && check "which plays on the sound card" LIB-HOST LIB-LIST '^sdl2test: played'
+want sdl2 && check "and records from it" LIB-HOST LIB-LIST '^sdl2test: recorded'
 want minizip && check "and minizip-ng's" LIB-HOST LIB-LIST '^mztest: ok'
 want minizip && check "MINIZIP.EXE extracts what it archived" LIB-HOST LIB-LIST '^minizip extracts what it archived'
 want minizip && check "and with AES a wildcard's files" LIB-HOST LIB-LIST '^and with AES'

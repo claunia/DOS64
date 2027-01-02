@@ -33,7 +33,15 @@
        get_target_property(SONAME SDL2 OUTPUT_NAME)
 --- a/include/SDL_config.h.cmake
 +++ b/include/SDL_config.h.cmake
-@@ -387,6 +387,7 @@
+@@ -326,6 +326,7 @@
+ #cmakedefine SDL_AUDIO_DRIVER_WASAPI @SDL_AUDIO_DRIVER_WASAPI@
+ #cmakedefine SDL_AUDIO_DRIVER_WINMM @SDL_AUDIO_DRIVER_WINMM@
+ #cmakedefine SDL_AUDIO_DRIVER_OS2 @SDL_AUDIO_DRIVER_OS2@
++#cmakedefine SDL_AUDIO_DRIVER_DOS64 @SDL_AUDIO_DRIVER_DOS64@
+ #cmakedefine SDL_AUDIO_DRIVER_VITA @SDL_AUDIO_DRIVER_VITA@
+ #cmakedefine SDL_AUDIO_DRIVER_PSP @SDL_AUDIO_DRIVER_PSP@
+ #cmakedefine SDL_AUDIO_DRIVER_PS2 @SDL_AUDIO_DRIVER_PS2@
+@@ -387,6 +388,7 @@
  #cmakedefine SDL_THREAD_PTHREAD_RECURSIVE_MUTEX_NP @SDL_THREAD_PTHREAD_RECURSIVE_MUTEX_NP@
  #cmakedefine SDL_THREAD_WINDOWS @SDL_THREAD_WINDOWS@
  #cmakedefine SDL_THREAD_OS2 @SDL_THREAD_OS2@
@@ -41,7 +49,7 @@
  #cmakedefine SDL_THREAD_VITA @SDL_THREAD_VITA@
  #cmakedefine SDL_THREAD_PSP @SDL_THREAD_PSP@
  #cmakedefine SDL_THREAD_PS2 @SDL_THREAD_PS2@
-@@ -398,6 +399,7 @@
+@@ -398,6 +400,7 @@
  #cmakedefine SDL_TIMER_UNIX @SDL_TIMER_UNIX@
  #cmakedefine SDL_TIMER_WINDOWS @SDL_TIMER_WINDOWS@
  #cmakedefine SDL_TIMER_OS2 @SDL_TIMER_OS2@
@@ -49,7 +57,7 @@
  #cmakedefine SDL_TIMER_VITA @SDL_TIMER_VITA@
  #cmakedefine SDL_TIMER_PSP @SDL_TIMER_PSP@
  #cmakedefine SDL_TIMER_PS2 @SDL_TIMER_PS2@
-@@ -420,6 +422,7 @@
+@@ -420,6 +423,7 @@
  #cmakedefine SDL_VIDEO_DRIVER_VIVANTE @SDL_VIDEO_DRIVER_VIVANTE@
  #cmakedefine SDL_VIDEO_DRIVER_VIVANTE_VDK @SDL_VIDEO_DRIVER_VIVANTE_VDK@
  #cmakedefine SDL_VIDEO_DRIVER_OS2 @SDL_VIDEO_DRIVER_OS2@
@@ -57,7 +65,7 @@
  #cmakedefine SDL_VIDEO_DRIVER_QNX @SDL_VIDEO_DRIVER_QNX@
  #cmakedefine SDL_VIDEO_DRIVER_RISCOS @SDL_VIDEO_DRIVER_RISCOS@
  #cmakedefine SDL_VIDEO_DRIVER_PSP @SDL_VIDEO_DRIVER_PSP@
-@@ -500,6 +503,7 @@
+@@ -500,6 +504,7 @@
  #cmakedefine SDL_POWER_VITA @SDL_POWER_VITA@
  #cmakedefine SDL_POWER_PSP @SDL_POWER_PSP@
  #cmakedefine SDL_POWER_N3DS @SDL_POWER_N3DS@
@@ -65,7 +73,7 @@
  
  /* Enable system filesystem support */
  #cmakedefine SDL_FILESYSTEM_ANDROID @SDL_FILESYSTEM_ANDROID@
-@@ -511,6 +515,7 @@
+@@ -511,6 +516,7 @@
  #cmakedefine SDL_FILESYSTEM_WINDOWS @SDL_FILESYSTEM_WINDOWS@
  #cmakedefine SDL_FILESYSTEM_EMSCRIPTEN @SDL_FILESYSTEM_EMSCRIPTEN@
  #cmakedefine SDL_FILESYSTEM_OS2 @SDL_FILESYSTEM_OS2@
@@ -73,6 +81,28 @@
  #cmakedefine SDL_FILESYSTEM_VITA @SDL_FILESYSTEM_VITA@
  #cmakedefine SDL_FILESYSTEM_PSP @SDL_FILESYSTEM_PSP@
  #cmakedefine SDL_FILESYSTEM_PS2 @SDL_FILESYSTEM_PS2@
+--- a/src/audio/SDL_audio.c
++++ b/src/audio/SDL_audio.c
+@@ -42,6 +42,9 @@
+ 
+ /* Available audio drivers */
+ static const AudioBootStrap *const bootstrap[] = {
++#ifdef SDL_AUDIO_DRIVER_DOS64
++    &DOS64AUDIO_bootstrap,
++#endif
+ #ifdef SDL_AUDIO_DRIVER_PULSEAUDIO
+     &PULSEAUDIO_bootstrap,
+ #endif
+--- a/src/audio/SDL_sysaudio.h
++++ b/src/audio/SDL_sysaudio.h
+@@ -180,6 +180,7 @@
+ /* Not all of these are available in a given build. Use #ifdefs, etc. */
+ extern AudioBootStrap PIPEWIRE_bootstrap;
+ extern AudioBootStrap PULSEAUDIO_bootstrap;
++extern AudioBootStrap DOS64AUDIO_bootstrap;
+ extern AudioBootStrap ALSA_bootstrap;
+ extern AudioBootStrap JACK_bootstrap;
+ extern AudioBootStrap SNDIO_bootstrap;
 --- a/src/cpuinfo/SDL_cpuinfo.c
 +++ b/src/cpuinfo/SDL_cpuinfo.c
 @@ -97,6 +97,9 @@
