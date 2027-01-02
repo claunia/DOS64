@@ -38,13 +38,14 @@
 #include "proc/process.h"
 #include "sockets.h"
 
-#define SOCKETS         64
+#define SOCKETS         DOS64_SOCKET_MAX
 #define EPHEMERAL_FIRST 49152
 #define EPHEMERAL_PORTS 16384
 #define UDP_QUEUE       262144
 #define DATAGRAM_MAX  65507  ///< What an IPv4 datagram holds of UDP's data: larger than the MTU, it goes in fragments.
 #define RECORD_HEADER 8      ///< Before each queued datagram: its address, port and length.
 #define WAIT_FOREVER  0xFFFFFFFFu
+#define POLL_ON_STACK 64  ///< The longest poll list kept on the kernel's stack.
 
 typedef struct
 {
@@ -144,7 +145,7 @@ static bool can_accept(ksocket *k)
 {
     net_stack *s = ipstack_stack();
 
-    for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+    for(int i = 0; i < s->tcp_limit; i++)
         if(s->tcp[i].used && s->tcp[i].listener == k->tcp && !s->tcp[i].accepted && s->tcp[i].state != TCP_SYN_RECEIVED)
             return true;
 
@@ -381,7 +382,7 @@ static bool stream_port_taken(uint16_t port)
 {
     net_stack *s = ipstack_stack();
 
-    for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+    for(int i = 0; i < s->tcp_limit; i++)
         if(s->tcp[i].used && s->tcp[i].local_port == port) return true;
 
     return sockets_port_bound(port);
@@ -843,12 +844,16 @@ static int64_t sys_poll(syscall_frame *frame)
     dos64_net_poll *user  = (dos64_net_poll *)SYSCALL_ARG0(frame);
     uint64_t        count = SYSCALL_ARG1(frame);
     uint32_t        ms    = (uint32_t)SYSCALL_ARG2(frame);
-    dos64_net_poll  entries[SOCKETS];
+    dos64_net_poll  few[POLL_ON_STACK], *entries = few;
     int64_t         r;
 
     if(count > SOCKETS) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
 
-    if((r = user_read(entries, user, count * sizeof(dos64_net_poll))) < 0) return r;
+    // A long list does not fit on the kernel's stack.
+    if(count > POLL_ON_STACK && (entries = kmalloc(count * sizeof(dos64_net_poll))) == NULL)
+        return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+
+    if((r = user_read(entries, user, count * sizeof(dos64_net_poll))) < 0) goto done;
 
     uint64_t until = ms == WAIT_FOREVER ? 0 : timer_ticks() + ms;
     int64_t  ready;
@@ -870,12 +875,21 @@ static int64_t sys_poll(syscall_frame *frame)
 
         if(ready || (until && timer_ticks() >= until) || ms == 0) break;
 
-        if(con_break_pending()) return SYSCALL_ERROR(DOS64_E_INTERRUPTED);
+        if(con_break_pending())
+        {
+            r = SYSCALL_ERROR(DOS64_E_INTERRUPTED);
+            goto done;
+        }
 
         kernel_wait();
     }
 
-    return (r = user_write(user, entries, count * sizeof(dos64_net_poll))) < 0 ? r : ready;
+    if((r = user_write(user, entries, count * sizeof(dos64_net_poll))) >= 0) r = ready;
+
+done:
+    if(entries != few) kfree(entries);
+
+    return r;
 }
 
 static int64_t sys_socket_info(syscall_frame *frame)

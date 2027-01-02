@@ -19,14 +19,15 @@
 /**
  * @file nettest.c
  * @brief Checks the network system calls: NETTEST HTTP host, DNS server name, ECHO port, PORT, LOOPBACK address,
- * MULTICAST, PACKET address.
+ * MANY, MULTICAST, PACKET address.
  *
  * HTTP connects to the host's port 80, sends a GET for / and shows the status line and the bytes that came. DNS
  * sends an A query for the name to the server over a UDP socket and shows the addresses in the answer. ECHO listens
  * on the port and sends back what each connection sends until it ends, for three connections, polling with a
  * timeout between them. PORT binds two stream sockets to port 0 and listens on each, and each must have a port of its
  * own. LOOPBACK talks to itself at the address, one of this computer's or localhost: a stream and datagrams each way,
- * and a connection to a port nobody listens on, which is refused. MULTICAST joins 239.1.2.3 on port 7200, sends to it,
+ * and a connection to a port nobody listens on, which is refused. MANY holds 300 connections to itself open and waits
+ * for all of them at once. MULTICAST joins 239.1.2.3 on port 7200, sends to it,
  * and receives its own datagram and that of tests/lemu/m15-network/multicast-peer.py, then leaves. PACKET opens a
  * packet channel on the first card and asks with ARP, as 10.0.2.16, for the address's card: the host's through the
  * wire, or DOS64's own, whose stack answers inside the computer. Each says "NETTEST: passed" or why it failed.
@@ -312,6 +313,82 @@ static int loopback(const char *name)
     return 0;
 }
 
+/* Hundreds of connections of the program to itself, open at once and waited for in one call. */
+static int many(void)
+{
+    enum
+    {
+        PAIRS = 300
+    };
+
+    static int64_t        client[PAIRS], server[PAIRS];
+    static dos64_net_poll waits[PAIRS];
+
+    uint32_t address;
+    int64_t  listener = dos64_socket(DOS64_SOCKET_STREAM), r;
+
+    if(!address_of("127.0.0.1", &address)) return 1;
+
+    if(listener < 0) return fail("socket", listener);
+
+    if((r = dos64_bind(listener, 7102)) < 0) return fail("bind", r);
+
+    if((r = dos64_listen(listener, 2)) < 0) return fail("listen", r);
+
+    for(int i = 0; i < PAIRS; i++)
+    {
+        dos64_net_peer peer;
+
+        if((client[i] = dos64_socket(DOS64_SOCKET_STREAM)) < 0) return fail("socket", client[i]);
+
+        dos64_set_socket_option(client[i], DOS64_SOCKET_TIMEOUT, 10000);
+
+        if((r = dos64_connect(client[i], address, 7102)) < 0) return fail("connect", r);
+
+        if((server[i] = dos64_accept(listener, &peer)) < 0) return fail("accept", server[i]);
+
+        waits[i].socket = (int32_t)server[i];
+        waits[i].events = DOS64_POLL_READ;
+    }
+
+    for(int i = 0; i < PAIRS; i++)
+    {
+        uint16_t number = (uint16_t)i;
+
+        if((r = dos64_send(client[i], &number, sizeof(number))) != (int64_t)sizeof(number)) return fail("send", r);
+    }
+
+    for(int left = PAIRS; left;)
+    {
+        if((r = dos64_poll(waits, PAIRS, 10000)) <= 0) return fail("poll", r);
+
+        for(int i = 0; i < PAIRS; i++)
+        {
+            uint16_t number = 0;
+
+            if(!(waits[i].revents & DOS64_POLL_READ)) continue;
+
+            if((r = dos64_receive(server[i], &number, sizeof(number))) != (int64_t)sizeof(number) || number != i)
+                return fail("receive", r);
+
+            waits[i].events = 0;
+            --left;
+        }
+    }
+
+    for(int i = 0; i < PAIRS; i++)
+    {
+        dos64_close_socket(client[i]);
+        dos64_close_socket(server[i]);
+    }
+
+    dos64_close_socket(listener);
+    printf("NETTEST: %d connections at once\n", PAIRS);
+    puts("NETTEST: passed");
+
+    return 0;
+}
+
 static int multicast(void)
 {
     const uint32_t group = 0xEF010203;  // 239.1.2.3
@@ -438,11 +515,13 @@ int main(int argc, char **argv)
 
     if(argc == 3 && !strcmp(argv[1], "LOOPBACK")) return loopback(argv[2]);
 
+    if(argc == 2 && !strcmp(argv[1], "MANY")) return many();
+
     if(argc == 2 && !strcmp(argv[1], "MULTICAST")) return multicast();
 
     if(argc == 3 && !strcmp(argv[1], "PACKET")) return packet(argv[2]);
 
     puts("Usage: NETTEST HTTP host | NETTEST DNS server name | NETTEST ECHO port | NETTEST PORT | "
-         "NETTEST LOOPBACK address | NETTEST MULTICAST | NETTEST PACKET address");
+         "NETTEST LOOPBACK address | NETTEST MANY | NETTEST MULTICAST | NETTEST PACKET address");
     return 1;
 }

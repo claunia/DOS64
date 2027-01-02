@@ -240,7 +240,7 @@ extern "C"
 #define NET_UDP_PORTS  16
 #define NET_UDP_HEADER 8
 
-#define NET_TCP_CONNECTIONS 16
+#define NET_TCP_CONNECTIONS 2048  ///< Listeners and connections in TIME-WAIT included.
 #define NET_TCP_BUFFER      262144  ///< Each way, per connection.
 #define NET_TCP_HEADER      20
 #define NET_TCP_WSCALE      2   ///< The window's scale offered (RFC 7323): windows of up to 65535 << 2, the buffer.
@@ -395,6 +395,7 @@ extern "C"
         uint64_t         udp_queue_full;            ///< Datagrams dropped as their socket's queue had no room.
 
         net_tcp_conn tcp[NET_TCP_CONNECTIONS];
+        uint16_t     tcp_limit;  ///< The slots from this one on were never used: searches stop here.
         uint32_t     tcp_isn;            ///< Moves on with each connection.
         uint16_t     tcp_reserved_last;  ///< The reserved port the last connection from one came from, or 0.
         uint64_t     tcp_resets_sent;

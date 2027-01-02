@@ -1010,7 +1010,7 @@ index 0000000..0cced79
 +
 +/* The address each socket was bound to: dos64_socket_info() gives none for a
 +   socket that is not connected, and getsockname() has to. */
-+static uint32_t bound_to[64];
++static uint32_t bound_to[DOS64_SOCKET_MAX];
 +
 +/* A libdos64 call's result: itself, or -1 with its error in Curl_dos64_errno. */
 +static int64_t answer(int64_t result)

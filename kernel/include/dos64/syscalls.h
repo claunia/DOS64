@@ -1907,6 +1907,9 @@ extern "C"
 #define DOS64_SOCKET_STREAM   1  ///< TCP.
 #define DOS64_SOCKET_DATAGRAM 2  ///< UDP.
 
+/** Sockets the system has at once, and TCP connections: the most DOS64_SYS_NET_POLL takes. */
+#define DOS64_SOCKET_MAX 2048
+
 /// Options of DOS64_SYS_NET_SET_OPTION.
 #define DOS64_SOCKET_NONBLOCKING 1  ///< 1: calls never wait.
 #define DOS64_SOCKET_TIMEOUT     2  ///< Milliseconds a call waits at most, 0 for as long as it takes (the default).

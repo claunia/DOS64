@@ -640,7 +640,7 @@ index 3a5ef7a..9cf3e95 100644
  */
 +#ifdef __DOS64__
 +/* The most sockets DOS64 has, and dos64_poll() takes */
-+#define DOS64_MAX_SOCKETS 64
++#define DOS64_MAX_SOCKETS DOS64_SOCKET_MAX
 +
 +int SDLNet_CheckSockets(SDLNet_SocketSet set, Uint32 timeout)
 +{

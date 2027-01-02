@@ -395,6 +395,10 @@ TEST_F(Tcp, ConnectsTalksAndCloses)
     EXPECT_FALSE(B()->tcp[server].used);
     EXPECT_EQ(TCP_TIME_WAIT, A()->tcp[client].state);
 
+    Advance(1);  // The wait keeps the slot, and none of the buffers.
+    EXPECT_EQ(nullptr, A()->tcp[client].send_buffer);
+    EXPECT_EQ(nullptr, A()->tcp[client].receive_buffer);
+
     Advance(10000);
     EXPECT_FALSE(A()->tcp[client].used);
 }
@@ -583,7 +587,12 @@ TEST_F(Tcp, LetsTheOldestTimeWaitGoWhenEverySlotIsTaken)
         net_tcp_close(B(), server);
         Pump();
         ASSERT_EQ(TCP_TIME_WAIT, A()->tcp[client].state);
-        Advance(1);
+
+        // A millisecond a round, all within TIME-WAIT, with the tick that takes back the buffers.
+        clock += 1;
+        net_tcp_tick(A());
+        net_tcp_tick(B());
+        Pump();
     }
 
     // The first rounds' have gone, the oldest first: the last one still waits.

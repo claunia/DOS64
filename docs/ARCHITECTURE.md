@@ -16367,3 +16367,11 @@ IPv4 alone, with no Unix sockets, SSH, LDAP, IDN or public suffix list. `Options
 The package `CURL` is curl's program in `\APPS\BIN`, with its manual in `\APPS\CURL` (D247). It is built from the
 sources, patch and options of `LIBCURL` (D589), with the program and its manual turned on, and links its own static
 libcurl. The manual is made with Perl when DOS64 is built.
+
+### D591: 2048 TCP connections and sockets
+
+The limits were 16 TCP connections, listeners and TIME-WAIT included, and 64 sockets, for the whole system, fewer than
+the systems DOS64 stands beside. Both are now `DOS64_SOCKET_MAX`, 2048. The tables are static and small; a
+connection's 512 KiB of buffers come from the heap when it is made, go back when only TIME-WAIT is left, and a
+connection that finds no memory is refused. Searches of the connection table stop at the highest slot ever used.
+`DOS64_SYS_NET_POLL` takes as many sockets as there are, from the heap past 64. The 16 UDP ports are as before.

@@ -434,6 +434,9 @@ The `dos64_socket` function makes a socket: `DOS64_SOCKET_STREAM` for TCP, or `D
 `dos64_shutdown` says a stream sends no more, so that its peer reads its end; `dos64_close_socket` closes a socket, a
 stream's queued data still going out before its connection ends. A program's sockets close when it ends.
 +
+The system has at most `DOS64_SOCKET_MAX` sockets at once, 2048, and as many TCP connections, those that listen and
+those still ending included.
++
 A computer reaches itself at `127.0.0.1`, and every other address of 127.0.0.0/8, and at its network cards' addresses.
 What goes there never reaches a card, and works with none.
 

@@ -279,6 +279,19 @@ static void release(net_stack *s, net_tcp_conn *c)
     base_memset(c, 0, sizeof(*c));
 }
 
+/** Gives back a connection's buffers, which one that only waits out TIME-WAIT has no use for. */
+static void release_buffers(net_stack *s, net_tcp_conn *c)
+{
+    if(!s->platform.release) return;
+
+    if(c->send_buffer) s->platform.release(s->platform.context, c->send_buffer);
+
+    if(c->receive_buffer) s->platform.release(s->platform.context, c->receive_buffer);
+
+    c->send_buffer = c->receive_buffer = NULL;
+    c->send_length = c->receive_length = 0;
+}
+
 /** Ends the connection with @p error; it is freed when the program has closed it, or when nobody owns it. */
 static void drop(net_stack *s, net_tcp_conn *c, net_tcp_error error)
 {
@@ -449,7 +462,7 @@ static net_tcp_conn *free_slot(net_stack *s)
 {
     net_tcp_conn *oldest = NULL;
 
-    for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+    for(int i = 0; i < s->tcp_limit; i++)
     {
         net_tcp_conn *c = &s->tcp[i];
 
@@ -458,6 +471,8 @@ static net_tcp_conn *free_slot(net_stack *s)
         if(c->state == TCP_TIME_WAIT && c->user_closed && (!oldest || c->time_wait_until < oldest->time_wait_until))
             oldest = c;
     }
+
+    if(s->tcp_limit < NET_TCP_CONNECTIONS) return &s->tcp[s->tcp_limit++];
 
     if(oldest) release(s, oldest);
 
@@ -499,7 +514,7 @@ static int index_of(const net_stack *s, const net_tcp_conn *c) { return (int)(c 
 
 static bool port_used(const net_stack *s, uint16_t port)
 {
-    for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+    for(int i = 0; i < s->tcp_limit; i++)
         if(s->tcp[i].used && s->tcp[i].local_port == port) return true;
 
     return false;
@@ -510,7 +525,7 @@ bool net_tcp_port_free(const net_stack *s, uint16_t local_port, uint32_t address
     if(local_port == 0) return false;
 
     // A connection in TIME-WAIT keeps its port from its own peer alone, whose late segments it waits out (RFC 1122).
-    for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+    for(int i = 0; i < s->tcp_limit; i++)
     {
         const net_tcp_conn *k = &s->tcp[i];
 
@@ -526,7 +541,7 @@ bool net_tcp_port_listenable(const net_stack *s, uint16_t port)
 {
     if(port == 0) return false;
 
-    for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+    for(int i = 0; i < s->tcp_limit; i++)
         if(s->tcp[i].used && s->tcp[i].local_port == port && s->tcp[i].state != TCP_TIME_WAIT) return false;
 
     return true;
@@ -617,7 +632,7 @@ int net_tcp_listen(net_stack *s, uint16_t port, uint16_t backlog)
 
 int net_tcp_accept(net_stack *s, int listener)
 {
-    for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+    for(int i = 0; i < s->tcp_limit; i++)
     {
         net_tcp_conn *c = &s->tcp[i];
 
@@ -736,7 +751,7 @@ void net_tcp_close(net_stack *s, int index)
     if(c->state == TCP_LISTEN)
     {
         // Its waiting connections go with it.
-        for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+        for(int i = 0; i < s->tcp_limit; i++)
             if(s->tcp[i].used && s->tcp[i].listener == index && !s->tcp[i].accepted) net_tcp_abort(s, i);
 
         release(s, c);
@@ -1284,7 +1299,7 @@ static void tcp_input(net_stack *s, void *context, const net_ipv4_packet *packet
     net_tcp_conn  *c      = NULL;
     net_tcp_conn  *listen = NULL;
 
-    for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+    for(int i = 0; i < s->tcp_limit; i++)
     {
         net_tcp_conn *k = &s->tcp[i];
 
@@ -1300,7 +1315,7 @@ static void tcp_input(net_stack *s, void *context, const net_ipv4_packet *packet
     {
         int waiting = 0, index = index_of(s, listen);
 
-        for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+        for(int i = 0; i < s->tcp_limit; i++)
             waiting += s->tcp[i].used && s->tcp[i].listener == index && !s->tcp[i].accepted;
 
         // A full backlog drops the SYN: the peer tries again.
@@ -1455,7 +1470,7 @@ void net_tcp_icmp_error(net_stack *s, const net_icmp_error *e)
     uint32_t      seq = net_get32(e->transport + 4);
     net_tcp_conn *c   = NULL;
 
-    for(int i = 0; i < NET_TCP_CONNECTIONS && !c; i++)
+    for(int i = 0; i < s->tcp_limit && !c; i++)
     {
         net_tcp_conn *k = &s->tcp[i];
 
@@ -1492,7 +1507,7 @@ void net_tcp_tick(net_stack *s)
 {
     uint64_t t = now(s);
 
-    for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+    for(int i = 0; i < s->tcp_limit; i++)
     {
         net_tcp_conn *c = &s->tcp[i];
 
@@ -1503,6 +1518,9 @@ void net_tcp_tick(net_stack *s)
             drop(s, c, TCP_ERROR_NONE);
             continue;
         }
+
+        // Thousands of them may wait at once.
+        if(c->state == TCP_TIME_WAIT && c->user_closed && c->receive_buffer) release_buffers(s, c);
 
         if(c->rto_at && t >= c->rto_at)
         {
