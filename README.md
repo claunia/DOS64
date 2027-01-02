@@ -123,8 +123,8 @@ reimplementation, many started from FreeDOS's programs and then completed agains
 - **Editors and programming:** `EDIT`, `EDLIN`, `DEBUG`, `EXE2BIN`, and Claunia's Rapid BASIC, which runs QBasic 1.1's
   programs in its own IDE and debugger and compiles them to `.EXE` files.
 - **PC-DOS:** `REXX`, AccessDOS's `ACCESS`, and the scheduler.
-- **DR-DOS:** `MAXVIEW`, the graphical shell after ViewMAX, `PASSWORD`, `LOCK` and `LOGIN`, and DR-DOS's switches
-  throughout.
+- **DR-DOS:** `MAXVIEW`, the graphical shell after ViewMAX, which is [Sapphire](#sapphire)'s desktop, `PASSWORD`,
+  `LOCK` and `LOGIN`, and DR-DOS's switches throughout.
 - **Networking:** `NET` with `NET USE`, `IPCONFIG`, `PING`, `FTP`, `TELNET`, `NTP`, `SERVER`, and `wget`.
 - **And DOS64's own:** `SETUP`, `CONFIGURE`, which sets everything in one wizard, `INSTALLHW`, `PKG` for packages,
   `MIXER`, `SYSINFO`, `BLUETOOTH`, `JOYSTICK`, `IPHONE`, and `GZIP`, `BZIP2`, `LZIP` and `ZSTD`.
@@ -132,6 +132,88 @@ reimplementation, many started from FreeDOS's programs and then completed agains
 Left out on purpose are what does not apply to DOS64 or what it does otherwise: DoubleSpace, DriveSpace, Stacker and
 SuperStor, `MEMMAKER`, `DOSSHELL` (`MAXVIEW` is the shell), `QBASIC` (Claunia's Rapid BASIC runs its programs), `MSAV`
 and `VSAFE`, and the second names one DOS gave to another's programs.
+
+## Sapphire
+
+Yes, DOS64 has a graphical environment, and no, Dos S. Dosman has not been told. It is called Sapphire, and it is a
+program: type `MAXVIEW` at the prompt to start it, choose `Exit to DOS` to leave it, and the `C:\>` is where you left
+it. DOS64 still starts at the command line and still runs one program at a time; Sapphire is the one program that
+runs, and gives each of its own a turn.
+
+<p align="center"><img src="docs/sapphire/images/maxview-screen.png" alt="MAXVIEW, Sapphire's desktop" width="45%">
+<img src="docs/sapphire/images/cpanel-theme.png" alt="The Control Panel" width="45%"></p>
+
+### Why a DOS has a GUI
+
+Because the DOSes it recreates had one. DR DOS 6 came with ViewMAX, which was GEM's Desktop cut down to a file
+manager, and a DOS of the day was as often started into GEM, DOSSHELL or Windows as left at the prompt. Recreating
+DR-DOS's programs meant recreating ViewMAX, and a ViewMAX drawn by code that only it used would have been a dead end:
+the drawing, the windows and the controls it needed are what every graphical program needs. So they became a library,
+and DOS64 gained what MS-DOS never had of its own: one way to write graphical programs, for the display, the fonts and
+the pointing devices of today.
+
+### GEM's heritage
+
+Sapphire gives its programs what Digital Research's GEM gave theirs, and is laid out the same way:
+
+- **The VDI** is Sapphire's drawing layer: lines, arcs, polygons, fills, patterns, bitmaps off the screen, clipping,
+  the writing modes and text.
+- **The AES** is its windows, events, menus, dialogs, object trees, resources, file selector, clipboard and desk
+  accessories, with GEM's asynchronous model: a program registers its menu bar and its windows once, then waits in one
+  loop for every event.
+- **GEM.EXE and DESKTOP.APP** are `SAPPHIRE.EXE`, the host that owns the screen, and MAXVIEW, the desktop it runs when
+  started alone. Programs are `.APP` files and accessories `.ACC` files, as GEM's were.
+
+It is a clean-room work. GEM's sources, released under the GPL, were read to learn what the VDI and the AES do; none
+of their code is in Sapphire, and Sapphire is not FreeGEM, OpenGEM or a port of either.
+
+### Close to GEM at the source level, not compatible with it
+
+Sapphire does not run GEM's programs and does not compile them unchanged: its API is its own and keeps none of GEM's
+names, bindings or file formats. What it keeps is GEM's shape, so that porting a GEM program is changing its calls, not
+rewriting it. `appl_init()` becomes `sap_init()`, `evnt_multi()` becomes `sap_event_wait()`, `form_do()` becomes
+`sap_dialog_run()`, an `OBJECT` tree a `sap_object` tree, the VDI's `v_` functions the `sap_draw_` ones, and so on down
+a table the Sapphire Developer's Guide gives in full. `RSC2SRS` converts a GEM resource file, `.RSC`, into a resource
+script that `SRSC` compiles into the program itself.
+
+Some of GEM is left out on purpose, each with its reason: metafiles and GDOS, several workstations, the shell calls
+that spoke to GEM's Desktop, macro recording, the window animations, and the drawing along a list of rectangles, which
+the host does for the program.
+
+### What Sapphire adds to GEM
+
+- **True colour:** every colour is red, green, blue and alpha, where GEM had sixteen by index; blending by alpha is
+  added to GEM's writing modes.
+- **The display's own resolution:** Sapphire draws on the native mode, with a whole-number scale chosen from the
+  display's size, so that a 4K display shows sharp text at the size a VGA monitor showed it.
+- **Outline fonts:** TrueType and OpenType fonts, hinted, beside GEM's own bitmap fonts, with text in UTF-8.
+- **Colour icons:** in SVG and PNG, in several sizes, and every DOS64 program carries its own.
+- **Themes:** one for the whole system, of seventeen colours named by their role, with ten presets: the default,
+  FreeGEM's classic look and DR DOS 6's eight colour sets.
+- **Several programs at once:** each with its windows, sharing the screen, where PC GEM ran one program and its
+  accessories.
+- **Resources inside the program:** menus, dialogs, strings by language, images and icons are sections of the
+  executable, not a file beside it.
+- **A host apart from its programs:** a program carries only small bindings, so a new theme, a better font or a
+  display of another size reaches every program without building it again.
+- **Today's files:** long file names in the file selector, and DOS64's clipboard.
+
+### The programs recreated
+
+<p align="center"><img src="apps/paint/images/window.png" alt="Sapphire Paint" width="45%">
+<img src="apps/write/images/window.png" alt="Sapphire Write" width="45%"></p>
+
+Three of GEM's programs are recreated on Sapphire, clean-room, from their manuals, their screens and watching the
+originals run, as the DOS utilities are:
+
+| GEM's            | DOS64's        | What it is
+|------------------|----------------|------------------------------------------------------------------------------
+| Desktop, ViewMAX | MAXVIEW        | The desktop, after DR DOS 6's ViewMAX: the drives' tree and folders in two windows, files copied, moved, found and undeleted, programs kept in groups, DR DOS's passwords, and the Calculator and the Clock as accessories. A Control Panel beside it sets the whole of DOS64
+| GEM Paint 2.01   | Sapphire Paint | The painting program, tool for tool: its fifteen tools, inks, brush shapes and patterns, reading and writing GEM Paint's `.IMG` pictures and `.PAT` patterns byte for byte, and Windows bitmaps besides, with eight picture windows where the original had two
+| GEM Write 1.0    | Sapphire Write | The word processor: the original's menus, keys, ruler, tabs and margins, pagination and embedded commands, its search and replace, and pictures in the text. It opens GEM Write's documents and saves its own format, `.SWD`, with proportional TrueType text
+
+MAXVIEW comes with DOS64. Sapphire Paint and Sapphire Write are additional programs, each a package of its own in
+`C:\APPS`, installed unless left out, each with its own User's Guide.
 
 ## Demos
 
@@ -167,6 +249,9 @@ them in `C:\DOS64\DOCS`:
 | DOS64 C++ Library Reference              | The C++ library: what it offers on DOS64 and what it leaves out
 | DOS64 DDK Reference                      | Writing drivers: their kinds, how they load, and the driver interface
 | DOS64 Text-Mode User Interface Guide     | The library DOS64's own programs draw their menus, dialogs and windows with
+| DOS64 Sapphire User's Guide              | Sapphire, MAXVIEW, the accessories and the Control Panel
+| DOS64 Sapphire Developer's Guide and Reference | Writing graphical programs: windows, menus, dialogs, drawing, resources, and porting from GEM
+| Sapphire Paint and Sapphire Write User's Guides | The two programs, each in a book that comes with its package
 | Claunia's Rapid BASIC Guide and Reference | The BASIC language, its IDE, debugger and compiler
 
 On DOS64 itself, `HELP` documents every program, driver, internal command and `CONFIG.SYS` directive, and every
@@ -184,6 +269,8 @@ own, `x86_64-pc-dos64`:
 - **C++:** libc++ with exceptions, iostreams, threads and `<filesystem>`.
 - **DOS64:** `<dos64.h>` has a function for every system call, from opening files with a sharing mode and hooking a
   TSR's interrupt to setting a video mode, playing sound, opening sockets and resolving names.
+- **Sapphire:** `<sapphire/sapphire.h>` and its bindings for graphical programs, with `SRSC` for their resources,
+  `RSC2SRS` for GEM's, and CMake functions that make `.APP` and `.ACC` files.
 - **Libraries:** mbedTLS with DOS64's certificate store for TLS, zlib and Zstandard.
 - **Samples:** some twenty-five of them, from "hello, world" in C, C++ and assembly to a resident clock, a driver,
   a TCP echo server and a graphics demo, each small and commented.
@@ -219,5 +306,6 @@ Pleasure doing business with you! Come back anytime! Tell your friends!
 DOS64 is free software, licensed under the GNU General Public License version 3 or (at your option) any later
 version. See [LICENSE](LICENSE).
 
-The SDK's runtime, linked into every program built with it, is licensed Apache-2.0 WITH LLVM-exception. Bundled
+The SDK's runtime, linked into every program built with it, is licensed Apache-2.0 WITH LLVM-exception, and so is
+Sapphire's library. Bundled
 third-party programs, libraries and demos keep their own licenses, which come with them.
