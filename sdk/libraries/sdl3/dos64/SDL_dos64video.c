@@ -33,7 +33,7 @@
 
 #include <dos64.h>
 
-#include "video/SDL_sysvideo.h"
+#include "SDL_dos64video.h"
 #include "events/SDL_keyboard_c.h"
 #include "events/SDL_mouse_c.h"
 #include "events/SDL_windowevents_c.h"
@@ -55,6 +55,43 @@ static struct
     int            *columns;    // The framebuffer's column each column of the picture shows.
     Uint32         *line;       // One row of the screen.
 } video;
+
+SDL_Window *SDL_DOS64_Window(void)
+{
+    return video.window;
+}
+
+void SDL_DOS64_ScreenSize(int *width, int *height)
+{
+    *width  = video.screen.width;
+    *height = video.screen.height;
+}
+
+void SDL_DOS64_ToWindow(int x, int y, int *window_x, int *window_y)
+{
+    *window_x = x;
+    *window_y = y;
+
+    if (video.width && video.picture.w && video.picture.h) {
+        const int across = SDL_clamp(x - video.picture.x, 0, video.picture.w - 1);
+        const int down   = SDL_clamp(y - video.picture.y, 0, video.picture.h - 1);
+
+        *window_x = (int)((Sint64)across * video.width / video.picture.w);
+        *window_y = (int)((Sint64)down * video.height / video.picture.h);
+    }
+}
+
+void SDL_DOS64_ToScreen(int window_x, int window_y, int *x, int *y)
+{
+    *x = window_x;
+    *y = window_y;
+
+    // The middle of the pixels that show it.
+    if (video.width && video.height) {
+        *x = video.picture.x + (int)(((Sint64)window_x * 2 + 1) * video.picture.w / (video.width * 2));
+        *y = video.picture.y + (int)(((Sint64)window_y * 2 + 1) * video.picture.h / (video.height * 2));
+    }
+}
 
 static void restore_text(void)
 {
@@ -133,12 +170,42 @@ static void lay_out(int width, int height)
     clear_screen();
 }
 
+/* Draws the cursor, whose top left corner is at @p left and @p top of the window, over the line of row @p row. */
+static void draw_cursor(const SDL_Surface *cursor, int left, int top, int row)
+{
+    const Uint32 *pixels;
+    int           x;
+
+    if (row < top || row >= top + cursor->h) {
+        return;
+    }
+
+    pixels = (const Uint32 *)((const Uint8 *)cursor->pixels + (size_t)(row - top) * cursor->pitch);
+
+    for (x = 0; x < video.picture.w; x++) {
+        const int column = video.columns[x] - left;
+
+        if (column >= 0 && column < cursor->w && pixels[column] >> 24) {
+            const Uint32 pixel = pixels[column], alpha = pixel >> 24, below = video.line[x];
+            const Uint32 red   = (((pixel >> 16) & 0xFF) * alpha +
+                                ((below >> video.screen.red_shift) & 0xFF) * (255 - alpha)) / 255;
+            const Uint32 green = (((pixel >> 8) & 0xFF) * alpha +
+                                  ((below >> video.screen.green_shift) & 0xFF) * (255 - alpha)) / 255;
+            const Uint32 blue = ((pixel & 0xFF) * alpha +
+                                 ((below >> video.screen.blue_shift) & 0xFF) * (255 - alpha)) / 255;
+
+            video.line[x] = red << video.screen.red_shift | green << video.screen.green_shift |
+                            blue << video.screen.blue_shift;
+        }
+    }
+}
+
 /* Shows rows @p top to @p bottom, not included, of the picture. */
 static void present(int top, int bottom)
 {
-    SDL_Surface *surface;
+    SDL_Surface *surface, *cursor;
     dos64_rect   area;
-    int          x, y, source = -1;
+    int          x, y, source = -1, cursor_x = 0, cursor_y = 0;
 
     if (!video.window) {
         return;
@@ -163,6 +230,8 @@ static void present(int top, int bottom)
         return;
     }
 
+    cursor = SDL_DOS64_Cursor(&cursor_x, &cursor_y);
+
     for (y = top; y < bottom; y++) {
         const int row = (int)((Sint64)y * video.height / video.picture.h);
 
@@ -173,6 +242,10 @@ static void present(int top, int bottom)
 
             for (x = 0; x < video.picture.w; x++) {
                 video.line[x] = pixels[video.columns[x]];
+            }
+
+            if (cursor) {
+                draw_cursor(cursor, cursor_x, cursor_y, row);
             }
         }
 
@@ -186,6 +259,16 @@ static void present(int top, int bottom)
     area.bottom = (uint16_t)(video.picture.y + bottom - 1);
     area.right  = (uint16_t)(video.picture.x + video.picture.w - 1);
     dos64_video_present(&area);
+}
+
+void SDL_DOS64_Redraw(int top, int bottom)
+{
+    if (video.native && video.window && video.height) {
+        top = SDL_clamp(top, 0, video.height);
+        bottom = SDL_clamp(bottom, 0, video.height);
+        present((int)((Sint64)top * video.picture.h / video.height),
+                (int)(((Sint64)bottom * video.picture.h + video.height - 1) / video.height));
+    }
 }
 
 static bool DOS64_VideoInit(SDL_VideoDevice *_this)
@@ -258,6 +341,7 @@ static bool DOS64_VideoInit(SDL_VideoDevice *_this)
         }
     }
 
+    SDL_DOS64_InitMouse();
     return true;
 }
 
@@ -273,6 +357,7 @@ static bool DOS64_SetDisplayMode(SDL_VideoDevice *_this, SDL_VideoDisplay *displ
 static void DOS64_VideoQuit(SDL_VideoDevice *_this)
 {
     (void)_this;
+    SDL_DOS64_StopInput();
     restore_text();
     SDL_free(video.columns);
     SDL_free(video.line);
@@ -287,6 +372,7 @@ static void put_on_screen(SDL_Window *window)
     video.window = window;
 
     if (window) {
+        SDL_DOS64_StartInput();
         video.width = 0;
         SDL_SetKeyboardFocus(window);
         SDL_SetMouseFocus(window);
@@ -417,6 +503,7 @@ static bool DOS64_UpdateWindowFramebuffer(SDL_VideoDevice *_this, SDL_Window *wi
 static void DOS64_PumpEvents(SDL_VideoDevice *_this)
 {
     (void)_this;
+    SDL_DOS64_PumpInput();
     SDL_Delay(0);
 }
 

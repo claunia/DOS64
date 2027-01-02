@@ -54,7 +54,7 @@ endif()
 
 if(SDL_VIDEO)
   set(SDL_VIDEO_DRIVER_DOS64 1)
-  sdl_sources("${SDL_DOS64_DIR}/SDL_dos64video.c")
+  sdl_sources("${SDL_DOS64_DIR}/SDL_dos64events.c" "${SDL_DOS64_DIR}/SDL_dos64video.c")
   # With SDL's own dummy driver, which programs can ask for.
   sdl_glob_sources("${SDL3_SOURCE_DIR}/src/video/dummy/*.c")
   set(SDL_VIDEO_DRIVER_DUMMY 1)

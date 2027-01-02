@@ -16164,3 +16164,5 @@ its own, as programs are written for one or the other, and the VDM keeps SDL2's 
   beside, and DOS64's EXEC waits for the program it starts.
 - **The video driver draws on the display itself,** as SDL2's does (D571). A window's position and size are whatever
   it asks, and SDL's own timing paces a renderer's vertical synchronization.
+- **The keyboard and the mouse are read as SDL2's are** (D571), Ctrl+Break included; the keys pressed alone fill a
+  keymap of the driver's.

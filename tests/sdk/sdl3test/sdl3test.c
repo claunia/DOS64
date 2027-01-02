@@ -364,8 +364,72 @@ static int pictures(void)
     return 0;
 }
 
-int main(void)
+/** Writes what the keyboard and the mouse do, until Escape, for a scenario that drives them. */
+static int input(void)
 {
+    SDL_Event event;
+    bool      done = false;
+
+    CHECK(SDL_Init(SDL_INIT_VIDEO));
+
+    SDL_Window *window = SDL_CreateWindow("sdl3test", 320, 200, 0);
+
+    CHECK(window && SDL_StartTextInput(window));
+
+    SDL_Surface *surface = SDL_GetWindowSurface(window);
+
+    CHECK(surface && SDL_FillSurfaceRect(surface, NULL, SDL_MapSurfaceRGB(surface, 64, 64, 128)));
+    CHECK(SDL_UpdateWindowSurface(window));
+    puts("sdl3test: ready");
+    fflush(stdout);
+
+    while(!done && SDL_WaitEvent(&event))
+    {
+        switch(event.type)
+        {
+            case SDL_EVENT_KEY_DOWN:
+            case SDL_EVENT_KEY_UP:
+                printf("key %s %s %s%s\n", event.key.down ? "down" : "up", SDL_GetScancodeName(event.key.scancode),
+                       SDL_GetKeyName(event.key.key), event.key.repeat ? " repeated" : "");
+                done = !event.key.down && event.key.key == SDLK_ESCAPE;
+                break;
+            case SDL_EVENT_TEXT_INPUT:
+                printf("text %s\n", event.text.text);
+                break;
+            case SDL_EVENT_MOUSE_MOTION:
+                printf("motion %d %d by %d %d\n", (int)event.motion.x, (int)event.motion.y, (int)event.motion.xrel,
+                       (int)event.motion.yrel);
+                break;
+            case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            case SDL_EVENT_MOUSE_BUTTON_UP:
+                printf("button %d %s\n", event.button.button, event.button.down ? "down" : "up");
+                break;
+            case SDL_EVENT_MOUSE_WHEEL:
+                printf("wheel %d\n", (int)event.wheel.y);
+                break;
+            case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+                puts("close");
+                break;
+            case SDL_EVENT_QUIT:
+                puts("quit");
+                done = true;
+                break;
+            default:
+                break;
+        }
+
+        fflush(stdout);
+    }
+
+    SDL_Quit();
+    puts("sdl3test: input done");
+    return 0;
+}
+
+int main(int argc, char *argv[])
+{
+    if(argc > 1 && strcmp(argv[1], "input") == 0) return input();
+
     CHECK(SDL_Init(0));
 
     const int result = threads() || timers() || calendar() || files() || machine() || pictures();
