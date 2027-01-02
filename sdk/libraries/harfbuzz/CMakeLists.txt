@@ -80,7 +80,8 @@ list(TRANSFORM headers PREPEND "${SOURCE}/")
 install(FILES ${headers} "${CMAKE_CURRENT_BINARY_DIR}/include/hb-features.h" DESTINATION include/harfbuzz)
 
 include(CMakePackageConfigHelpers)
-write_basic_package_version_file(harfbuzz-config-version.cmake COMPATIBILITY SameMajorVersion)
+# HarfBuzz keeps its API across major versions, so that a newer one serves a program that asks for an older one.
+write_basic_package_version_file(harfbuzz-config-version.cmake COMPATIBILITY AnyNewerVersion)
 install(FILES harfbuzz-config.cmake "${CMAKE_CURRENT_BINARY_DIR}/harfbuzz-config-version.cmake"
         DESTINATION lib/cmake/harfbuzz)
 
