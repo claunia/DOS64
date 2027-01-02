@@ -9,6 +9,7 @@ FORMAT drive: [/V[:label]] [/Q] [/U] [/S] [/FS:filesystem] [/A:size]
 FORMAT drive: [/V[:label]] [/Q] [/U] [/S] [/F:size]
 FORMAT drive: [/V[:label]] [/Q] [/U] [/S] [/T:tracks /N:sectors]
 FORMAT drive: [/V[:label]] [/Q] [/U] [/S] [/1] [/4] [/8]
+FORMAT drive: [/V[:label]] /XDF[:size]
 
   /V[:label]      The volume label; without it, FORMAT asks for one.
   /Q              Quick format: writes the filesystem without reading every
@@ -22,6 +23,8 @@ FORMAT drive: [/V[:label]] [/Q] [/U] [/S] [/1] [/4] [/8]
   /1              One side of the floppy.
   /4              A 5.25" 360K floppy in a 1.2M drive.
   /8              Eight sectors a track.
+  /XDF[:size]     An XDF diskette, in the floppy controller's drives: 1.52,
+                  1.86 or 3.68; the drive's largest when not given.
   /S              Copies the system files, as SYS does, to make the volume
                   start DOS64.
   /FS:filesystem  FAT (FAT12 or FAT16 by size), FAT12, FAT16, FAT32 or EXFAT;
@@ -60,6 +63,17 @@ given; any other is formatted track by track, and each track read back. The
 sectors that cannot be read are marked bad; a bad track 0 makes the diskette
 unusable. After each diskette, FORMAT asks whether to format another.
 
+/XDF makes a diskette of IBM's eXtended Density Format: 1.52 MB in a 1.2M
+drive, 1.86 MB in a 1.44M or 2.88M drive, and 3.68 MB on an extra-high
+density diskette in a 2.88M drive, which /XDF:3.68 and /XDF:1.86 choose
+between. Only the floppy controller's drives format them, not USB ones.
+Every track is formatted, written and read back, so nothing of what the
+diskette held is kept for UNFORMAT; sectors that do not read back are marked
+bad, and a bad cylinder 0 makes the diskette unusable. FORMAT asks for the
+label before it writes the volume. /Q, /U, /S, /FS, /A and the switches of
+the standard formats do not go with /XDF. To use the diskette's files, XDF
+must be on: see <XDF>. <XDFCOPY> copies XDF diskettes.
+
 At the end FORMAT asks for a volume label, unless /V gave one, then shows the
 space on the disk, the allocation units and the volume serial number. /S runs
 SYS on the drive to make it start DOS64.
@@ -77,6 +91,9 @@ Related: <FDISK>, <SYS>, <LABEL>, <CHKDSK>, <SCANDISK>, <DISKCOPY>
 
   FORMAT A: /F:720 /V:WORK
     Formats a 720K diskette in A: with the label WORK.
+
+  FORMAT A: /XDF
+    Formats the diskette in drive A: as XDF, 1.86 MB in a 1.44M drive.
 
   FORMAT D: /Q /FS:FAT32
     Quick formats drive D: with FAT32.

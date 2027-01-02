@@ -3620,9 +3620,10 @@ Wanted someday, not scheduled in any milestone.
       WRP, the Web Rendering Proxy, which renders pages as pictures with click maps on another computer: built with
       the SDK on DOS64's sockets, graphics modes, keyboard and mouse, as an additional program in `C:\APPS\ARCHAIC`
       with its own package (D247) and its HELP topic
-- [ ] `FORMAT` makes XDF diskettes, as XDFCOPY formats its targets already: a switch giving XDF's format on the floppy
+- [x] `FORMAT` makes XDF diskettes, as XDFCOPY formats its targets already: a switch giving XDF's format on the floppy
       controller's drives, 1.86M on a 3.5" high density diskette, 3.68M on an extra-high density one and 1.52M on
-      a 5.25" one, with its HELP topic's page and `/?`
+      a 5.25" one, with its HELP topic's page and `/?`: `/XDF[:size]`, which formats and writes every track by its
+      sectors' ID fields and builds the volume in memory (D597), unit tested
 - [ ] GEM's other applications on Sapphire: GEM Publisher 2.0, GEM Graph 2.0, GEM Draw 2.0 and GEM 1st Word Plus 2.0
       (GEM Paint is recreated as Sapphire Paint in M34). First where their sources are: OpenGEM SDK Release 3
       (`https://github.com/shanecoughlan/OpenGEM`, under `source/opengem-sdk-release-3`, "GEM APPLICATIONS AND SOURCE

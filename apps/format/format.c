@@ -30,6 +30,11 @@
  *
  * Unless /U is given, the sectors the format writes are saved first for UNFORMAT (D196), into MIRROR.FIL on the volume
  * as it is, out of the format's way, and MIRORSAV.FIL on the new volume finds them.
+ *
+ * /XDF makes an XDF diskette (D597), in one of the floppy controller's drives: every track is formatted and its
+ * sectors written and read back by their ID fields, through the raw floppy IOCTLs (D227), as lib/floppy's layouts
+ * place them, and the volume, built in memory, goes on cylinder 0 last, with the clusters whose sectors did not read
+ * back marked bad.
  */
 
 #include <ctype.h>
@@ -40,10 +45,13 @@
 
 #include <dos64.h>
 #include <floppy/floppy.h>
+#include <floppy/xdf.h>
 #include <fs/format.h>
 #include <ioctl.h>
 #include <mirror/volume.h>
 #include <nls/dbcsfile.h>
+
+#include "xdfvolume.h"
 
 #define CHUNK_SECTORS 2048
 
@@ -75,6 +83,10 @@ typedef struct
     size_t            bad_count;
     uint32_t          bad_clusters;  ///< Marked bad in the FAT.
     bool              unusable;      ///< Track 0 is bad.
+
+    // XDF diskettes
+    bool xdf;       ///< /XDF
+    int  xdf_size;  ///< /XDF:size, the logical sectors a track of the format asked for; 0 for the drive's own.
 } format_job;
 
 // ----- Output
@@ -946,6 +958,220 @@ static void cut_label(char *label)
     }
 }
 
+// ----- XDF diskettes (D597)
+
+/** The XDF format of /XDF which the drive records; NULL after saying why not. */
+static const xdf_format *xdf_target(const format_job *job)
+{
+    unsigned kib = job->floppy && job->drive_info.drive_type ? job->drive_info.drive_kib : 0;
+
+    if(kib != 1200 && kib != 1440 && kib != 2880)
+    {
+        out("XDF diskettes are formatted only in the floppy controller's drives.\n");
+        return NULL;
+    }
+
+    // The drive's own: its largest.
+    int sectors = job->xdf_size ? job->xdf_size : kib == 1200 ? 19 : kib == 1440 ? 23 : 46;
+
+    if(sectors == 19 ? kib != 1200 : sectors == 23 ? kib == 1200 : kib != 2880)
+    {
+        out("Parameters not supported by drive\n");
+        return NULL;
+    }
+
+    for(size_t i = 0; xdf_format_at(i); i++)
+        if(xdf_format_at(i)->sectors == sectors) return xdf_format_at(i);
+
+    return NULL;
+}
+
+/** A sector by its ID: read, or written when @p write. */
+static int64_t xdf_raw(const format_job *job, const xdf_format *f, bool write, uint8_t cylinder, uint8_t head,
+                       xdf_sector sector, uint8_t *data)
+{
+    dos64_raw_sector request = {.cylinder  = cylinder,
+                                .head      = head,
+                                .id        = sector.id,
+                                .size_code = sector.size_code,
+                                .rate      = f->rate,
+                                .buffer    = data};
+
+    return dos64_ioctl(job->drive, write ? DOS64_IOCTL_FLOPPY_WRITE_RAW : DOS64_IOCTL_FLOPPY_READ_RAW,
+                       (uint64_t)(uintptr_t)&request);
+}
+
+/**
+ * Formats cylinder @p cylinder as XDF and writes its sectors from @p image, an image file's layout of the diskette,
+ * reading each back. The logical sectors of those that do not read back are noted bad. False when the format must
+ * stop, which it has said why.
+ */
+static bool xdf_cylinder(format_job *job, const xdf_format *f, uint8_t cylinder, const uint8_t *image)
+{
+    static uint8_t sector[XDF_MAX_SECTOR], again[XDF_MAX_SECTOR];
+    uint32_t       per = 2u * f->sectors;
+
+    for(uint8_t head = 0; head < XDF_HEADS; head++)
+    {
+        uint8_t          ids[XDF_MAX_SLOTS * 4];
+        xdf_track_format command;
+        size_t           count  = xdf_format_track(f, cylinder, head, ids, &command);
+        dos64_raw_format track  = {.cylinder  = cylinder,
+                                   .head      = head,
+                                   .size_code = command.size_code,
+                                   .sectors   = (uint8_t)count,
+                                   .gap       = command.gap,
+                                   .fill      = command.fill,
+                                   .rate      = f->rate,
+                                   .ids       = ids};
+        int64_t          result = dos64_ioctl(job->drive, DOS64_IOCTL_FLOPPY_FORMAT_RAW, (uint64_t)(uintptr_t)&track);
+        bool             formatted = result >= 0;
+
+        if(!formatted && floppy_error(job, result)) return false;
+
+        xdf_sector sectors[XDF_MAX_TRACK];
+        size_t     n = xdf_track_sectors(f, cylinder, head, sectors, XDF_MAX_TRACK);
+
+        for(size_t i = 0; i < n; i++)
+        {
+            uint32_t size = 128u << sectors[i].size_code;
+
+            memset(sector, 0, size);
+
+            // The sector from the logical sectors of the image it holds.
+            for(uint32_t position = 0; position < per; position++)
+            {
+                xdf_place p;
+                uint32_t  lba = cylinder * per + position;
+
+                if(xdf_locate(f, lba, true, &p) && p.kind == XDF_SECTOR && p.head == head && p.id == sectors[i].id)
+                    memcpy(sector + p.offset, image + (uint64_t)lba * 512, 512);
+            }
+
+            // A track that did not format has no sector that reads.
+            result = 0;
+
+            if(formatted && (result = xdf_raw(job, f, true, cylinder, head, sectors[i], sector)) >= 0 &&
+               (result = xdf_raw(job, f, false, cylinder, head, sectors[i], again)) >= 0 &&
+               !memcmp(sector, again, size))
+                continue;
+
+            if(result < 0 && floppy_error(job, result)) return false;
+
+            // Its logical sectors as the volume has them, which the standard sectors are not in.
+            for(uint32_t position = 0; position < per; position++)
+            {
+                xdf_place p;
+                uint32_t  lba = cylinder * per + position;
+
+                if(xdf_locate(f, lba, false, &p) && p.kind == XDF_SECTOR && p.head == head && p.id == sectors[i].id)
+                    note_bad(job, lba);
+            }
+
+            if(cylinder == 0 || sectors[i].id < 0x81)
+            {
+                job->unusable = true;
+                return true;
+            }
+        }
+    }
+
+    return true;
+}
+
+/** Formats the diskette in the drive as XDF; FORMAT's exit code. */
+static int format_xdf(format_job *job, const xdf_format *f)
+{
+    uint64_t bytes  = (uint64_t)xdf_total(f) * 512;
+    uint8_t *volume = malloc(bytes), *image = calloc(bytes, 1);
+    int      code = 4;
+
+    free(job->bad);
+    job->bad       = NULL;
+    job->bad_count = 0;
+    job->unusable  = false;
+
+    if(!volume || !image)
+    {
+        out("Insufficient memory.\n");
+        goto done;
+    }
+
+    out("\nFormatting XDF %s\n", f->name);
+
+    // Cylinder 0, which holds the volume, goes last: it says which sectors of the others did not read back.
+    for(unsigned cylinder = XDF_CYLINDERS - 1; cylinder > 0; cylinder--)
+    {
+        out("\r%3u percent completed.", (XDF_CYLINDERS - 1 - cylinder) * 100 / XDF_CYLINDERS);
+
+        if(!xdf_cylinder(job, f, (uint8_t)cylinder, image) || (dos64_console_status() > 0 && read_key() == 3))
+        {
+            out("\nFormat terminated.\n");
+            goto done;
+        }
+    }
+
+    // MS-DOS asked for the label once the disk was formatted; an XDF volume is made with it.
+    if(!job->label_given && !job->autotest)
+    {
+        out("\r100 percent completed.\n\nVolume label (11 characters, ENTER for none)? ");
+
+        if(!read_line(job->label, sizeof(job->label))) job->label[0] = 0;
+
+        cut_label(job->label);
+        out("\n");
+    }
+
+    if(!xdf_volume_build(f, job->label, active_codepage(), now, volume) ||
+       !xdf_volume_mark_bad(f, volume, job->bad, job->bad_count) ||
+       !xdf_volume_image(f, volume, active_codepage(), now, image))
+    {
+        out("Error writing the volume. Format terminated.\n");
+        goto done;
+    }
+
+    job->bad_count = 0;
+
+    if(!xdf_cylinder(job, f, 0, image))
+    {
+        out("Format terminated.\n");
+        goto done;
+    }
+
+    if(job->unusable || job->bad_count)
+    {
+        out("\nInvalid media or Track 0 bad - disk unusable\n");
+        goto done;
+    }
+
+    if(job->label_given || job->autotest) out("\r100 percent completed.\n");
+
+    out("Format complete.\n");
+
+    xdf_volume_info info;
+    char            a[32], b[32];
+
+    xdf_volume_get_info(f, volume, &info);
+
+    unsigned long long cluster = info.cluster_size, free_clusters = info.clusters - info.bad;
+
+    out("\n%18s bytes total disk space\n", grouped(info.clusters * cluster, a, sizeof(a)));
+    out("%18s bytes in bad sectors\n", grouped(info.bad * cluster, a, sizeof(a)));
+    out("%18s bytes available on disk\n\n", grouped(free_clusters * cluster, a, sizeof(a)));
+    out("%18s bytes in each allocation unit.\n", grouped(cluster, a, sizeof(a)));
+    out("%18s allocation units available on disk.\n\n", grouped(free_clusters, b, sizeof(b)));
+    out("Volume Serial Number is %04X-%04X\n", (unsigned)(info.serial >> 16), (unsigned)(info.serial & 0xFFFF));
+
+    if(dos64_xdf(-1) == 0) out("\nType XDF to use the files of XDF diskettes.\n");
+
+    code = 0;
+
+done:
+    free(volume);
+    free(image);
+    return code;
+}
+
 static int format_drive(format_job *job)
 {
     char letter = (char)('A' + job->drive - 1);
@@ -979,8 +1205,22 @@ static int format_drive(format_job *job)
         return 4;
     }
 
+    // An XDF diskette is a format of its own, a volume of its own kind, and is not a system disk.
+    const xdf_format *xdf = NULL;
+
+    if(job->xdf)
+    {
+        if(chosen || job->quick || job->system || job->filesystem != FS_CHOICE_DEFAULT || job->cluster_size)
+        {
+            out("Parameters not compatible\n");
+            return 4;
+        }
+
+        if(!(xdf = xdf_target(job))) return 4;
+    }
+
     // The switches are checked before the diskette is asked for.
-    if(job->floppy && !floppy_target(job)) return 4;
+    if(job->floppy && !xdf && !floppy_target(job)) return 4;
 
     if(!job->autotest)
     {
@@ -1004,6 +1244,21 @@ static int format_drive(format_job *job)
             out("\nWrite protect error\nFormat terminated.\n");
             return 4;
         }
+    }
+
+    // Every track of an XDF diskette is written: nothing is left to unformat.
+    if(xdf)
+    {
+        if(dos64_ioctl(job->drive, DOS64_IOCTL_LOCK_VOLUME, 0) == -DOS64_E_ACCESS_DENIED)
+        {
+            out("Drive %c: is in use: close the files open on it and try again.\n", letter);
+            return 4;
+        }
+
+        int code = format_xdf(job, xdf);
+
+        dos64_ioctl(job->drive, DOS64_IOCTL_UNLOCK_VOLUME, 0);
+        return code;
     }
 
     // Unless the format is unconditional or rewrites the tracks, what it overwrites is saved for UNFORMAT first.
@@ -1098,7 +1353,8 @@ static void usage(void)
         "              [/AUTOTEST]\n"
         "FORMAT drive: [/V[:label]] [/Q] [/U] [/S] [/F:size]\n"
         "FORMAT drive: [/V[:label]] [/Q] [/U] [/S] [/T:tracks /N:sectors]\n"
-        "FORMAT drive: [/V[:label]] [/Q] [/U] [/S] [/1] [/4] [/8]\n\n"
+        "FORMAT drive: [/V[:label]] [/Q] [/U] [/S] [/1] [/4] [/8]\n"
+        "FORMAT drive: [/V[:label]] /XDF[:size]\n\n"
         "  /V[:label]      The volume label; without it, FORMAT asks for one.\n"
         "  /Q              Quick format: writes the filesystem without reading every\n"
         "                  sector first.\n"
@@ -1111,6 +1367,8 @@ static void usage(void)
         "  /1              One side of the floppy.\n"
         "  /4              A 5.25\" 360K floppy in a 1.2M drive.\n"
         "  /8              Eight sectors a track.\n"
+        "  /XDF[:size]     An XDF diskette, in the floppy controller's drives: 1.52,\n"
+        "                  1.86 or 3.68; the drive's largest when not given.\n"
         "  /S              Copies the system files, as SYS does, to make the volume\n"
         "                  start DOS64.\n"
         "  /FS:filesystem  FAT (FAT12 or FAT16 by size), FAT12, FAT16, FAT32 or EXFAT;\n"
@@ -1232,6 +1490,23 @@ int main(int argc, char **argv)
                 job.request.tracks = (uint16_t)number;
             else
                 job.request.sectors = (uint16_t)number;
+        }
+        else if(!dos64_stricmp(name, "XDF"))
+        {
+            static const char *const sizes[]  = {"1.52", "1.86", "3.68"};
+            static const int         tracks[] = {19, 23, 46};
+
+            job.xdf      = true;
+            job.xdf_size = 0;
+
+            for(int n = 0; value && n < 3; n++)
+                if(!strcmp(value, sizes[n])) job.xdf_size = tracks[n];
+
+            if(value && !job.xdf_size)
+            {
+                out("Invalid media size - %s\n", value);
+                return 4;
+            }
         }
         else if(!strcmp(name, "1"))
             job.request.one_side = true;

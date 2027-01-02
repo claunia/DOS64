@@ -168,6 +168,15 @@ and `120`; the change and eject steps use the monitor's `change fl0 <image> raw 
    drive and `FORMAT A: /4` give `Parameters not supported by drive`, `FORMAT A: /F:999` gives
    `Invalid media size - 999`, and `FORMAT C: /F:720` `Parameters not supported by drive`, all before asking for
    a diskette.
+10. **FORMAT /XDF.** With a 1.44M drive as A:, `FORMAT /?` lists `/XDF[:size]`; `FORMAT A: /XDF /Q` gives `Parameters
+    not compatible`, `FORMAT A: /XDF:9` `Invalid media size - 9`, `FORMAT A: /XDF:1.52` and `FORMAT A: /XDF:3.68`
+    `Parameters not supported by drive`, and `FORMAT C: /XDF` `XDF diskettes are formatted only in the floppy
+    controller's drives.` `FORMAT A: /XDF /V:TEST /AUTOTEST` says `Formatting XDF 1.86M 3.5"`, counts to 97 percent
+    and, on QEMU's controller, which finds sectors by their place and not by their ID fields, ends with `Invalid
+    media or Track 0 bad - disk unusable`. On a machine with a floppy controller it ends with `Format complete.` and
+    the summary, 1,865,216 bytes total and 2,560 in bad sectors; with `XDF`, `DIR A:` shows the label and a file
+    copied to the diskette and back is the same, and `SCANDISK A:` finds it clean; a 1.2M drive makes a 1.52M one, and
+    a 2.88M drive a 3.68M one, or a 1.86M one with `/XDF:1.86`.
 
 ## EHCI
 

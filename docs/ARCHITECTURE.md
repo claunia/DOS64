@@ -16441,3 +16441,27 @@ take as `DOS64_FLOPPY_RATE_1M_SHORT`. `DOS64_IOCTL_FLOPPY_FORMAT_RAW` takes up t
 controller driver looks for XDF's boot sector at that rate too in a 2.88M drive, and XDFCOPY reads and writes the format
 there, refusing a drive that cannot write a source's format. An image file holds the standard sectors 4 to 7 in the
 place of clusters 2 to 5, as the other formats' images hold 4 to 8: no image of such a disk is known either.
+
+### D597: FORMAT /XDF builds the XDF volume in memory and writes it by ID fields
+
+2027-01-02. PC-DOS made XDF diskettes only with XDFCOPY, from another one; DOS64's FORMAT makes an empty one with
+`/XDF`, in the floppy controller's 1.2M, 1.44M and 2.88M drives: the drive's largest format, or `/XDF:1.52`, `/XDF:1.86`
+or `/XDF:3.68`. An XDF diskette's layout is not what the drive's format gives, and its volume is only the drive's when
+XDF's view is on (D228), so FORMAT does not write it through the drive's sectors: it formats each track and writes and
+reads back its sectors by their ID fields, through the raw floppy IOCTLs (D227), as XDFCOPY does, from cylinder 79 down
+to 1, noting the logical sectors of those that do not read back; then it builds the volume in memory with lib/fs's FAT
+formatter, marks bad the clusters that have no sector and those noted, lays it out as an image file with the standard
+sectors, and writes cylinder 0, where a sector that does not read back makes the diskette unusable. The label is asked
+for before the volume is built, not after. Nothing is left to unformat, and `/Q`, `/U`, `/S`, `/FS`, `/A` and the
+switches of the standard formats are refused with it. The volume builder is FORMAT's own code,
+`apps/format/xdfvolume.c`, unit tested there.
+
+The volume is what IBM's diskettes hold by their BIOS parameter blocks: FAT12, 224 root directory entries, media byte
+F9h, FATs of 9, 11 and 22 sectors, which cylinder 0's layout counts on and XDF's programs know the formats by;
+`fs_fat_format` takes the sectors of a FAT for that, when they are more than the volume needs. The 1.52M and 1.86M
+volumes have allocation units of one sector. The boot sector XDFCOPY holds for 3.68M says one sector too, which cannot
+work: 7301 allocation units are past FAT12's 4084, and FAT16's table for them takes 29 sectors, not 22. FORMAT gives
+that volume allocation units of two sectors, 3650 of them, FAT12, whose table the 22 sectors hold twice over; its
+clusters 2 and 3 are the four sectors with none. The little volume of the eight standard sectors is an empty FAT12
+volume of one side and eight sectors, as IBM's BIOS parameter block for it says, labelled `XDF`, with DOS64's boot
+sector, as every volume FORMAT makes has.

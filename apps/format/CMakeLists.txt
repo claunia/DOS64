@@ -26,9 +26,11 @@ set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
 add_executable(format
     format.c
+    xdfvolume.c
     "${lib}/base/src/crc32.c"
     "${lib}/base/src/string.c"
     "${lib}/floppy/src/floppy.c"
+    "${lib}/floppy/src/xdf.c"
     "${lib}/fs/src/aliases.c"
     "${lib}/fs/src/exfat.c"
     "${lib}/fs/src/exfat_format.c"
