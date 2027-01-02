@@ -693,6 +693,16 @@ other commands read and write its files.
 To read XDF diskettes every time DOS64 starts, put the line `XDF` in your AUTOEXEC.BAT, or choose it in CONFIGURE's
 Disks category.
 
+To make an empty XDF diskette, format it with FORMAT's `/XDF` switch:
+
+----
+C:\>FORMAT A: /XDF
+----
+
+FORMAT gives the diskette the largest XDF format of the drive; in a 2.88M drive, `/XDF:1.86` formats a high density
+diskette and `/XDF:3.68` an extra density one. It formats every track, so a diskette formatted as XDF cannot be
+unformatted.
+
 DISKCOPY does not copy XDF diskettes: use XDFCOPY, which formats the target diskette as XDF as it writes it. With one
 drive, type:
 

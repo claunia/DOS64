@@ -24,6 +24,8 @@ drive that cannot write the source's format is refused. XDFCOPY reads
 diskettes by their sectors itself: <XDF> need not be on to copy one, only to
 use its files.
 
+To make an empty XDF diskette, use FORMAT's /XDF switch: see <FORMAT>.
+
 An image file holds the diskette's logical sectors, 1,556,480, 1,884,160 or
 3,768,320 bytes, as other XDF tools write them, with the eight standard
 sectors XDF diskettes keep for other systems in the place of the second FAT.
