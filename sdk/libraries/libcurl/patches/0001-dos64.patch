@@ -1,0 +1,2573 @@
+libcurl and curl on DOS64
+
+curl has BSD sockets' and Winsock's code, and POSIX's and Windows's files; this adds DOS64's beside them, on libdos64,
+in lib/dos64.c, lib/curlx/dos64file.c and DOS64 sections of the sources that use them. Nothing is a POSIX call under
+another name: the sections call libdos64's, through curl's own names for its calls (sread, swrite, sclose, and sbind,
+sconnect and their like).
+
+- Sockets are dos64_socket()'s, names dos64_net_resolve()'s, waiting dos64_poll()'s, a little at a time so that the
+  program's other threads, which take turns, run meanwhile (a name's lookup and a blocking connection still stop them).
+  Errors are DOS64_E_* codes in SOCKERRNO. The types <sys/socket.h> has elsewhere are in curl/dos64.h.
+- Files are libdos64's handles, their errors C's errno. fd_set and curl_multi_fdset() are left out, as DOS64 has no
+  select(): curl_multi_poll() and curl_multi_wait() wait.
+- The mbedTLS backend reads certificate and key files itself, takes DOS64's root certificates when the program names
+  none (dos64_tls_roots()), and passes a certificate that fails its check when the user accepted it
+  (dos64_tls_accepted()).
+- The curl tool reads passwords from the console, takes the text mode's width, writes files in binary mode and sets
+  their times with dos64_set_times(), and makes names DOS64 takes, as on Windows.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index a7a452b..5c87116 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -925,6 +925,9 @@ if(CURL_USE_MBEDTLS)
+   endif()
+   set(_ssl_enabled ON)
+   set(USE_MBEDTLS ON)
++  if(CMAKE_SYSTEM_NAME STREQUAL "DOS64")  # DOS64's certificates
++    list(APPEND CURL_LIBS dos64tls)
++  endif()
+   list(APPEND CURL_LIBS CURL::mbedtls)
+ 
+   if(CURL_DEFAULT_SSL_BACKEND AND CURL_DEFAULT_SSL_BACKEND STREQUAL "mbedtls")
+@@ -2341,12 +2344,14 @@ if(NOT CURL_DISABLE_INSTALL)
+   configure_file(
+     "${PROJECT_SOURCE_DIR}/curl-config.in"
+     "${PROJECT_BINARY_DIR}/curl-config" @ONLY)
+-  install(FILES "${PROJECT_BINARY_DIR}/curl-config"
+-    DESTINATION ${CMAKE_INSTALL_BINDIR}
+-    PERMISSIONS
+-      OWNER_READ OWNER_WRITE OWNER_EXECUTE
+-      GROUP_READ GROUP_EXECUTE
+-      WORLD_READ WORLD_EXECUTE)
++  if(NOT CMAKE_SYSTEM_NAME STREQUAL "DOS64")  # a Unix shell's script
++    install(FILES "${PROJECT_BINARY_DIR}/curl-config"
++      DESTINATION ${CMAKE_INSTALL_BINDIR}
++      PERMISSIONS
++        OWNER_READ OWNER_WRITE OWNER_EXECUTE
++        GROUP_READ GROUP_EXECUTE
++        WORLD_READ WORLD_EXECUTE)
++  endif()
+ 
+   # Generate a pkg-config file matching this config.
+   # Consumed variables:
+diff --git a/include/curl/curl.h b/include/curl/curl.h
+index 3050889..e2ffa34 100644
+--- a/include/curl/curl.h
++++ b/include/curl/curl.h
+@@ -71,7 +71,9 @@
+ #endif
+ 
+ /* The include stuff here below is mainly for time_t! */
++#ifndef __DOS64__
+ #include <sys/types.h>
++#endif
+ #include <time.h>
+ 
+ #if defined(_WIN32) && !defined(_WIN32_WCE) && !defined(__CYGWIN__)
+@@ -99,7 +101,7 @@
+ #include <sys/select.h>
+ #endif
+ 
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(__DOS64__)
+ #include <sys/socket.h>
+ #include <sys/time.h>
+ #endif
+diff --git a/include/curl/curlver.h b/include/curl/curlver.h
+index 8d96f10..9081e34 100644
+--- a/include/curl/curlver.h
++++ b/include/curl/curlver.h
+@@ -32,7 +32,7 @@
+ 
+ /* This is the version number of the libcurl package from which this header
+    file origins: */
+-#define LIBCURL_VERSION "8.24.0-DEV"
++#define LIBCURL_VERSION "8.24.0"
+ 
+ /* The numeric version number is also available "in parts" by using these
+    defines: */
+diff --git a/include/curl/dos64.h b/include/curl/dos64.h
+new file mode 100644
+index 0000000..92d4af7
+--- /dev/null
++++ b/include/curl/dos64.h
+@@ -0,0 +1,68 @@
++/***************************************************************************
++ *                                  _   _ ____  _
++ *  Project                     ___| | | |  _ \| |
++ *                             / __| | | | |_) | |
++ *                            | (__| |_| |  _ <| |___
++ *                             \___|\___/|_| \_\_____|
++ *
++ * Copyright (C) Daniel Stenberg, <daniel@haxx.se>, et al.
++ *
++ * This software is licensed as described in the file COPYING, which
++ * you should have received as part of this distribution. The terms
++ * are also available at https://curl.se/docs/copyright.html.
++ *
++ * You may opt to use, copy, modify, merge, publish, distribute and/or sell
++ * copies of the Software, and permit persons to whom the Software is
++ * furnished to do so, under the terms of the COPYING file.
++ *
++ * This software is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY
++ * KIND, either express or implied.
++ *
++ * SPDX-License-Identifier: curl
++ *
++ ***************************************************************************/
++#ifndef CURLINC_DOS64_H
++#define CURLINC_DOS64_H
++
++/*
++ * DOS64 has no <sys/socket.h>: its sockets are dos64_socket()'s, of <dos64.h>. These are the types curl's interface
++ * is written with, as Winsock gives them on Windows. Only IPv4 addresses exist, numbers and ports in network order.
++ */
++
++#include <stdint.h>
++#include <llvm-libc-types/ssize_t.h>
++#include <llvm-libc-types/struct_timeval.h>
++
++typedef unsigned int socklen_t;
++
++#define AF_UNSPEC 0
++#define AF_INET   2
++#define PF_INET   AF_INET
++
++#define SOCK_STREAM 1 /* DOS64_SOCKET_STREAM */
++#define SOCK_DGRAM  2 /* DOS64_SOCKET_DATAGRAM */
++
++#define IPPROTO_IP  0
++#define IPPROTO_TCP 6
++#define IPPROTO_UDP 17
++
++#define INADDR_ANY      0x00000000U
++#define INADDR_LOOPBACK 0x7f000001U
++
++struct in_addr {
++  uint32_t s_addr;
++};
++
++struct sockaddr {
++  unsigned short sa_family;
++  char sa_data[14];
++};
++
++struct sockaddr_in {
++  unsigned short sin_family;
++  uint16_t sin_port;
++  struct in_addr sin_addr;
++  unsigned char sin_zero[8];
++};
++
++#endif /* CURLINC_DOS64_H */
+diff --git a/include/curl/multi.h b/include/curl/multi.h
+index 6a79e0a..a371389 100644
+--- a/include/curl/multi.h
++++ b/include/curl/multi.h
+@@ -145,6 +145,7 @@ CURL_EXTERN CURLMcode curl_multi_add_handle(CURLM *m,
+ CURL_EXTERN CURLMcode curl_multi_remove_handle(CURLM *m,
+                                                CURL *curl);
+ 
++#ifndef __DOS64__ /* DOS64 has no select(): curl_multi_poll() waits */
+ /*
+  * Name:    curl_multi_fdset()
+  *
+@@ -159,6 +160,7 @@ CURL_EXTERN CURLMcode curl_multi_fdset(CURLM *m,
+                                        fd_set *write_fd_set,
+                                        fd_set *exc_fd_set,
+                                        int *max_fd);
++#endif
+ 
+ /*
+  * Name:     curl_multi_wait()
+diff --git a/include/curl/system.h b/include/curl/system.h
+index 30216ea..ae4032e 100644
+--- a/include/curl/system.h
++++ b/include/curl/system.h
+@@ -292,6 +292,15 @@
+ #  define CURL_PULL_SYS_TYPES_H      1
+ #  define CURL_PULL_SYS_SOCKET_H     1
+ 
++#elif defined(__DOS64__) /* long is 32 bits, as on Windows */
++#  define CURL_TYPEOF_CURL_OFF_T     long long
++#  define CURL_FORMAT_CURL_OFF_T     "lld"
++#  define CURL_FORMAT_CURL_OFF_TU    "llu"
++#  define CURL_SUFFIX_CURL_OFF_T     LL
++#  define CURL_SUFFIX_CURL_OFF_TU    ULL
++#  define CURL_TYPEOF_CURL_SOCKLEN_T socklen_t
++#  define CURL_PULL_DOS64_H          1
++
+ /* ===================================== */
+ /*    KEEP MSVC THE PENULTIMATE ENTRY    */
+ /* ===================================== */
+@@ -379,6 +388,11 @@
+ #  include <sys/socket.h>
+ #endif
+ 
++/* DOS64's socket types. */
++#ifdef CURL_PULL_DOS64_H
++#  include "dos64.h"
++#endif
++
+ /* CURL_PULL_SYS_POLL_H is defined above when inclusion of header file
+    sys/poll.h is required here to properly make type definitions below. */
+ #ifdef CURL_PULL_SYS_POLL_H
+diff --git a/lib/Makefile.inc b/lib/Makefile.inc
+index a683965..18f70e2 100644
+--- a/lib/Makefile.inc
++++ b/lib/Makefile.inc
+@@ -25,6 +25,7 @@
+ 
+ LIB_CURLX_CFILES =      \
+   curlx/base64.c        \
++  curlx/dos64file.c     \
+   curlx/basename.c      \
+   curlx/dynbuf.c        \
+   curlx/win32-fopen.c   \
+@@ -210,6 +211,7 @@ LIB_CFILES =         \
+   cw-out.c           \
+   cw-pause.c         \
+   dict.c             \
++  dos64.c            \
+   dynhds.c           \
+   easy.c             \
+   easygetopt.c       \
+@@ -345,6 +347,7 @@ LIB_HFILES =         \
+   cw-out.h           \
+   cw-pause.h         \
+   dict.h             \
++  setup-dos64.h      \
+   dynhds.h           \
+   easy_lock.h        \
+   easyif.h           \
+diff --git a/lib/altsvc.c b/lib/altsvc.c
+index 7cd6879..3eda224 100644
+--- a/lib/altsvc.c
++++ b/lib/altsvc.c
+@@ -274,8 +274,11 @@ static CURLcode altsvc_load(struct altsvcinfo *asi, const char *file)
+ 
+   fp = curlx_fopen(file, FOPEN_READTEXT);
+   if(fp) {
++#ifndef __DOS64__ /* DOS64 opens no directory */
+     curlx_struct_stat stat;
+-    if((curlx_fstat(fileno(fp), &stat) == -1) || !S_ISDIR(stat.st_mode)) {
++    if((curlx_fstat(fileno(fp), &stat) == -1) || !S_ISDIR(stat.st_mode))
++#endif
++    {
+       bool eof = FALSE;
+       struct dynbuf buf;
+       curlx_dyn_init(&buf, MAX_ALTSVC_LINE);
+@@ -469,7 +472,7 @@ CURLcode Curl_altsvc_save(struct Curl_easy *data,
+       result = CURLE_WRITE_ERROR;
+ 
+     if(result && tempstore)
+-      unlink(tempstore);
++      remove(tempstore);
+   }
+   curlx_free(tempstore);
+   return result;
+diff --git a/lib/cf-socket.c b/lib/cf-socket.c
+index ffe0055..2fab8b2 100644
+--- a/lib/cf-socket.c
++++ b/lib/cf-socket.c
+@@ -198,6 +198,12 @@ static void tcpkeepalive(struct Curl_cfilter *cf,
+                          struct Curl_easy *data,
+                          curl_socket_t sockfd)
+ {
++#ifdef __DOS64__
++  /* DOS64's TCP has no option for keep-alives. */
++  (void)cf;
++  (void)data;
++  (void)sockfd;
++#else
+   int optval = data->set.tcp_keepalive ? 1 : 0;
+ 
+   /* only set IDLE and INTVL if setting KEEPALIVE is successful */
+@@ -346,6 +352,7 @@ static void tcpkeepalive(struct Curl_cfilter *cf,
+ #endif
+ #endif /* USE_WINSOCK */
+   }
++#endif /* __DOS64__ */
+ }
+ 
+ /**
+@@ -903,7 +910,7 @@ static CURLcode bindlocal(struct Curl_easy *data, struct connectdata *conn,
+   (void)setsockopt(sockfd, SOL_IP, IP_BIND_ADDRESS_NO_PORT, &on, sizeof(on));
+ #endif
+   for(;;) {
+-    if(bind(sockfd, sock, sizeof_sa) >= 0) {
++    if(sbind(sockfd, sock, sizeof_sa) >= 0) {
+       /* we succeeded to bind */
+       infof(data, "Local port: %hu", port);
+       conn->bits.bound = TRUE;
+@@ -950,7 +957,13 @@ out:
+ static bool verifyconnect(curl_socket_t sockfd, int *psockerr)
+ {
+   bool rc = TRUE;
+-#ifdef SO_ERROR
++#ifdef __DOS64__
++  int sockerr = Curl_dos64_connected(sockfd) ? SOCKERRNO : 0;
++
++  rc = !sockerr;
++  if(psockerr)
++    *psockerr = sockerr;
++#elif defined(SO_ERROR)
+   int sockerr = 0;
+   curl_socklen_t errSize = sizeof(sockerr);
+ 
+@@ -1157,7 +1170,7 @@ static void set_local_ip(struct Curl_cfilter *cf,
+     curl_socklen_t slen = sizeof(struct Curl_sockaddr_storage);
+ 
+     memset(&ssloc, 0, sizeof(ssloc));
+-    if(getsockname(ctx->sock, (struct sockaddr *)&ssloc, &slen)) {
++    if(sgetsockname(ctx->sock, (struct sockaddr *)&ssloc, &slen)) {
+       VERBOSE(char buffer[STRERROR_LEN]);
+       VERBOSE(int sockerr = SOCKERRNO);
+       infof(data, "getsockname() failed with errno %d: %s",
+@@ -1454,10 +1467,10 @@ static int do_connect(struct Curl_cfilter *cf, struct Curl_easy *data,
+                     NULL, 0, NULL, NULL);
+     }
+     else {
+-      rc = connect(ctx->sock, &ctx->addr.curl_sa_addr, ctx->addr.addrlen);
++      rc = sconnect(ctx->sock, &ctx->addr.curl_sa_addr, ctx->addr.addrlen);
+     }
+ #  else
+-    rc = connect(ctx->sock, &ctx->addr.curl_sa_addr, ctx->addr.addrlen);
++    rc = sconnect(ctx->sock, &ctx->addr.curl_sa_addr, ctx->addr.addrlen);
+ #  endif /* HAVE_BUILTIN_AVAILABLE */
+ #elif defined(TCP_FASTOPEN_CONNECT) /* Linux >= 4.11 */
+     if(setsockopt(ctx->sock, IPPROTO_TCP, TCP_FASTOPEN_CONNECT,
+@@ -1465,16 +1478,16 @@ static int do_connect(struct Curl_cfilter *cf, struct Curl_easy *data,
+       CURL_TRC_CF(data, cf, "Failed to enable TCP Fast Open on fd %"
+                   FMT_SOCKET_T, ctx->sock);
+ 
+-    rc = connect(ctx->sock, &ctx->addr.curl_sa_addr, ctx->addr.addrlen);
++    rc = sconnect(ctx->sock, &ctx->addr.curl_sa_addr, ctx->addr.addrlen);
+ #elif defined(MSG_FASTOPEN) /* old Linux */
+     if(Curl_cfchain_is_ssl(cf->chain))
+-      rc = connect(ctx->sock, &ctx->addr.curl_sa_addr, ctx->addr.addrlen);
++      rc = sconnect(ctx->sock, &ctx->addr.curl_sa_addr, ctx->addr.addrlen);
+     else
+       rc = 0; /* Do nothing */
+ #endif
+   }
+   else {
+-    rc = connect(ctx->sock, &ctx->addr.curl_sa_addr,
++    rc = sconnect(ctx->sock, &ctx->addr.curl_sa_addr,
+                  (curl_socklen_t)ctx->addr.addrlen);
+   }
+   return rc;
+@@ -2063,7 +2076,7 @@ static CURLcode cf_udp_setup_quic(struct Curl_cfilter *cf,
+ 
+   /* error: The 1st argument to 'connect' is -1 but should be >= 0
+      NOLINTNEXTLINE(clang-analyzer-unix.StdCLibraryFunctions) */
+-  rc = connect(ctx->sock, &ctx->addr.curl_sa_addr,
++  rc = sconnect(ctx->sock, &ctx->addr.curl_sa_addr,
+                (curl_socklen_t)ctx->addr.addrlen);
+   if(rc == -1) {
+     return socket_connect_result(data, ctx->ip.remote_ip, SOCKERRNO);
+@@ -2284,7 +2297,7 @@ static void cf_tcp_set_accepted_remote_ip(struct Curl_cfilter *cf,
+   ctx->ip.remote_port = 0;
+   plen = sizeof(ssrem);
+   memset(&ssrem, 0, plen);
+-  if(getpeername(ctx->sock, (struct sockaddr *)&ssrem, &plen)) {
++  if(sgetpeername(ctx->sock, (struct sockaddr *)&ssrem, &plen)) {
+     char buffer[STRERROR_LEN];
+     int sockerr = SOCKERRNO;
+     failf(data, "getpeername() failed with errno %d: %s",
+diff --git a/lib/cookie.c b/lib/cookie.c
+index 50ea9eb..48e2e26 100644
+--- a/lib/cookie.c
++++ b/lib/cookie.c
+@@ -1293,6 +1293,9 @@ static CURLcode cookie_load(struct Curl_easy *data, const char *file,
+       if(!fp)
+         infof(data, "WARNING: failed to open cookie file \"%s\"", file);
+       else {
++#ifdef __DOS64__ /* DOS64 opens no directory */
++        handle = fp;
++#else
+         curlx_struct_stat stat;
+         if((curlx_fstat(fileno(fp), &stat) != -1) && S_ISDIR(stat.st_mode)) {
+           curlx_fclose(fp);
+@@ -1302,6 +1305,7 @@ static CURLcode cookie_load(struct Curl_easy *data, const char *file,
+         }
+         else
+           handle = fp;
++#endif
+       }
+     }
+   }
+@@ -1792,7 +1796,7 @@ error:
+   if(out && !use_stdout)
+     curlx_fclose(out);
+   if(tempstore) {
+-    unlink(tempstore);
++    remove(tempstore);
+     curlx_free(tempstore);
+   }
+   return result;
+diff --git a/lib/cshutdn.c b/lib/cshutdn.c
+index 0a78f0f..97d620c 100644
+--- a/lib/cshutdn.c
++++ b/lib/cshutdn.c
+@@ -502,6 +502,7 @@ void Curl_cshutdn_perform(struct cshutdn *cshutdn,
+   cshutdn_perform(cshutdn, admin, sigpipe_ctx);
+ }
+ 
++#ifndef __DOS64__
+ /* return fd_set info about the shutdown connections */
+ void Curl_cshutdn_setfds(struct cshutdn *cshutdn,
+                          struct Curl_easy *admin,
+@@ -542,6 +543,7 @@ void Curl_cshutdn_setfds(struct cshutdn *cshutdn,
+     Curl_pollset_cleanup(&ps);
+   }
+ }
++#endif /* !__DOS64__ */
+ 
+ /* return information about the shutdown connections */
+ unsigned int Curl_cshutdn_add_waitfds(struct cshutdn *cshutdn,
+diff --git a/lib/cshutdn.h b/lib/cshutdn.h
+index ee23a59..1402288 100644
+--- a/lib/cshutdn.h
++++ b/lib/cshutdn.h
+@@ -119,10 +119,12 @@ unsigned int Curl_cshutdn_add_waitfds(struct cshutdn *cshutdn,
+                                       struct Curl_easy *admin,
+                                       struct Curl_waitfds *cwfds);
+ 
++#ifndef __DOS64__
+ void Curl_cshutdn_setfds(struct cshutdn *cshutdn,
+                          struct Curl_easy *admin,
+                          fd_set *read_fd_set, fd_set *write_fd_set,
+                          int *maxfd);
++#endif
+ 
+ /* Run maintenance on all connections. */
+ void Curl_cshutdn_perform(struct cshutdn *cshutdn,
+diff --git a/lib/curl_addrinfo.c b/lib/curl_addrinfo.c
+index 5e9c0e0..2270bdc 100644
+--- a/lib/curl_addrinfo.c
++++ b/lib/curl_addrinfo.c
+@@ -255,7 +255,8 @@ int Curl_getaddrinfo_ex(const char *nodename,
+  *
+  *     #define h_addr  h_addr_list[0]
+  */
+-#if !(defined(HAVE_GETADDRINFO) && defined(HAVE_GETADDRINFO_THREADSAFE))
++#if !(defined(HAVE_GETADDRINFO) && defined(HAVE_GETADDRINFO_THREADSAFE)) && \
++  !defined(__DOS64__)
+ struct Curl_addrinfo *Curl_he2ai(const struct hostent *he, int port)
+ {
+   struct Curl_addrinfo *ai;
+diff --git a/lib/curl_addrinfo.h b/lib/curl_addrinfo.h
+index aab2022..d9dbf32 100644
+--- a/lib/curl_addrinfo.h
++++ b/lib/curl_addrinfo.h
+@@ -74,7 +74,8 @@ int Curl_getaddrinfo_ex(const char *nodename,
+                         struct Curl_addrinfo **result);
+ #endif
+ 
+-#if !(defined(HAVE_GETADDRINFO) && defined(HAVE_GETADDRINFO_THREADSAFE))
++#if !(defined(HAVE_GETADDRINFO) && defined(HAVE_GETADDRINFO_THREADSAFE)) && \
++  !defined(__DOS64__)
+ struct Curl_addrinfo *Curl_he2ai(const struct hostent *he, int port);
+ #endif
+ 
+diff --git a/lib/curl_fopen.c b/lib/curl_fopen.c
+index 0034bc8..8e9cb30 100644
+--- a/lib/curl_fopen.c
++++ b/lib/curl_fopen.c
+@@ -98,7 +98,7 @@ CURLcode Curl_fopen(struct Curl_easy *data, const char *filename,
+   *fh = curlx_fopen(filename, FOPEN_APPENDTEXT);
+   if(!*fh)
+     goto fail;
+-  if(curlx_fstat(fileno(*fh), &sb) == -1 || !S_ISREG(sb.st_mode)) {
++  if(curlx_fstat(curlx_fileno(*fh), &sb) == -1 || !S_ISREG(sb.st_mode)) {
+     return CURLE_OK;
+   }
+   curlx_fclose(*fh);
+@@ -149,13 +149,14 @@ CURLcode Curl_fopen(struct Curl_easy *data, const char *filename,
+   if(!*fh)
+     goto fail;
+ 
++
+   *tempname = tempstore;
+   return CURLE_OK;
+ 
+ fail:
+   if(fd != -1) {
+     curlx_close(fd);
+-    unlink(tempstore);
++    remove(tempstore);
+   }
+ 
+   curlx_free(tempstore);
+diff --git a/lib/curl_setup.h b/lib/curl_setup.h
+index 5c76978..2d9921a 100644
+--- a/lib/curl_setup.h
++++ b/lib/curl_setup.h
+@@ -292,6 +292,10 @@
+ 
+ #include <curl/system.h>
+ 
++#ifdef __DOS64__
++#include "setup-dos64.h"
++#endif
++
+ /* Helper macro to expand and concatenate two macros.
+  * Direct macros concatenation does not work because macros
+  * are not expanded before direct concatenation.
+@@ -455,7 +459,9 @@
+ /* Include after setting system macros that may affect type sizes
+    (e.g. 'off_t' or 'time_t'), or suppress warnings
+    (e.g. '_CRT_SECURE_NO_WARNINGS`), but before including sys/stat.h */
++#ifndef __DOS64__
+ #include <sys/types.h>
++#endif
+ 
+ #ifdef _WIN32
+ #  ifdef HAVE_IO_H
+@@ -470,6 +476,9 @@
+ #  include <unistd.h>
+ #  define curl_lseek                      llseek
+ #  define LSEEK_ERROR                     ((offset_t)-1)
++#elif defined(__DOS64__)
++#  define curl_lseek                      curlx_dos64_lseek
++#  define LSEEK_ERROR                     (-1)
+ #elif defined(__AMIGA__)
+ #  define curl_lseek(fd, offset, whence)  lseek(fd, (off_t)(offset), whence)
+ #  define LSEEK_ERROR                     ((off_t)-1)
+@@ -765,9 +774,11 @@
+ #include <time.h>
+ #include <errno.h>
+ 
++#ifndef __DOS64__
+ #include <sys/stat.h>
++#endif
+ 
+-#if !defined(_WIN32) || defined(__MINGW32__)
++#if (!defined(_WIN32) || defined(__MINGW32__)) && !defined(__DOS64__)
+ #include <sys/time.h>
+ #endif
+ 
+@@ -813,7 +824,7 @@
+ #  endif
+ #endif
+ 
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(__DOS64__)
+ #include <sys/socket.h>  /* also for MSG_NOSIGNAL */
+ #endif
+ 
+@@ -848,7 +859,10 @@ struct timeval {
+ #define SEND_4TH_ARG 0
+ #endif
+ 
+-#ifdef __minix
++#ifdef __DOS64__
++#define sread(x, y, z) Curl_dos64_recv(x, y, z)
++#define swrite(x, y, z) Curl_dos64_send(x, y, z)
++#elif defined(__minix)
+ /* Minix does not support recv on TCP sockets */
+ #define sread(x, y, z) (ssize_t)read((RECV_TYPE_ARG1)(x), \
+                                      (RECV_TYPE_ARG2)(y), \
+@@ -888,7 +902,9 @@ struct timeval {
+ #endif
+ #endif /* HAVE_RECV */
+ 
+-#ifdef __minix
++#ifdef __DOS64__
++/* swrite is above. */
++#elif defined(__minix)
+ /* Minix does not support send on TCP sockets */
+ #define swrite(x, y, z) (ssize_t)write((SEND_TYPE_ARG1)(x), \
+                                        (SEND_TYPE_ARG2)CURL_UNCONST(y), \
+@@ -914,7 +930,30 @@ struct timeval {
+ /*
+  * Function-like macro definition used to close a socket.
+  */
+-#ifdef HAVE_CLOSESOCKET
++/*
++ * The other socket calls, under names DOS64 gives its own.
++ */
++#ifdef __DOS64__
++#define sconnect(s, a, l)            ((void)(l), Curl_dos64_connect(s, a))
++#define sbind(s, a, l)               ((void)(l), Curl_dos64_bind(s, a))
++#define slisten(s, n)                Curl_dos64_listen(s)
++#define sgetsockname(s, a, l)        Curl_dos64_getsockname(s, a, l)
++#define sgetpeername(s, a, l)        Curl_dos64_getpeername(s, a, l)
++#define ssendto(s, b, l, f, a, al)   Curl_dos64_sendto(s, b, l, a)
++#define srecvfrom(s, b, l, f, a, al) Curl_dos64_recvfrom(s, b, l, a, al)
++#else
++#define sconnect     connect
++#define sbind        bind
++#define slisten      listen
++#define sgetsockname getsockname
++#define sgetpeername getpeername
++#define ssendto      sendto
++#define srecvfrom    recvfrom
++#endif
++
++#ifdef __DOS64__
++#  define CURL_SCLOSE(x)  Curl_dos64_close(x)
++#elif defined(HAVE_CLOSESOCKET)
+ #  define CURL_SCLOSE(x)  closesocket(x)
+ #elif defined(HAVE_CLOSESOCKET_CAMEL)
+ #  define CURL_SCLOSE(x)  CloseSocket(x)
+@@ -1087,7 +1126,10 @@ error:                                                                 \
+  * Macro SOCKERRNO / SET_SOCKERRNO() returns / sets the *socket-related* errno
+  * (or equivalent) on this platform to hide platform details to code using it.
+  */
+-#ifdef USE_WINSOCK
++#ifdef __DOS64__
++#define SOCKERRNO         Curl_dos64_errno
++#define SET_SOCKERRNO(x)  (Curl_dos64_errno = (int)(x))
++#elif defined(USE_WINSOCK)
+ #define SOCKERRNO         ((int)WSAGetLastError())
+ #define SET_SOCKERRNO(x)  WSASetLastError((int)(x))
+ #elif defined(__AMIGA__) && defined(HAVE_PROTO_BSDSOCKET_H) && \
+@@ -1109,7 +1151,23 @@ error:                                                                 \
+ /*
+  * Portable error number symbolic names defined to Winsock error codes.
+  */
+-#ifdef USE_WINSOCK
++#ifdef __DOS64__
++#define SOCKEACCES        CURL_DOS64_SOCKERR(DOS64_E_ACCESS_DENIED)
++#define SOCKEADDRINUSE    CURL_DOS64_SOCKERR(DOS64_E_ADDRESS_IN_USE)
++#define SOCKEADDRNOTAVAIL CURL_DOS64_SOCKERR(CURL_DOS64_E_ADDRNOTAVAIL)
++#define SOCKEAFNOSUPPORT  CURL_DOS64_SOCKERR(CURL_DOS64_E_AFNOSUPPORT)
++#define SOCKEBADF         CURL_DOS64_SOCKERR(DOS64_E_INVALID_HANDLE)
++#define SOCKECONNREFUSED  CURL_DOS64_SOCKERR(DOS64_E_CONNECTION_REFUSED)
++#define SOCKECONNRESET    CURL_DOS64_SOCKERR(DOS64_E_CONNECTION_RESET)
++#define SOCKEINPROGRESS   CURL_DOS64_SOCKERR(CURL_DOS64_E_INPROGRESS)
++#define SOCKEINTR         CURL_DOS64_SOCKERR(DOS64_E_INTERRUPTED)
++#define SOCKEINVAL        CURL_DOS64_SOCKERR(DOS64_E_INVALID_PARAMETER)
++#define SOCKEISCONN       CURL_DOS64_SOCKERR(CURL_DOS64_E_ISCONN)
++#define SOCKEMSGSIZE      CURL_DOS64_SOCKERR(CURL_DOS64_E_MSGSIZE)
++#define SOCKENOMEM        CURL_DOS64_SOCKERR(DOS64_E_NO_MEMORY)
++#define SOCKETIMEDOUT     CURL_DOS64_SOCKERR(DOS64_E_TIMED_OUT)
++#define SOCKEWOULDBLOCK   CURL_DOS64_SOCKERR(DOS64_E_WOULD_BLOCK)
++#elif defined(USE_WINSOCK)
+ #define SOCKEACCES        WSAEACCES
+ #define SOCKEADDRINUSE    WSAEADDRINUSE
+ #define SOCKEADDRNOTAVAIL WSAEADDRNOTAVAIL
+@@ -1150,7 +1208,8 @@ error:                                                                 \
+ /* The socket error may be EWOULDBLOCK or on some systems EAGAIN when
+    it returned due to its inability to send/read data without blocking.
+    We treat both error codes the same here. */
+-#if !defined(USE_WINSOCK) && EAGAIN != SOCKEWOULDBLOCK
++#if !defined(USE_WINSOCK) && !defined(__DOS64__) && \
++  EAGAIN != SOCKEWOULDBLOCK
+ #define SOCK_EAGAIN(e) ((e) == SOCKEWOULDBLOCK || (e) == EAGAIN)
+ #else
+ #define SOCK_EAGAIN(e) ((e) == SOCKEWOULDBLOCK)
+@@ -1255,7 +1314,9 @@ error:                                                                 \
+ #endif
+ 
+ /* Requires io.h when available */
+-#ifdef MSDOS
++#ifdef __DOS64__
++#define CURL_BINMODE(stream) (void)dos64_set_binary(stream, 1)
++#elif defined(MSDOS)
+ #define CURL_BINMODE(stream) (void)setmode(fileno(stream), CURL_O_BINARY)
+ #elif defined(_WIN32) || defined(__CYGWIN__)
+ #define CURL_BINMODE(stream) (void)_setmode(fileno(stream), CURL_O_BINARY)
+@@ -1284,7 +1345,7 @@ error:                                                                 \
+ #define FOPEN_APPENDTEXT "a"
+ #endif
+ 
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+ #define PATHSEP   "\\"
+ #define IS_SEP(x) (((x) == '/') || ((x) == '\\'))
+ #elif defined(MSDOS) || defined(OS2)
+@@ -1473,6 +1534,10 @@ CURL_EXTERN ALLOC_FUNC FILE *curl_dbg_fdopen(int filedes, const char *mode,
+ 
+ #define CURL_GETADDRINFO getaddrinfo
+ #define CURL_FREEADDRINFO freeaddrinfo
++#ifdef __DOS64__
++#define CURL_SOCKET(domain, type, protocol) Curl_dos64_socket(type)
++#define CURL_ACCEPT(sock, addr, len)        Curl_dos64_accept(sock, addr, len)
++#else
+ #define CURL_SOCKET socket
+ #ifdef HAVE_SOCKETPAIR
+ #define CURL_SOCKETPAIR socketpair
+@@ -1481,6 +1546,7 @@ CURL_EXTERN ALLOC_FUNC FILE *curl_dbg_fdopen(int filedes, const char *mode,
+ #ifdef HAVE_ACCEPT4
+ #define CURL_ACCEPT4 accept4
+ #endif
++#endif /* __DOS64__ */
+ 
+ #endif /* CURL_MEMDEBUG */
+ 
+diff --git a/lib/curlx/dos64file.c b/lib/curlx/dos64file.c
+new file mode 100644
+index 0000000..27568bd
+--- /dev/null
++++ b/lib/curlx/dos64file.c
+@@ -0,0 +1,145 @@
++/***************************************************************************
++ *                                  _   _ ____  _
++ *  Project                     ___| | | |  _ \| |
++ *                             / __| | | | |_) | |
++ *                            | (__| |_| |  _ <| |___
++ *                             \___|\___/|_| \_\_____|
++ *
++ * Copyright (C) Daniel Stenberg, <daniel@haxx.se>, et al.
++ *
++ * This software is licensed as described in the file COPYING, which
++ * you should have received as part of this distribution. The terms
++ * are also available at https://curl.se/docs/copyright.html.
++ *
++ * You may opt to use, copy, modify, merge, publish, distribute and/or sell
++ * copies of the Software, and permit persons to whom the Software is
++ * furnished to do so, under the terms of the COPYING file.
++ *
++ * This software is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY
++ * KIND, either express or implied.
++ *
++ * SPDX-License-Identifier: curl
++ *
++ ***************************************************************************/
++/*
++ * Files on DOS64, as curl's curlx_ calls serve elsewhere: on libdos64's
++ * handles, with C's errno.
++ */
++#include "curl_setup.h"
++
++#ifdef __DOS64__
++
++#include <errno.h>
++#include <string.h>
++
++#include "curlx/win32-fopen.h"
++
++/* A libdos64 call's result: itself, or -1 with errno set. */
++static int64_t answer(int64_t result)
++{
++  if(result >= 0)
++    return result;
++
++  switch(-result) {
++  case DOS64_E_FILE_NOT_FOUND:
++  case DOS64_E_PATH_NOT_FOUND: errno = ENOENT; break;
++  case DOS64_E_ACCESS_DENIED:  errno = EACCES; break;
++  case DOS64_E_FILE_EXISTS:
++  case DOS64_E_CANNOT_MAKE:    errno = EEXIST; break;
++  case DOS64_E_INTERRUPTED:    errno = EINTR; break;
++  case DOS64_E_NO_MEMORY:      errno = ENOMEM; break;
++  default:                     errno = EIO; break;
++  }
++  return -1;
++}
++
++int curlx_dos64_open(const char *path, int flags, ...)
++{
++  /* The O_ flags are DOS64_OPEN_'s; the permissions DOS64 has none of. */
++  return (int)answer(dos64_open(path, (unsigned int)flags, 0));
++}
++
++int curlx_dos64_close(int handle)
++{
++  return (int)answer(dos64_close(handle));
++}
++
++ssize_t curlx_dos64_read(int handle, void *buffer, size_t length)
++{
++  return (ssize_t)answer(dos64_read(handle, buffer, length));
++}
++
++ssize_t curlx_dos64_write(int handle, const void *buffer, size_t length)
++{
++  return (ssize_t)answer(dos64_write(handle, buffer, length));
++}
++
++long long curlx_dos64_lseek(int handle, long long offset, int whence)
++{
++  return answer(dos64_seek(handle, offset, whence));
++}
++
++int curlx_dos64_truncate(int handle, long long length)
++{
++  if(answer(dos64_seek(handle, length, SEEK_SET)) < 0)
++    return -1;
++  return (int)answer(dos64_truncate(handle));
++}
++
++static int details(int64_t result, const dos64_file_info *info,
++                   struct curlx_dos64_stat *buffer)
++{
++  struct tm when;
++
++  if(result < 0)
++    return (int)answer(result);
++
++  memset(&when, 0, sizeof(when));
++  when.tm_year = info->modified.year - 1900;
++  when.tm_mon = info->modified.month - 1;
++  when.tm_mday = info->modified.day;
++  when.tm_hour = info->modified.hour;
++  when.tm_min = info->modified.minute;
++  when.tm_sec = info->modified.second;
++  when.tm_isdst = -1;
++  buffer->st_mtime = mktime(&when);
++  buffer->st_size = (long long)info->size;
++  buffer->st_mode = (info->attributes & DOS64_ATTR_DIRECTORY) ?
++    S_IFDIR : S_IFREG;
++  return 0;
++}
++
++int curlx_dos64_stat(const char *path, struct curlx_dos64_stat *buffer)
++{
++  dos64_file_info info;
++
++  return details(dos64_get_info(path, &info), &info, buffer);
++}
++
++int curlx_dos64_fstat(int handle, struct curlx_dos64_stat *buffer)
++{
++  dos64_file_info info;
++
++  /* The console and the other devices are no files. */
++  if(dos64_is_console(handle) > 0) {
++    memset(buffer, 0, sizeof(*buffer));
++    buffer->st_mode = S_IFCHR;
++    return 0;
++  }
++
++  return details(dos64_handle_info(handle, &info), &info, buffer);
++}
++
++int curlx_dos64_rename(const char *from, const char *to)
++{
++  /* DOS does not rename over a file. */
++  (void)dos64_delete(to);
++  return (int)answer(dos64_rename(from, to));
++}
++
++int curlx_dos64_mkdir(const char *path)
++{
++  return (int)answer(dos64_mkdir(path));
++}
++
++#endif /* __DOS64__ */
+diff --git a/lib/curlx/nonblock.c b/lib/curlx/nonblock.c
+index 6f6458f..b37e381 100644
+--- a/lib/curlx/nonblock.c
++++ b/lib/curlx/nonblock.c
+@@ -45,7 +45,10 @@
+ int curlx_nonblock(curl_socket_t sockfd,    /* operate on this */
+                    int nonblock   /* TRUE or FALSE */)
+ {
+-#ifdef HAVE_FCNTL_O_NONBLOCK
++#ifdef __DOS64__
++  return Curl_dos64_nonblock(sockfd, nonblock);
++
++#elif defined(HAVE_FCNTL_O_NONBLOCK)
+   /* most recent Unix versions */
+   int flags;
+   flags = sfcntl(sockfd, F_GETFL, 0);
+diff --git a/lib/curlx/strerr.c b/lib/curlx/strerr.c
+index 8e906cc..d45b09f 100644
+--- a/lib/curlx/strerr.c
++++ b/lib/curlx/strerr.c
+@@ -296,6 +296,14 @@ const char *curlx_strerror(int err, char *buf, size_t buflen)
+     else if(buflen > sizeof("Unknown error ") + 20)
+       SNPRINTF(buf, buflen, "Unknown error %d", err);
+   }
++#elif defined(__DOS64__)
++  /* a socket's error, or else errno's */
++  {
++    /* !checksrc! disable BANNEDFUNC 1 */
++    const char *msg = (err >= CURL_DOS64_SOCKERRS) ?
++      Curl_dos64_strerror(err) : strerror(err);
++    SNPRINTF(buf, buflen, "%s", msg);
++  }
+ #else
+   {
+     /* !checksrc! disable BANNEDFUNC 1 */
+diff --git a/lib/curlx/timeval.c b/lib/curlx/timeval.c
+index 5cc3e6b..24ddbe9 100644
+--- a/lib/curlx/timeval.c
++++ b/lib/curlx/timeval.c
+@@ -45,6 +45,16 @@ void curlx_pnow(struct curltime *pnow)
+                         s_time_freq.QuadPart);
+ }
+ 
++#elif defined(__DOS64__)
++
++void curlx_pnow(struct curltime *pnow)
++{
++  int64_t now = dos64_microseconds();
++
++  pnow->tv_sec = (time_t)(now / 1000000);
++  pnow->tv_usec = (int)(now % 1000000);
++}
++
+ #elif defined(HAVE_CLOCK_GETTIME_MONOTONIC) || \
+   defined(HAVE_CLOCK_GETTIME_MONOTONIC_RAW)
+ 
+diff --git a/lib/curlx/wait.c b/lib/curlx/wait.c
+index c8de1db..8a0efb6 100644
+--- a/lib/curlx/wait.c
++++ b/lib/curlx/wait.c
+@@ -64,7 +64,9 @@ int curlx_wait_ms(timediff_t timeout_ms)
+     SET_SOCKERRNO(SOCKEINVAL);
+     return -1;
+   }
+-#ifdef MSDOS
++#ifdef __DOS64__
++  (void)dos64_sleep((uint64_t)timeout_ms);
++#elif defined(MSDOS)
+   delay((unsigned int)timeout_ms);
+ #elif defined(_WIN32)
+   /* prevent overflow, timeout_ms is typecast to ULONG/DWORD. */
+diff --git a/lib/curlx/win32-fopen.h b/lib/curlx/win32-fopen.h
+index 1548f7a..8352351 100644
+--- a/lib/curlx/win32-fopen.h
++++ b/lib/curlx/win32-fopen.h
+@@ -62,6 +62,17 @@ int curlx_win32_mkdir(const char *path);
+ #define curlx_close             _close
+ #define curlx_rename            curlx_win32_rename
+ #define curlx_mkdir(x, y)       curlx_win32_mkdir(x)
++#elif defined(__DOS64__)
++#define curlx_fstat             curlx_dos64_fstat
++#define curlx_struct_stat       struct curlx_dos64_stat
++#define CURLX_FOPEN_LOW         fopen
++#define CURLX_FREOPEN_LOW       freopen
++#define CURLX_FDOPEN_LOW        dos64_fdopen
++#define curlx_stat              curlx_dos64_stat
++#define curlx_open              curlx_dos64_open
++#define curlx_close             curlx_dos64_close
++#define curlx_rename            curlx_dos64_rename
++#define curlx_mkdir(x, y)       curlx_dos64_mkdir(x)
+ #else
+ #define curlx_fstat             fstat
+ #define curlx_struct_stat       struct stat
+@@ -79,6 +90,19 @@ int curlx_win32_mkdir(const char *path);
+ #endif
+ #endif
+ 
++/* Calls on a file's descriptor, DOS64's handle there. */
++#ifdef __DOS64__
++#define curlx_read              curlx_dos64_read
++#define curlx_write             curlx_dos64_write
++#define curlx_fileno            dos64_fileno
++#define curlx_isatty            dos64_is_console
++#else
++#define curlx_read              read
++#define curlx_write             write
++#define curlx_fileno            fileno
++#define curlx_isatty            isatty
++#endif
++
+ #ifdef CURL_MEMDEBUG
+ #define curlx_fopen(file, mode) curl_dbg_fopen(file, mode, __LINE__, __FILE__)
+ #define curlx_freopen(file, mode, fh) \
+diff --git a/lib/dos64.c b/lib/dos64.c
+new file mode 100644
+index 0000000..0cced79
+--- /dev/null
++++ b/lib/dos64.c
+@@ -0,0 +1,330 @@
++/***************************************************************************
++ *                                  _   _ ____  _
++ *  Project                     ___| | | |  _ \| |
++ *                             / __| | | | |_) | |
++ *                            | (__| |_| |  _ <| |___
++ *                             \___|\___/|_| \_\_____|
++ *
++ * Copyright (C) Daniel Stenberg, <daniel@haxx.se>, et al.
++ *
++ * This software is licensed as described in the file COPYING, which
++ * you should have received as part of this distribution. The terms
++ * are also available at https://curl.se/docs/copyright.html.
++ *
++ * You may opt to use, copy, modify, merge, publish, distribute and/or sell
++ * copies of the Software, and permit persons to whom the Software is
++ * furnished to do so, under the terms of the COPYING file.
++ *
++ * This software is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY
++ * KIND, either express or implied.
++ *
++ * SPDX-License-Identifier: curl
++ *
++ ***************************************************************************/
++/*
++ * DOS64's sockets, as curl's DOS64 sections call them.
++ */
++#include "curl_setup.h"
++
++#ifdef __DOS64__
++
++#include <string.h>
++#include <threads.h>
++
++#include "urldata.h"
++#include "curlx/timediff.h"
++#include "select.h"
++
++_Thread_local int Curl_dos64_errno;
++
++/* The address each socket was bound to: dos64_socket_info() gives none for a
++   socket that is not connected, and getsockname() has to. */
++static uint32_t bound_to[64];
++
++/* A libdos64 call's result: itself, or -1 with its error in Curl_dos64_errno. */
++static int64_t answer(int64_t result)
++{
++  if(result >= 0)
++    return result;
++
++  Curl_dos64_errno = CURL_DOS64_SOCKERR((int)-result);
++  return -1;
++}
++
++static void set_address(struct sockaddr *addr, socklen_t *length,
++                        uint32_t address, uint16_t port)
++{
++  struct sockaddr_in in;
++
++  if(!addr || !length)
++    return;
++
++  memset(&in, 0, sizeof(in));
++  in.sin_family = AF_INET;
++  in.sin_addr.s_addr = htonl(address);
++  in.sin_port = htons(port);
++  memcpy(addr, &in, *length < sizeof(in) ? *length : sizeof(in));
++  *length = sizeof(in);
++}
++
++static int get_address(const struct sockaddr *addr, uint32_t *address,
++                       uint16_t *port)
++{
++  struct sockaddr_in in;
++
++  if(!addr || (addr->sa_family != AF_INET)) {
++    Curl_dos64_errno = CURL_DOS64_SOCKERR(CURL_DOS64_E_AFNOSUPPORT);
++    return -1;
++  }
++
++  memcpy(&in, addr, sizeof(in));
++  *address = ntohl(in.sin_addr.s_addr);
++  *port = ntohs(in.sin_port);
++  return 0;
++}
++
++int Curl_dos64_socket(int type)
++{
++  int sock = (int)answer(dos64_socket(type == SOCK_DGRAM ?
++                                      DOS64_SOCKET_DATAGRAM :
++                                      DOS64_SOCKET_STREAM));
++
++  if((sock >= 0) && (sock < (int)CURL_ARRAYSIZE(bound_to)))
++    bound_to[sock] = 0;
++
++  return sock;
++}
++
++int Curl_dos64_close(int sock)
++{
++  return (int)answer(dos64_close_socket(sock));
++}
++
++int Curl_dos64_connect(int sock, const struct sockaddr *addr)
++{
++  uint32_t address;
++  uint16_t port;
++
++  if(get_address(addr, &address, &port))
++    return -1;
++
++  return (int)answer(dos64_connect(sock, address, port));
++}
++
++/* Whether a connection that did not wait is made: 0, or -1 with why not. A look at what came tells, since DOS64
++   gives a failed connection's reason to the next call on it. */
++int Curl_dos64_connected(int sock)
++{
++  char byte;
++  int64_t result = dos64_peek(sock, &byte, 1);
++
++  if((result >= 0) || (result == -DOS64_E_WOULD_BLOCK))
++    return 0;
++
++  return (int)answer(result);
++}
++
++int Curl_dos64_bind(int sock, const struct sockaddr *addr)
++{
++  uint32_t address;
++  uint16_t port;
++
++  if(get_address(addr, &address, &port))
++    return -1;
++
++  /* DOS64 listens on every address of the computer: only the port is given. */
++  if((sock >= 0) && (sock < (int)CURL_ARRAYSIZE(bound_to)))
++    bound_to[sock] = address;
++
++  return (int)answer(dos64_bind(sock, port));
++}
++
++int Curl_dos64_listen(int sock)
++{
++  return (int)answer(dos64_listen(sock, 1));
++}
++
++int Curl_dos64_accept(int sock, struct sockaddr *addr, socklen_t *length)
++{
++  dos64_net_peer peer;
++  int64_t result = dos64_accept(sock, &peer);
++
++  if(result >= 0)
++    set_address(addr, length, peer.address, peer.port);
++
++  return (int)answer(result);
++}
++
++ssize_t Curl_dos64_send(int sock, const void *buffer, size_t length)
++{
++  return (ssize_t)answer(dos64_send(sock, buffer, length));
++}
++
++ssize_t Curl_dos64_recv(int sock, void *buffer, size_t length)
++{
++  return (ssize_t)answer(dos64_receive(sock, buffer, length));
++}
++
++ssize_t Curl_dos64_sendto(int sock, const void *buffer, size_t length,
++                          const struct sockaddr *to)
++{
++  uint32_t address;
++  uint16_t port;
++
++  if(get_address(to, &address, &port))
++    return -1;
++
++  return (ssize_t)answer(dos64_send_to(sock, buffer, length, address, port));
++}
++
++ssize_t Curl_dos64_recvfrom(int sock, void *buffer, size_t length,
++                            struct sockaddr *from, socklen_t *fromlen)
++{
++  dos64_net_peer peer;
++  int64_t result = dos64_receive_from(sock, buffer, length, &peer);
++
++  if(result >= 0)
++    set_address(from, fromlen, peer.address, peer.port);
++
++  return (ssize_t)answer(result);
++}
++
++static int socket_address(int sock, struct sockaddr *addr, socklen_t *length,
++                          int remote)
++{
++  dos64_net_socket_info info;
++  int64_t result;
++
++  memset(&info, 0, sizeof(info));
++  info.size = sizeof(info);
++  result = dos64_socket_info(sock, &info);
++
++  if(result >= 0) {
++    const dos64_net_peer *peer = remote ? &info.remote : &info.local;
++
++    uint32_t address = peer->address;
++
++    if(!remote && !address && (sock < (int)CURL_ARRAYSIZE(bound_to)))
++      address = bound_to[sock];
++
++    set_address(addr, length, address, peer->port);
++  }
++
++  return (int)answer(result);
++}
++
++int Curl_dos64_getsockname(int sock, struct sockaddr *addr, socklen_t *length)
++{
++  return socket_address(sock, addr, length, 0);
++}
++
++int Curl_dos64_getpeername(int sock, struct sockaddr *addr, socklen_t *length)
++{
++  return socket_address(sock, addr, length, 1);
++}
++
++int Curl_dos64_nonblock(int sock, int nonblock)
++{
++  return (int)answer(dos64_set_socket_option(sock, DOS64_SOCKET_NONBLOCKING,
++                                             nonblock ? 1 : 0));
++}
++
++/*
++ * dos64_poll(), in turns with the program's other threads: DOS64's threads
++ * take turns, and a wait in DOS64 stops all of them, so it waits a little at a
++ * time.
++ */
++static int64_t wait_in_turns(dos64_net_poll *sockets, size_t count,
++                             int milliseconds)
++{
++  int64_t end = dos64_microseconds() + (int64_t)milliseconds * 1000;
++
++  for(;;) {
++    int64_t result = dos64_poll(sockets, count, milliseconds ? 1 : 0);
++
++    if(result || (milliseconds >= 0 && dos64_microseconds() >= end))
++      return result;
++    thrd_yield();
++  }
++}
++
++int Curl_dos64_poll(struct pollfd *fds, unsigned int count, int milliseconds)
++{
++  dos64_net_poll small[8], *sockets = small;
++  unsigned int i, used = 0;
++  int64_t result;
++  int ready = 0;
++
++  if(count > CURL_ARRAYSIZE(small)) {
++    sockets = curlx_malloc(count * sizeof(*sockets));
++    if(!sockets) {
++      Curl_dos64_errno = CURL_DOS64_SOCKERR(DOS64_E_NO_MEMORY);
++      return -1;
++    }
++  }
++
++  for(i = 0; i < count; i++) {
++    fds[i].revents = 0;
++    if(fds[i].fd == CURL_SOCKET_BAD)
++      continue;
++    sockets[used].socket = fds[i].fd;
++    sockets[used].events =
++      (uint16_t)(((fds[i].events & (POLLIN | POLLPRI)) ? DOS64_POLL_READ : 0) |
++                 ((fds[i].events & POLLOUT) ? DOS64_POLL_WRITE : 0));
++    sockets[used].revents = 0;
++    used++;
++  }
++
++  result = wait_in_turns(sockets, used, milliseconds);
++
++  if(result >= 0) {
++    for(i = 0, used = 0; i < count; i++) {
++      unsigned int events;
++
++      if(fds[i].fd == CURL_SOCKET_BAD)
++        continue;
++      events = sockets[used++].revents;
++      fds[i].revents =
++        (short)(((events & DOS64_POLL_READ) ? POLLIN : 0) |
++                ((events & DOS64_POLL_WRITE) ? POLLOUT : 0) |
++                ((events & DOS64_POLL_ERROR) ? POLLERR : 0) |
++                ((events & DOS64_POLL_HANGUP) ? POLLHUP : 0));
++      if(fds[i].revents)
++        ready++;
++    }
++  }
++
++  if(sockets != small)
++    curlx_free(sockets);
++
++  return (result < 0) ? (int)answer(result) : ready;
++}
++
++const char *Curl_dos64_strerror(int code)
++{
++  switch(code - CURL_DOS64_SOCKERRS) {
++  case DOS64_E_BAD_NETWORK_PATH:    return "Bad network path";
++  case DOS64_E_ACCESS_DENIED:       return "Access denied";
++  case DOS64_E_INVALID_HANDLE:      return "Invalid handle";
++  case DOS64_E_NO_MEMORY:           return "Insufficient memory";
++  case DOS64_E_INVALID_PARAMETER:   return "Invalid parameter";
++  case DOS64_E_TOO_MANY_OPEN:       return "Too many open sockets";
++  case DOS64_E_NOT_READY:           return "Network not ready";
++  case DOS64_E_INTERRUPTED:         return "Interrupted";
++  case DOS64_E_WOULD_BLOCK:         return "Operation would block";
++  case DOS64_E_CONNECTION_REFUSED:  return "Connection refused";
++  case DOS64_E_CONNECTION_RESET:    return "Connection reset by peer";
++  case DOS64_E_TIMED_OUT:           return "Connection timed out";
++  case DOS64_E_NOT_CONNECTED:       return "Not connected";
++  case DOS64_E_ADDRESS_IN_USE:      return "Address already in use";
++  case DOS64_E_HOST_UNREACHABLE:    return "Host unreachable";
++  case CURL_DOS64_E_ADDRNOTAVAIL:   return "Address not available";
++  case CURL_DOS64_E_AFNOSUPPORT:    return "Address family not supported";
++  case CURL_DOS64_E_INPROGRESS:     return "Operation in progress";
++  case CURL_DOS64_E_ISCONN:         return "Already connected";
++  case CURL_DOS64_E_MSGSIZE:        return "Message too long";
++  default:                          return "Network error";
++  }
++}
++
++#endif /* __DOS64__ */
+diff --git a/lib/file.c b/lib/file.c
+index a656d12..e12fc76 100644
+--- a/lib/file.c
++++ b/lib/file.c
+@@ -63,7 +63,7 @@
+ #include "curlx/win32-fopen.h"
+ #include "curl_range.h"
+ 
+-#if defined(_WIN32) || defined(MSDOS)
++#if defined(_WIN32) || defined(MSDOS) || defined(__DOS64__)
+ #define DOS_FILESYSTEM 1
+ #elif defined(__amigaos4__)
+ #define AMIGA_FILESYSTEM 1
+@@ -170,7 +170,7 @@ static CURLcode file_connect(struct Curl_easy *data, bool *done)
+ {
+   char *real_path;
+   struct FILEPROTO *file = Curl_meta_get(data, CURL_META_FILE_EASY);
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+   curlx_struct_stat statbuf;
+ #endif
+   int fd;
+@@ -271,7 +271,7 @@ static CURLcode file_connect(struct Curl_easy *data, bool *done)
+   file->freepath = real_path; /* free this when done */
+ 
+   file->fd = fd;
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+   if(!data->state.upload && (fd == -1) &&
+      !file_stat(file->path, &statbuf) && S_ISDIR(statbuf.st_mode))
+     file->is_dir = TRUE;
+@@ -393,7 +393,7 @@ static CURLcode file_upload(struct Curl_easy *data,
+       sendbuf = xfer_ulbuf;
+ 
+     /* write the data to the target */
+-    rv = write(fd, sendbuf, nread);
++    rv = curlx_write(fd, sendbuf, nread);
+     if(!curlx_sztouz(rv, &nwritten) || (nwritten != nread)) {
+       result = CURLE_SEND_ERROR;
+       break;
+@@ -473,6 +473,30 @@ static CURLcode file_list_dir(struct Curl_easy *data, const char *path)
+ {
+ #if defined(_WIN32) && !defined(CURL_WINDOWS_UWP)
+   return win32_file_list(data, path);
++#elif defined(__DOS64__)
++  char pattern[300];
++  dos64_find_data found;
++  CURLcode result = CURLE_OK;
++  int64_t search, more;
++  size_t length = strlen(path);
++
++  curl_msnprintf(pattern, sizeof(pattern), "%s%s*.*", path,
++                 (length && (path[length - 1] == '\\')) ? "" : "\\");
++  search = dos64_find_first(pattern, DOS64_ATTR_DIRECTORY, &found);
++  if(search < 0)
++    return (search == -DOS64_E_NO_MORE_FILES) ? CURLE_OK : CURLE_READ_ERROR;
++
++  for(more = search; !result && (more >= 0);
++      more = dos64_find_next(search, &found)) {
++    if(found.name[0] == '.')
++      continue;
++    result = Curl_client_write(data, CLIENTWRITE_BODY, found.name,
++                               strlen(found.name));
++    if(!result)
++      result = Curl_client_write(data, CLIENTWRITE_BODY, "\n", 1);
++  }
++  (void)dos64_find_close(search);
++  return result;
+ #elif defined(HAVE_OPENDIR)
+   DIR *dir = opendir(path);
+   struct dirent *entry;
+@@ -595,7 +619,7 @@ static CURLcode file_read(struct Curl_easy *data, int fd,
+     else
+       bytestoread = xfer_blen - 1;
+ 
+-    nread = read(fd, xfer_buf, bytestoread);
++    nread = curlx_read(fd, xfer_buf, bytestoread);
+     if(nread < 0)
+       result = CURLE_READ_ERROR;
+     else if(!nread && size_known)
+diff --git a/lib/ftp.c b/lib/ftp.c
+index d9978d9..f491a59 100644
+--- a/lib/ftp.c
++++ b/lib/ftp.c
+@@ -995,7 +995,7 @@ static CURLcode ftp_port_default_host(struct Curl_easy *data,
+   CURLcode result;
+ 
+   *sslenp = sizeof(*ss);
+-  if(getsockname(conn->chain.sock, sa, sslenp)) {
++  if(sgetsockname(conn->chain.sock, sa, sslenp)) {
+     failf(data, "getsockname() failed: %s",
+           curlx_strerror(SOCKERRNO, buffer, sizeof(buffer)));
+     return CURLE_FTP_PORT_FAILED;
+@@ -1112,7 +1112,7 @@ static CURLcode ftp_port_bind_socket(struct Curl_easy *data,
+     else
+       sa6->sin6_port = htons(port);
+ #endif
+-    if(bind(portsock, sa, *sslen_io)) {
++    if(sbind(portsock, sa, *sslen_io)) {
+       sockerr = SOCKERRNO;
+       if(non_local && (sockerr == SOCKEADDRNOTAVAIL)) {
+         /* The requested bind address is not local. Use the address used for
+@@ -1122,7 +1122,7 @@ static CURLcode ftp_port_bind_socket(struct Curl_easy *data,
+               curlx_strerror(sockerr, buffer, sizeof(buffer)));
+ 
+         *sslen_io = sizeof(*ss);
+-        if(getsockname(conn->chain.sock, sa, sslen_io)) {
++        if(sgetsockname(conn->chain.sock, sa, sslen_io)) {
+           failf(data, "getsockname() failed: %s",
+                 curlx_strerror(SOCKERRNO, buffer, sizeof(buffer)));
+           return CURLE_FTP_PORT_FAILED;
+@@ -1151,7 +1151,7 @@ static CURLcode ftp_port_bind_socket(struct Curl_easy *data,
+ 
+   /* re-read the name so we can extract the actual port chosen */
+   *sslen_io = sizeof(*ss);
+-  if(getsockname(portsock, sa, sslen_io)) {
++  if(sgetsockname(portsock, sa, sslen_io)) {
+     failf(data, "getsockname() failed: %s",
+           curlx_strerror(SOCKERRNO, buffer, sizeof(buffer)));
+     return CURLE_FTP_PORT_FAILED;
+@@ -1167,7 +1167,7 @@ static CURLcode ftp_port_listen(struct Curl_easy *data, curl_socket_t portsock)
+ {
+   char buffer[STRERROR_LEN];
+ 
+-  if(listen(portsock, 1)) {
++  if(slisten(portsock, 1)) {
+     failf(data, "socket failure: %s",
+           curlx_strerror(SOCKERRNO, buffer, sizeof(buffer)));
+     return CURLE_FTP_PORT_FAILED;
+diff --git a/lib/hsts.c b/lib/hsts.c
+index b812e20..0f4d69b 100644
+--- a/lib/hsts.c
++++ b/lib/hsts.c
+@@ -433,7 +433,7 @@ CURLcode Curl_hsts_save(struct Curl_easy *data, struct hsts *h,
+       result = CURLE_WRITE_ERROR;
+ 
+     if(result && tempstore)
+-      unlink(tempstore);
++      remove(tempstore);
+   }
+   curlx_free(tempstore);
+ skipsave:
+@@ -600,8 +600,11 @@ static CURLcode hsts_load(struct hsts *h, const char *file)
+ 
+   fp = curlx_fopen(file, FOPEN_READTEXT);
+   if(fp) {
++#ifndef __DOS64__ /* DOS64 opens no directory */
+     curlx_struct_stat stat;
+-    if((curlx_fstat(fileno(fp), &stat) == -1) || !S_ISDIR(stat.st_mode)) {
++    if((curlx_fstat(fileno(fp), &stat) == -1) || !S_ISDIR(stat.st_mode))
++#endif
++    {
+       struct dynbuf buf;
+       bool eof = FALSE;
+       curlx_dyn_init(&buf, MAX_HSTS_LINE);
+diff --git a/lib/multi.c b/lib/multi.c
+index aa6d6bb..f5cf2a1 100644
+--- a/lib/multi.c
++++ b/lib/multi.c
+@@ -1275,6 +1275,7 @@ CURLMcode Curl_multi_pollset(struct Curl_easy *data,
+   return CURLM_OK;
+ }
+ 
++#ifndef __DOS64__
+ CURLMcode curl_multi_fdset(CURLM *m,
+                            fd_set *read_fd_set, fd_set *write_fd_set,
+                            fd_set *exc_fd_set, int *max_fd)
+@@ -1329,6 +1330,7 @@ CURLMcode curl_multi_fdset(CURLM *m,
+   CURL_MAPI_LEAVE(&guard);
+   return mresult;
+ }
++#endif /* !__DOS64__ */
+ 
+ CURLMcode curl_multi_waitfds(CURLM *m,
+                              struct curl_waitfd *ufds,
+diff --git a/lib/netrc.c b/lib/netrc.c
+index 9fcdf43..d22f2ef 100644
+--- a/lib/netrc.c
++++ b/lib/netrc.c
+@@ -507,8 +507,11 @@ static NETRCcode file2memory(const char *filename, struct dynbuf *filebuf)
+ 
+   curlx_dyn_reset(filebuf);
+   if(file) {
++#ifndef __DOS64__ /* DOS64 opens no directory */
+     curlx_struct_stat stat;
+-    if((curlx_fstat(fileno(file), &stat) == -1) || !S_ISDIR(stat.st_mode)) {
++    if((curlx_fstat(fileno(file), &stat) == -1) || !S_ISDIR(stat.st_mode))
++#endif
++    {
+       CURLcode result = CURLE_OK;
+       bool eof;
+       struct dynbuf linebuf;
+diff --git a/lib/select.c b/lib/select.c
+index 1c17fa7..450ed60 100644
+--- a/lib/select.c
++++ b/lib/select.c
+@@ -36,7 +36,7 @@
+ #include "curlx/timediff.h"
+ #include "curlx/wait.h"
+ 
+-#ifndef HAVE_POLL  /* use select() */
++#if !defined(HAVE_POLL) && !defined(__DOS64__) /* use select() */
+ /*
+  * This is a wrapper around select() to aid in Windows compatibility. A
+  * negative timeout value makes this function wait indefinitely, unless no
+@@ -182,7 +182,7 @@ int Curl_socket_check(curl_socket_t readfd, /* socket to read from */
+  */
+ int Curl_poll(struct pollfd ufds[], unsigned int nfds, timediff_t timeout_ms)
+ {
+-#ifdef HAVE_POLL
++#if defined(HAVE_POLL) || defined(__DOS64__)
+   int pending_ms;
+ #else
+   fd_set fds_read;
+@@ -212,7 +212,7 @@ int Curl_poll(struct pollfd ufds[], unsigned int nfds, timediff_t timeout_ms)
+      when function is called with a zero timeout or a negative timeout
+      value indicating a blocking call should be performed. */
+ 
+-#ifdef HAVE_POLL
++#if defined(HAVE_POLL) || defined(__DOS64__)
+ 
+   /* prevent overflow, timeout_ms is typecast to int. */
+ #if TIMEDIFF_T_MAX > INT_MAX
+@@ -225,7 +225,11 @@ int Curl_poll(struct pollfd ufds[], unsigned int nfds, timediff_t timeout_ms)
+     pending_ms = -1;
+   else
+     pending_ms = 0;
++#ifdef __DOS64__
++  r = Curl_dos64_poll(ufds, nfds, pending_ms);
++#else
+   r = poll(ufds, nfds, pending_ms);
++#endif
+   if(r <= 0) {
+     if((r == -1) && (SOCKERRNO == SOCKEINTR))
+       /* make EINTR from select or poll not a "lethal" error */
+@@ -242,7 +246,7 @@ int Curl_poll(struct pollfd ufds[], unsigned int nfds, timediff_t timeout_ms)
+       ufds[i].revents |= POLLIN | POLLOUT;
+   }
+ 
+-#else /* !HAVE_POLL */
++#else /* !HAVE_POLL && !__DOS64__ */
+ 
+   FD_ZERO(&fds_read);
+   FD_ZERO(&fds_write);
+diff --git a/lib/setup-dos64.h b/lib/setup-dos64.h
+new file mode 100644
+index 0000000..00b1961
+--- /dev/null
++++ b/lib/setup-dos64.h
+@@ -0,0 +1,125 @@
++/***************************************************************************
++ *                                  _   _ ____  _
++ *  Project                     ___| | | |  _ \| |
++ *                             / __| | | | |_) | |
++ *                            | (__| |_| |  _ <| |___
++ *                             \___|\___/|_| \_\_____|
++ *
++ * Copyright (C) Daniel Stenberg, <daniel@haxx.se>, et al.
++ *
++ * This software is licensed as described in the file COPYING, which
++ * you should have received as part of this distribution. The terms
++ * are also available at https://curl.se/docs/copyright.html.
++ *
++ * You may opt to use, copy, modify, merge, publish, distribute and/or sell
++ * copies of the Software, and permit persons to whom the Software is
++ * furnished to do so, under the terms of the COPYING file.
++ *
++ * This software is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY
++ * KIND, either express or implied.
++ *
++ * SPDX-License-Identifier: curl
++ *
++ ***************************************************************************/
++#ifndef HEADER_CURL_SETUP_DOS64_H
++#define HEADER_CURL_SETUP_DOS64_H
++
++/*
++ * DOS64: curl's DOS64 sections call these, in dos64.c, on libdos64's sockets (<dos64.h>). They answer as the BSD
++ * calls do, -1 on failure, with CURL_DOS64_SOCKERR() of the failure's DOS64_E_* code in SOCKERRNO, which keeps
++ * the socket codes apart from errno's values.
++ */
++
++#include <curl/dos64.h>
++#include <dos64.h>
++#include <dos64/stdio.h>
++#include <stdio.h>
++#include <time.h>
++
++#define HAVE_STRUCT_TIMEVAL 1
++
++#define htonl(x) __builtin_bswap32(x)
++#define htons(x) __builtin_bswap16(x)
++#define ntohl(x) __builtin_bswap32(x)
++#define ntohs(x) __builtin_bswap16(x)
++
++#define CURL_DOS64_SOCKERRS       0x10000
++#define CURL_DOS64_SOCKERR(code)  (CURL_DOS64_SOCKERRS + (code))
++
++/* The errors libdos64 has no code for, above its own. */
++#define CURL_DOS64_E_ADDRNOTAVAIL 0x7001
++#define CURL_DOS64_E_AFNOSUPPORT  0x7002
++#define CURL_DOS64_E_INPROGRESS   0x7003
++#define CURL_DOS64_E_ISCONN       0x7004
++#define CURL_DOS64_E_MSGSIZE      0x7005
++
++extern _Thread_local int Curl_dos64_errno;
++
++struct Curl_addrinfo;
++struct pollfd;
++
++int Curl_dos64_socket(int type);
++int Curl_dos64_close(int sock);
++int Curl_dos64_connect(int sock, const struct sockaddr *addr);
++int Curl_dos64_connected(int sock);
++int Curl_dos64_bind(int sock, const struct sockaddr *addr);
++int Curl_dos64_listen(int sock);
++int Curl_dos64_accept(int sock, struct sockaddr *addr, socklen_t *length);
++ssize_t Curl_dos64_send(int sock, const void *buffer, size_t length);
++ssize_t Curl_dos64_recv(int sock, void *buffer, size_t length);
++ssize_t Curl_dos64_sendto(int sock, const void *buffer, size_t length,
++                          const struct sockaddr *to);
++ssize_t Curl_dos64_recvfrom(int sock, void *buffer, size_t length,
++                            struct sockaddr *from, socklen_t *fromlen);
++int Curl_dos64_getsockname(int sock, struct sockaddr *addr, socklen_t *length);
++int Curl_dos64_getpeername(int sock, struct sockaddr *addr, socklen_t *length);
++int Curl_dos64_nonblock(int sock, int nonblock);
++int Curl_dos64_poll(struct pollfd *fds, unsigned int count, int milliseconds);
++const char *Curl_dos64_strerror(int code);
++
++/* Files, as curl's curlx_ calls and <sys/stat.h> serve elsewhere. */
++struct curlx_dos64_stat {
++  long long st_size;
++  time_t st_mtime;
++  unsigned int st_mode;
++};
++
++#define S_IFMT  0170000
++#define S_IFCHR 0020000
++#define S_IFDIR 0040000
++#define S_IFREG 0100000
++#define S_ISDIR(m) (((m) & S_IFMT) == S_IFDIR)
++#define S_ISREG(m) (((m) & S_IFMT) == S_IFREG)
++#define S_IRUSR 0400
++#define S_IWUSR 0200
++#define S_IRGRP 0040
++#define S_IWGRP 0020
++#define S_IROTH 0004
++#define S_IWOTH 0002
++typedef unsigned int mode_t;
++
++/* open()'s flags: DOS64_OPEN_'s. */
++#define O_RDONLY DOS64_OPEN_READ
++#define O_WRONLY DOS64_OPEN_WRITE
++#define O_RDWR   DOS64_OPEN_READ_WRITE
++#define O_CREAT  DOS64_OPEN_CREATE
++#define O_TRUNC  DOS64_OPEN_TRUNCATE
++#define O_EXCL   DOS64_OPEN_EXCLUSIVE
++#define O_APPEND DOS64_OPEN_APPEND
++
++#define STDIN_FILENO  0
++#define STDOUT_FILENO 1
++#define STDERR_FILENO 2
++
++int curlx_dos64_open(const char *path, int flags, ...);
++int curlx_dos64_close(int handle);
++ssize_t curlx_dos64_read(int handle, void *buffer, size_t length);
++ssize_t curlx_dos64_write(int handle, const void *buffer, size_t length);
++long long curlx_dos64_lseek(int handle, long long offset, int whence);
++int curlx_dos64_truncate(int handle, long long length);
++int curlx_dos64_stat(const char *path, struct curlx_dos64_stat *buffer);
++int curlx_dos64_fstat(int handle, struct curlx_dos64_stat *buffer);
++int curlx_dos64_rename(const char *from, const char *to);
++int curlx_dos64_mkdir(const char *path);
++
++#endif /* HEADER_CURL_SETUP_DOS64_H */
+diff --git a/lib/socketpair.c b/lib/socketpair.c
+index af6d5f4..7ee84d9 100644
+--- a/lib/socketpair.c
++++ b/lib/socketpair.c
+@@ -81,6 +81,38 @@ static int wakeup_pipe(curl_socket_t socks[2], bool nonblocking)
+ #endif /* HAVE_PIPE2 */
+ }
+ 
++#elif defined(__DOS64__)
++
++/* One datagram socket that sends to itself. DOS64 has few TCP connections,
++   and a closed one stays taken for a while: a pair of them for every transfer
++   would run through them all. */
++static int wakeup_dos64(curl_socket_t socks[2], bool nonblocking)
++{
++  struct sockaddr_in in;
++  curl_socklen_t length = sizeof(in);
++  curl_socket_t sock = CURL_SOCKET(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
++
++  socks[0] = socks[1] = CURL_SOCKET_BAD;
++
++  if(sock == CURL_SOCKET_BAD)
++    return -1;
++
++  memset(&in, 0, sizeof(in));
++  in.sin_family = AF_INET;
++  in.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
++
++  if(sbind(sock, (struct sockaddr *)&in, sizeof(in)) ||
++     sgetsockname(sock, (struct sockaddr *)&in, &length) ||
++     sconnect(sock, (struct sockaddr *)&in, sizeof(in)) ||
++     (nonblocking && (curlx_nonblock(sock, TRUE) < 0))) {
++    sclose(sock);
++    return -1;
++  }
++
++  socks[0] = socks[1] = sock;
++  return 0;
++}
++
+ #elif defined(HAVE_SOCKETPAIR)  /* !USE_EVENTFD && !HAVE_PIPE */
+ 
+ #ifndef USE_UNIX_SOCKETS
+@@ -280,6 +312,8 @@ int Curl_wakeup_init(curl_socket_t socks[2], bool nonblocking)
+   return wakeup_eventfd(socks, nonblocking);
+ #elif defined(HAVE_PIPE)
+   return wakeup_pipe(socks, nonblocking);
++#elif defined(__DOS64__)
++  return wakeup_dos64(socks, nonblocking);
+ #elif defined(HAVE_SOCKETPAIR)
+   return wakeup_socketpair(socks, nonblocking);
+ #else
+@@ -353,7 +387,7 @@ CURLcode Curl_wakeup_consume(curl_socket_t socks[2], bool all)
+ 
+ void Curl_wakeup_destroy(curl_socket_t socks[2])
+ {
+-#ifndef USE_EVENTFD
++#if !defined(USE_EVENTFD) && !defined(__DOS64__) /* one descriptor, there */
+   if(socks[1] != CURL_SOCKET_BAD)
+     wakeup_close(socks[1]);
+ #endif
+diff --git a/lib/telnet.c b/lib/telnet.c
+index 479f3c5..a71e87c 100644
+--- a/lib/telnet.c
++++ b/lib/telnet.c
+@@ -1433,6 +1433,12 @@ static CURLcode telnet_do(struct Curl_easy *data, bool *done)
+   pfd[0].fd = sockfd;
+   pfd[0].events = POLLIN;
+ 
++#ifdef __DOS64__
++  /* DOS64 polls sockets only: the keyboard, or the file or the function
++     data comes from, is looked at in between. */
++  poll_cnt = 1;
++  interval_ms = 100;
++#else
+   if(data->set.is_fread_set) {
+     poll_cnt = 1;
+     interval_ms = 100; /* poll user-supplied read function */
+@@ -1449,6 +1455,7 @@ static CURLcode telnet_do(struct Curl_easy *data, bool *done)
+       keepon = FALSE;
+     }
+   }
++#endif /* __DOS64__ */
+ 
+   while(keepon) {
+     DEBUGF(infof(data, "telnet_do, poll %d fds", poll_cnt));
+@@ -1504,12 +1511,23 @@ static CURLcode telnet_do(struct Curl_easy *data, bool *done)
+       }
+ 
+       snread = 0;
++#ifdef __DOS64__
++      if(!data->set.is_fread_set) {
++        /* The console's input, once a key is pressed, a line at a time; a
++           file's, until its end. */
++        if(dos64_console_status())
++          snread = (ssize_t)dos64_read(0, buffer, sizeof(buffer));
++      }
++      else
++#else
+       if(poll_cnt == 2) {
+         if(pfd[1].revents & POLLIN) { /* read from in file */
+           snread = read(pfd[1].fd, buffer, sizeof(buffer));
+         }
+       }
+-      else {
++      else
++#endif
++      {
+         /* read from user-supplied method */
+         snread = (int)data->state.fread_func(buffer, 1, sizeof(buffer),
+                                              data->state.in);
+diff --git a/lib/tftp.c b/lib/tftp.c
+index c74633a..9231bdb 100644
+--- a/lib/tftp.c
++++ b/lib/tftp.c
+@@ -394,7 +394,7 @@ static CURLcode tftp_tx(struct tftp_conn *state, tftp_event_t event)
+         }
+         else {
+           /* Re-send the data packet */
+-          sbytes = sendto(state->sockfd, (void *)state->spacket.data,
++          sbytes = ssendto(state->sockfd, (void *)state->spacket.data,
+                           4 + (SEND_TYPE_ARG3)state->sbytes, SEND_4TH_ARG,
+                           (struct sockaddr *)&state->remote_addr,
+                           state->remote_addrlen);
+@@ -442,7 +442,7 @@ static CURLcode tftp_tx(struct tftp_conn *state, tftp_event_t event)
+       bufptr += cb;
+     } while(state->sbytes < state->blksize && cb);
+ 
+-    sbytes = sendto(state->sockfd, (void *)state->spacket.data,
++    sbytes = ssendto(state->sockfd, (void *)state->spacket.data,
+                     4 + (SEND_TYPE_ARG3)state->sbytes, SEND_4TH_ARG,
+                     (struct sockaddr *)&state->remote_addr,
+                     state->remote_addrlen);
+@@ -468,7 +468,7 @@ static CURLcode tftp_tx(struct tftp_conn *state, tftp_event_t event)
+     }
+     else {
+       /* Re-send the data packet */
+-      sbytes = sendto(state->sockfd, (void *)state->spacket.data,
++      sbytes = ssendto(state->sockfd, (void *)state->spacket.data,
+                       4 + (SEND_TYPE_ARG3)state->sbytes, SEND_4TH_ARG,
+                       (struct sockaddr *)&state->remote_addr,
+                       state->remote_addrlen);
+@@ -486,7 +486,7 @@ static CURLcode tftp_tx(struct tftp_conn *state, tftp_event_t event)
+     state->state = TFTP_STATE_FIN;
+     setpacketevent(&state->spacket, TFTP_EVENT_ERROR);
+     setpacketblock(&state->spacket, state->block);
+-    (void)sendto(state->sockfd, (void *)state->spacket.data, 4, SEND_4TH_ARG,
++    (void)ssendto(state->sockfd, (void *)state->spacket.data, 4, SEND_4TH_ARG,
+                  (struct sockaddr *)&state->remote_addr,
+                  state->remote_addrlen);
+     /* do not bother with the return code, but if the socket is still up we
+@@ -556,7 +556,7 @@ static CURLcode tftp_rx(struct tftp_conn *state, tftp_event_t event)
+     state->block = (unsigned short)rblock;
+     setpacketevent(&state->spacket, TFTP_EVENT_ACK);
+     setpacketblock(&state->spacket, state->block);
+-    sbytes = sendto(state->sockfd, (void *)state->spacket.data,
++    sbytes = ssendto(state->sockfd, (void *)state->spacket.data,
+                     4, SEND_4TH_ARG,
+                     (struct sockaddr *)&state->remote_addr,
+                     state->remote_addrlen);
+@@ -581,7 +581,7 @@ static CURLcode tftp_rx(struct tftp_conn *state, tftp_event_t event)
+     state->retries = 0;
+     setpacketevent(&state->spacket, TFTP_EVENT_ACK);
+     setpacketblock(&state->spacket, state->block);
+-    sbytes = sendto(state->sockfd, (void *)state->spacket.data,
++    sbytes = ssendto(state->sockfd, (void *)state->spacket.data,
+                     4, SEND_4TH_ARG,
+                     (struct sockaddr *)&state->remote_addr,
+                     state->remote_addrlen);
+@@ -607,7 +607,7 @@ static CURLcode tftp_rx(struct tftp_conn *state, tftp_event_t event)
+     }
+     else {
+       /* Resend the previous ACK */
+-      sbytes = sendto(state->sockfd, (void *)state->spacket.data,
++      sbytes = ssendto(state->sockfd, (void *)state->spacket.data,
+                       4, SEND_4TH_ARG,
+                       (struct sockaddr *)&state->remote_addr,
+                       state->remote_addrlen);
+@@ -621,7 +621,7 @@ static CURLcode tftp_rx(struct tftp_conn *state, tftp_event_t event)
+   case TFTP_EVENT_ERROR:
+     setpacketevent(&state->spacket, TFTP_EVENT_ERROR);
+     setpacketblock(&state->spacket, state->block);
+-    (void)sendto(state->sockfd, (void *)state->spacket.data,
++    (void)ssendto(state->sockfd, (void *)state->spacket.data,
+                  4, SEND_4TH_ARG,
+                  (struct sockaddr *)&state->remote_addr,
+                  state->remote_addrlen);
+@@ -756,7 +756,7 @@ static CURLcode tftp_send_first(struct tftp_conn *state,
+     if(!remote_addr)
+       return CURLE_FAILED_INIT;
+ 
+-    senddata = sendto(state->sockfd, (void *)state->spacket.data,
++    senddata = ssendto(state->sockfd, (void *)state->spacket.data,
+                       (SEND_TYPE_ARG3)sbytes, 0,
+                       CURL_SENDTO_ARG5(&remote_addr->curl_sa_addr),
+                       (curl_socklen_t)remote_addr->addrlen);
+@@ -988,7 +988,7 @@ static CURLcode tftp_connect(struct Curl_easy *data, bool *done)
+      * assume uses the same IP version and thus hopefully this works for both
+      * IPv4 and IPv6...
+      */
+-    int rc = bind(state->sockfd, (struct sockaddr *)&state->local_addr,
++    int rc = sbind(state->sockfd, (struct sockaddr *)&state->local_addr,
+                   (curl_socklen_t)remote_addr->addrlen);
+     if(rc) {
+       char buffer[STRERROR_LEN];
+@@ -1054,7 +1054,7 @@ static CURLcode tftp_receive_packet(struct Curl_easy *data,
+     state->packet_size : state->blksize + 4;
+ 
+   /* Receive the packet */
+-  state->rbytes = (int)recvfrom(state->sockfd,
++  state->rbytes = (int)srecvfrom(state->sockfd,
+                                 (void *)state->rpacket.data,
+                                 (RECV_TYPE_ARG3)recvsize,
+                                 0,
+diff --git a/lib/transfer.c b/lib/transfer.c
+index 5f4becd..4e68d5b 100644
+--- a/lib/transfer.c
++++ b/lib/transfer.c
+@@ -50,7 +50,7 @@
+ #include <unistd.h>
+ #endif
+ 
+-#ifndef HAVE_SOCKET
++#if !defined(HAVE_SOCKET) && !defined(__DOS64__)
+ #error "We cannot compile without socket() support"
+ #endif
+ 
+diff --git a/lib/url.c b/lib/url.c
+index 699bd5c..86ff9bd 100644
+--- a/lib/url.c
++++ b/lib/url.c
+@@ -54,7 +54,7 @@
+ #include <sys/un.h>
+ #endif
+ 
+-#ifndef HAVE_SOCKET
++#if !defined(HAVE_SOCKET) && !defined(__DOS64__)
+ #error "We cannot compile without socket() support"
+ #endif
+ 
+diff --git a/lib/urlapi.c b/lib/urlapi.c
+index a4a2d57..04778b7 100644
+--- a/lib/urlapi.c
++++ b/lib/urlapi.c
+@@ -1137,7 +1137,8 @@ UNITTEST CURLUcode parse_file(const char *url, size_t urllen, CURLU *u,
+     pathlen = urllen - (ptr - url);
+   }
+ 
+-#if !defined(_WIN32) && !defined(MSDOS) && !defined(__CYGWIN__)
++#if !defined(_WIN32) && !defined(MSDOS) && !defined(__CYGWIN__) && \
++  !defined(__DOS64__)
+   /* Do not allow Windows drive letters when not in Windows.
+    * This catches both "file:/c:" and "file:c:" */
+   if(('/' == path[0] && STARTS_WITH_URL_DRIVE_PREFIX(&path[1])) ||
+diff --git a/lib/vdns/hostip4.c b/lib/vdns/hostip4.c
+index 83896a8..4c10f5b 100644
+--- a/lib/vdns/hostip4.c
++++ b/lib/vdns/hostip4.c
+@@ -100,6 +100,27 @@ struct Curl_addrinfo *Curl_sync_getaddrinfo(struct Curl_easy *data,
+ struct Curl_addrinfo *Curl_ipv4_resolve_r(const char *hostname,
+                                           uint16_t port)
+ {
++#ifdef __DOS64__
++  /* DOS64 asks DNS, or reads a dotted address. */
++  uint32_t addresses[16];
++  int64_t found = dos64_net_resolve(hostname, addresses,
++                                    CURL_ARRAYSIZE(addresses));
++  struct Curl_addrinfo *first = NULL, **last = &first;
++  int64_t i;
++
++  for(i = 0; i < found; i++) {
++    char dotted[16];
++
++    curl_msnprintf(dotted, sizeof(dotted), "%u.%u.%u.%u",
++                   addresses[i] >> 24, (addresses[i] >> 16) & 255,
++                   (addresses[i] >> 8) & 255, addresses[i] & 255);
++    if(Curl_str2addr(dotted, port, last))
++      break;
++    last = &(*last)->ai_next;
++  }
++
++  return first;
++#else
+ #if !(defined(HAVE_GETADDRINFO) && defined(HAVE_GETADDRINFO_THREADSAFE)) && \
+   defined(HAVE_GETHOSTBYNAME_R_3)
+   int res;
+@@ -279,5 +300,6 @@ struct Curl_addrinfo *Curl_ipv4_resolve_r(const char *hostname,
+ #endif
+ 
+   return ai;
++#endif /* __DOS64__ */
+ }
+ #endif /* CURLRES_IPV4 && !USE_RESOLV_ARES && !CURLRES_AMIGA */
+diff --git a/lib/vtls/mbedtls.c b/lib/vtls/mbedtls.c
+index b91c546..fc1028e 100644
+--- a/lib/vtls/mbedtls.c
++++ b/lib/vtls/mbedtls.c
+@@ -67,6 +67,109 @@
+ #include "vtls/x509asn1.h"
+ #include "connect.h" /* for the connect timeout */
+ #include "curlx/strdup.h"
++#include "curlx/win32-fopen.h"
++
++#ifdef __DOS64__
++/* DOS64's root certificates and the ones the user accepted (libdos64tls). */
++#include <dos64/tls.h>
++#include <mbedtls/sha256.h>
++
++/*
++ * DOS64's mbedTLS has no file system: the files are read here, and parsed from
++ * memory, PEM with its terminating zero counted.
++ */
++static unsigned char *dos64_read_file(const char *name, size_t *length)
++{
++  FILE *file = curlx_fopen(name, "rb");
++  unsigned char *text = NULL;
++  long size;
++
++  if(!file)
++    return NULL;
++
++  if(!fseek(file, 0, SEEK_END) && ((size = ftell(file)) >= 0) &&
++     (size < 16 * 1024 * 1024) && !fseek(file, 0, SEEK_SET)) {
++    text = curlx_malloc((size_t)size + 1);
++    if(text) {
++      *length = fread(text, 1, (size_t)size, file);
++      text[*length] = 0;
++      (*length)++;
++    }
++  }
++
++  curlx_fclose(file);
++  return text;
++}
++
++static int dos64_crt_parse_file(mbedtls_x509_crt *crt, const char *name)
++{
++  size_t length;
++  unsigned char *text = dos64_read_file(name, &length);
++  int ret;
++
++  if(!text)
++    return MBEDTLS_ERR_X509_FILE_IO_ERROR;
++
++  /* A DER certificate has no zero of its own to count. */
++  ret = mbedtls_x509_crt_parse(crt, text,
++                               strstr((char *)text, "-----BEGIN") ?
++                               length : length - 1);
++  curlx_free(text);
++  return ret;
++}
++
++#ifdef MBEDTLS_X509_CRL_PARSE_C
++static int dos64_crl_parse_file(mbedtls_x509_crl *crl, const char *name)
++{
++  size_t length;
++  unsigned char *text = dos64_read_file(name, &length);
++  int ret;
++
++  if(!text)
++    return MBEDTLS_ERR_X509_FILE_IO_ERROR;
++
++  ret = mbedtls_x509_crl_parse(crl, text,
++                               strstr((char *)text, "-----BEGIN") ?
++                               length : length - 1);
++  curlx_free(text);
++  return ret;
++}
++#endif
++
++static int dos64_pk_parse_keyfile(mbedtls_pk_context *pk, const char *name,
++                                  const char *password,
++                                  int (*random)(void *, unsigned char *,
++                                                size_t),
++                                  void *random_context)
++{
++  size_t length;
++  unsigned char *text = dos64_read_file(name, &length);
++  int ret;
++
++  if(!text)
++    return MBEDTLS_ERR_PK_FILE_IO_ERROR;
++
++  ret = mbedtls_pk_parse_key(pk, text,
++                             strstr((char *)text, "-----BEGIN") ?
++                             length : length - 1,
++                             (const unsigned char *)password,
++                             password ? strlen(password) : 0,
++                             random, random_context);
++  curlx_free(text);
++  return ret;
++}
++
++#define mbedtls_x509_crt_parse_file dos64_crt_parse_file
++#define mbedtls_x509_crl_parse_file dos64_crl_parse_file
++#define mbedtls_pk_parse_keyfile    dos64_pk_parse_keyfile
++
++static void dos64_add_root(void *context, const unsigned char *pem,
++                           size_t length)
++{
++  /* A certificate mbedTLS does not take leaves the others. */
++  (void)mbedtls_x509_crt_parse(context, pem, length);
++}
++#endif /* __DOS64__ */
+ 
+ /* ALPN for http2 */
+ #if defined(USE_HTTP2) && defined(MBEDTLS_SSL_ALPN)
+@@ -544,7 +647,7 @@ static CURLcode mbed_load_cacert(struct Curl_cfilter *cf,
+   }
+ 
+   if(ssl_cafile && verifypeer) {
+-#ifdef MBEDTLS_FS_IO
++#if defined(MBEDTLS_FS_IO) || defined(__DOS64__)
+     ret = mbedtls_x509_crt_parse_file(&backend->cacert, ssl_cafile);
+ 
+     if(ret < 0) {
+@@ -559,6 +662,15 @@ static CURLcode mbed_load_cacert(struct Curl_cfilter *cf,
+ #endif
+   }
+ 
++#ifdef __DOS64__
++  /* Without certificates of the program's own, DOS64's. */
++  if(verifypeer && !ssl_cafile && !ca_info_blob && !ssl_capath &&
++     (dos64_tls_roots(dos64_add_root, &backend->cacert) < 1)) {
++    failf(data, "mbedTLS: no root certificates in %s", dos64_tls_ca_file());
++    return CURLE_SSL_CACERT_BADFILE;
++  }
++#endif
++
+   if(ssl_capath) {
+ #ifdef MBEDTLS_FS_IO
+     ret = mbedtls_x509_crt_parse_path(&backend->cacert, ssl_capath);
+@@ -598,7 +710,7 @@ static CURLcode mbed_load_clicert(struct Curl_cfilter *cf,
+   mbedtls_x509_crt_init(&backend->clicert);
+ 
+   if(ssl_cert) {
+-#ifdef MBEDTLS_FS_IO
++#if defined(MBEDTLS_FS_IO) || defined(__DOS64__)
+     ret = mbedtls_x509_crt_parse_file(&backend->clicert, ssl_cert);
+ 
+     if(ret) {
+@@ -673,7 +785,7 @@ static CURLcode mbed_load_privkey(struct Curl_cfilter *cf,
+ 
+   if(conn_config->key || conn_config->key_blob) {
+     if(conn_config->key) {
+-#ifdef MBEDTLS_FS_IO
++#if defined(MBEDTLS_FS_IO) || defined(__DOS64__)
+ #if MBEDTLS_VERSION_NUMBER >= 0x04000000
+       ret = mbedtls_pk_parse_keyfile(&backend->pk, conn_config->key,
+                                      conn_config->key_passwd);
+@@ -774,7 +886,7 @@ static CURLcode mbed_load_crl(struct Curl_cfilter *cf,
+ 
+   if(ssl_crlfile) {
+     char errorbuf[128];
+-#ifdef MBEDTLS_FS_IO
++#if defined(MBEDTLS_FS_IO) || defined(__DOS64__)
+     int ret = mbedtls_x509_crl_parse_file(&backend->crl, ssl_crlfile);
+ 
+     if(ret) {
+@@ -884,7 +996,13 @@ static CURLcode mbed_configure_ssl(struct Curl_cfilter *cf,
+    * disabled we clear the corresponding error flags in the verify callback
+    * function. That is also where we log verification errors. */
+   mbedtls_ssl_conf_verify(&backend->config, mbed_verify_cb, cf);
++#ifdef __DOS64__
++  /* A certificate the user accepted passes: looked at after the handshake,
++     before any data goes. */
++  mbedtls_ssl_conf_authmode(&backend->config, MBEDTLS_SSL_VERIFY_OPTIONAL);
++#else
+   mbedtls_ssl_conf_authmode(&backend->config, MBEDTLS_SSL_VERIFY_REQUIRED);
++#endif
+ 
+   mbedtls_ssl_init(&backend->ssl);
+   backend->initialized = TRUE;
+@@ -1110,6 +1228,22 @@ static CURLcode mbed_connect_step2(struct Curl_cfilter *cf,
+     return CURLE_SSL_CONNECT_ERROR;
+   }
+ 
++#ifdef __DOS64__
++  if(mbedtls_ssl_get_verify_result(&backend->ssl)) {
++    const mbedtls_x509_crt *cert = mbedtls_ssl_get_peer_cert(&backend->ssl);
++    uint8_t fingerprint[32];
++
++    if(!cert ||
++       mbedtls_sha256(cert->raw.p, cert->raw.len, fingerprint, 0) ||
++       !dos64_tls_accepted(connssl->peer.origin->hostname,
++                           connssl->peer.origin->port, fingerprint)) {
++      failf(data, "peer certificate could not be verified");
++      return CURLE_PEER_FAILED_VERIFICATION;
++    }
++    infof(data, "mbedTLS: certificate accepted by the user");
++  }
++#endif
++
+   {
+     char cipher_str[64];
+     uint16_t cipher_id;
+diff --git a/src/Makefile.inc b/src/Makefile.inc
+index 45ee6a3..8c7b2d6 100644
+--- a/src/Makefile.inc
++++ b/src/Makefile.inc
+@@ -34,6 +34,7 @@
+ # the official API, but we reuse the code here to avoid duplication.
+ CURLX_CFILES = \
+   ../lib/curlx/base64.c \
++  ../lib/curlx/dos64file.c \
+   ../lib/curlx/basename.c \
+   ../lib/curlx/dynbuf.c \
+   ../lib/curlx/win32-fopen.c \
+diff --git a/src/terminal.c b/src/terminal.c
+index 2e28d92..8c67a4f 100644
+--- a/src/terminal.c
++++ b/src/terminal.c
+@@ -54,7 +54,13 @@ unsigned int get_terminal_columns(void)
+   if(!width) {
+     int cols = 0;
+ 
+-#ifdef TIOCGSIZE
++#ifdef __DOS64__
++    /* The text mode's columns, when standard error is the console. */
++    dos64_video_mode mode;
++
++    if((dos64_is_console(2) > 0) && (dos64_video_get_mode(&mode) >= 0))
++      cols = mode.columns - 1;
++#elif defined(TIOCGSIZE)
+     struct ttysize ts;
+     if(!ioctl(STDIN_FILENO, TIOCGSIZE, &ts))
+       cols = ts.ts_cols;
+diff --git a/src/tool_cb_hdr.c b/src/tool_cb_hdr.c
+index 53c36a7..db8424a 100644
+--- a/src/tool_cb_hdr.c
++++ b/src/tool_cb_hdr.c
+@@ -202,7 +202,7 @@ static char *parse_filename(const char *ptr, size_t len, char stop)
+   if(copy != p)
+     memmove(copy, p, strlen(p) + 1);
+ 
+-#if defined(_WIN32) || defined(MSDOS)
++#if defined(_WIN32) || defined(MSDOS) || defined(__DOS64__)
+   {
+     char *sanitized;
+     SANITIZEcode sc = sanitize_file_name(&sanitized, copy, 0);
+diff --git a/src/tool_cb_rea.c b/src/tool_cb_rea.c
+index b052fb0..aa83f00 100644
+--- a/src/tool_cb_rea.c
++++ b/src/tool_cb_rea.c
+@@ -43,7 +43,19 @@
+    makes it not work with select() or poll() on Windows. */
+ static int waitfd(int waitms, int fd)
+ {
+-#ifdef HAVE_POLL
++#ifdef __DOS64__
++  /* Only the console makes a program wait: a file's data is there. */
++  int64_t end = dos64_ticks() + waitms;
++
++  if(dos64_is_console(fd) <= 0)
++    return 1;
++  while(!dos64_console_status()) {
++    if(dos64_ticks() >= end)
++      return 0;
++    (void)dos64_sleep(1);
++  }
++  return 1;
++#elif defined(HAVE_POLL)
+   struct pollfd set;
+ 
+   set.fd = fd;
+@@ -139,7 +151,7 @@ size_t tool_read_cb(char *buffer, size_t sz, size_t nmemb, void *userdata)
+   else
+ #endif /* _WIN32 */
+   {
+-    rc = read(per->infd, buffer, sz * nmemb);
++    rc = curlx_read(per->infd, buffer, sz * nmemb);
+     if(rc < 0) {
+       if(errno == EAGAIN) {
+         errno = 0;
+diff --git a/src/tool_cb_wrt.c b/src/tool_cb_wrt.c
+index 7f07db0..571ca50 100644
+--- a/src/tool_cb_wrt.c
++++ b/src/tool_cb_wrt.c
+@@ -44,7 +44,7 @@ static bool clobber_name(struct dynbuf *fbuf, const char *fname,
+   const char *slash = strrchr(fname, '/');
+   const char *base = fname;
+   const char *dot;
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+   const char *bslash = strrchr(fname, '\\');
+   /* use the one furthest away */
+   if(bslash && (!slash || (bslash > slash)))
+diff --git a/src/tool_dirhie.c b/src/tool_dirhie.c
+index d4b8947..bf5a489 100644
+--- a/src/tool_dirhie.c
++++ b/src/tool_dirhie.c
+@@ -90,7 +90,7 @@ static void show_dir_errno(const char *name)
+  *  should create all the dir* automagically
+  */
+ 
+-#if defined(_WIN32) || defined(__DJGPP__)
++#if defined(_WIN32) || defined(__DJGPP__) || defined(__DOS64__)
+ /* systems that may use either or when specifying a path */
+ #define PATH_DELIMITERS "\\/"
+ #else
+@@ -114,7 +114,7 @@ CURLcode create_dir_hierarchy(const char *outfile)
+     if(!outfile[len + seplen])
+       break;
+ 
+-#if defined(_WIN32) || defined(MSDOS)
++#if defined(_WIN32) || defined(MSDOS) || defined(__DOS64__)
+     if(!curlx_dyn_len(&dirbuf)) {
+       /* Skip creating a standalone Windows/MS-DOS drive letter 'X:', e.g.
+          if outfile is X:\foo\bar\filename. Do create drive-relative
+diff --git a/src/tool_doswin.c b/src/tool_doswin.c
+index 5d55574..c5e5070 100644
+--- a/src/tool_doswin.c
++++ b/src/tool_doswin.c
+@@ -23,7 +23,7 @@
+  ***************************************************************************/
+ #include "tool_setup.h"
+ 
+-#if defined(_WIN32) || defined(MSDOS)
++#if defined(_WIN32) || defined(MSDOS) || defined(__DOS64__)
+ 
+ #include "curlx/basename.h" /* for curlx_basename() */
+ #include "curlx/version_win32.h" /* for curlx_verify_windows_version() */
+diff --git a/src/tool_doswin.h b/src/tool_doswin.h
+index c0a979b..6f0062d 100644
+--- a/src/tool_doswin.h
++++ b/src/tool_doswin.h
+@@ -25,7 +25,7 @@
+  ***************************************************************************/
+ #include "tool_setup.h"
+ 
+-#if defined(_WIN32) || defined(MSDOS)
++#if defined(_WIN32) || defined(MSDOS) || defined(__DOS64__)
+ 
+ #define SANITIZE_ALLOW_PATH     (1 << 1) /* Allow path separators and colons */
+ #define SANITIZE_ALLOW_RESERVED (1 << 2) /* Allow reserved device names */
+diff --git a/src/tool_filetime.c b/src/tool_filetime.c
+index 0b6cd7b..62013cc 100644
+--- a/src/tool_filetime.c
++++ b/src/tool_filetime.c
+@@ -82,7 +82,8 @@ int getfiletime(const char *filename, curl_off_t *stamp)
+   return rc;
+ }
+ 
+-#if defined(HAVE_UTIME) || defined(HAVE_UTIMES) || defined(_WIN32)
++#if defined(HAVE_UTIME) || defined(HAVE_UTIMES) || defined(_WIN32) || \
++  defined(__DOS64__)
+ void setfiletime(curl_off_t filetime, const char *filename)
+ {
+ /* Windows utime() may attempt to adjust the Unix GMT file time by a daylight
+@@ -125,6 +126,28 @@ void setfiletime(curl_off_t filetime, const char *filename)
+           filetime, GetLastError());
+   }
+ 
++#elif defined(__DOS64__)
++  /* DOS keeps local times, from 1980. */
++  time_t seconds = (time_t)filetime;
++  struct tm when;
++  dos64_time modified;
++
++  if(!localtime_r(&seconds, &when) || (when.tm_year < 80)) {
++    warnf("Failed to set filetime %" CURL_FORMAT_CURL_OFF_T
++          " on '%s': DOS64 has no such date", filetime, filename);
++    return;
++  }
++  memset(&modified, 0, sizeof(modified));
++  modified.year = (uint16_t)(when.tm_year + 1900);
++  modified.month = (uint8_t)(when.tm_mon + 1);
++  modified.day = (uint8_t)when.tm_mday;
++  modified.hour = (uint8_t)when.tm_hour;
++  modified.minute = (uint8_t)when.tm_min;
++  modified.second = (uint8_t)when.tm_sec;
++  if(dos64_set_times(filename, NULL, &modified, NULL) < 0)
++    warnf("Failed to set filetime %" CURL_FORMAT_CURL_OFF_T " on '%s'",
++          filetime, filename);
++
+ #elif defined(HAVE_UTIMES)
+   struct timeval times[2];
+   times[0].tv_sec = times[1].tv_sec = (time_t)filetime;
+diff --git a/src/tool_filetime.h b/src/tool_filetime.h
+index d282420..fd42369 100644
+--- a/src/tool_filetime.h
++++ b/src/tool_filetime.h
+@@ -28,7 +28,7 @@
+ int getfiletime(const char *filename, curl_off_t *stamp);
+ 
+ #if defined(HAVE_UTIME) || defined(HAVE_UTIMES) || \
+-  (defined(_WIN32) && (SIZEOF_CURL_OFF_T >= 8))
++  (defined(_WIN32) && (SIZEOF_CURL_OFF_T >= 8)) || defined(__DOS64__)
+ void setfiletime(curl_off_t filetime, const char *filename);
+ #else
+ #define setfiletime(a, b) tool_nop_stmt
+diff --git a/src/tool_formparse.c b/src/tool_formparse.c
+index 0366080..4b453dd 100644
+--- a/src/tool_formparse.c
++++ b/src/tool_formparse.c
+@@ -117,7 +117,7 @@ static struct tool_mime *tool_mime_new_filedata(struct tool_mime *parent,
+     }
+   }
+   else {        /* Standard input. */
+-    int fd = fileno(stdin);
++    int fd = curlx_fileno(stdin);
+     char *data = NULL;
+     curl_off_t size;
+     curl_off_t origin;
+diff --git a/src/tool_getparam.c b/src/tool_getparam.c
+index 8a59cff..3b5096c 100644
+--- a/src/tool_getparam.c
++++ b/src/tool_getparam.c
+@@ -459,7 +459,7 @@ UNITTEST ParameterError parse_cert_parameter(const char *cert_parameter,
+          needs to work. In order not to break compatibility, we still use : as
+          separator, but we try to detect when it is used for a filename! On
+          Windows. */
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+       if((param_place == &cert_parameter[1]) &&
+          (cert_parameter[2] == '\\' || cert_parameter[2] == '/') &&
+          ISALPHA(cert_parameter[0])) {
+diff --git a/src/tool_getpass.c b/src/tool_getpass.c
+index e90c257..0cdac9e 100644
+--- a/src/tool_getpass.c
++++ b/src/tool_getpass.c
+@@ -85,6 +85,36 @@ char *getpass_r(const char *prompt, char *buffer, size_t buflen)
+ #define DONE
+ #endif /* __VMS */
+ 
++#ifdef __DOS64__
++#define DONE
++
++char *getpass_r(const char *prompt, char *buffer, size_t buflen)
++{
++  size_t length = 0;
++
++  fputs(prompt, tool_stderr);
++  fflush(tool_stderr);
++  for(;;) {
++    /* A key, which the console does not show. */
++    int key = (int)(dos64_console_read(0) & 0xff);
++
++    if((key == '\r') || (key == '\n'))
++      break;
++    if(!key)
++      (void)dos64_console_read(0); /* an extended key's scan code */
++    else if(key == '\b') {
++      if(length)
++        length--;
++    }
++    else if((key >= ' ') && (length + 1 < buflen))
++      buffer[length++] = (char)key;
++  }
++  buffer[length] = '\0';
++  fputs("\n", tool_stderr);
++  return buffer;
++}
++#endif /* __DOS64__ */
++
+ #ifdef _WIN32
+ char *getpass_r(const char *prompt, char *buffer, size_t buflen)
+ {
+diff --git a/src/tool_operate.c b/src/tool_operate.c
+index 7ab315c..c3f7ab5 100644
+--- a/src/tool_operate.c
++++ b/src/tool_operate.c
+@@ -576,7 +576,7 @@ static CURLcode retrycheck(struct OperationConfig *config,
+ 
+       /* The output can be a named pipe or a character device etc that
+          cannot be truncated. Only truncate regular files. */
+-      if(!curlx_fstat(fileno(outs->stream), &fileinfo) &&
++      if(!curlx_fstat(curlx_fileno(outs->stream), &fileinfo) &&
+          S_ISREG(fileinfo.st_mode)) {
+         int rc;
+         /* We have written data to an output file, we truncate file */
+@@ -588,7 +588,7 @@ static CURLcode retrycheck(struct OperationConfig *config,
+ #ifdef DEBUGBUILD
+            getenv("CURL_DBG_TRUNCATE_FAIL") ||
+ #endif
+-           toolx_ftruncate(fileno(outs->stream), outs->init)) {
++           toolx_ftruncate(curlx_fileno(outs->stream), outs->init)) {
+           /* when truncate fails, we cannot append as then we
+              create something strange, bail out */
+           errorf("Failed to truncate file");
+@@ -663,7 +663,7 @@ static CURLcode post_output_handling(struct per_transfer *per,
+ 
+   /* Set file extended attributes */
+   if(!result && config->xattr && outs->fopened && outs->stream) {
+-    rc = fwrite_xattr(curl, per->url, fileno(outs->stream), outs->filename);
++    rc = fwrite_xattr(curl, per->url, curlx_fileno(outs->stream), outs->filename);
+     if(rc) {
+       char errbuf[STRERROR_LEN];
+       warnf("Error setting extended attributes on '%s': %s", outs->filename,
+@@ -720,7 +720,7 @@ static CURLcode post_close_output(struct per_transfer *per,
+     if(result && config->rm_partial) {
+       curlx_struct_stat st;
+       if(!curlx_stat(outs->filename, &st) && S_ISREG(st.st_mode)) {
+-        if(!unlink(outs->filename))
++        if(!remove(outs->filename))
+           notef("Removed output file: %s", outs->filename);
+         else
+           warnf("Failed removing: %s", outs->filename);
+@@ -750,7 +750,7 @@ static CURLcode post_etag_save(struct per_transfer *per)
+ 
+     if(etag_save->regular_file) {
+       curlx_struct_stat file;
+-      int fd = fileno(etag_save->stream);
++      int fd = curlx_fileno(etag_save->stream);
+ 
+       /* Truncate regular files to avoid stale etag content */
+       if((fd != -1) &&
+@@ -1275,11 +1275,13 @@ static void check_stdin_upload(struct OperationConfig *config,
+     else
+       per->infd = (int)f;
+ #endif
++#ifndef __DOS64__ /* DOS64 reads files and the console waiting */
+     if(curlx_nonblock((curl_socket_t)per->infd, TRUE) < 0) {
+       char errbuf[STRERROR_LEN];
+       warnf("fcntl failed on fd=%d: %s", per->infd,
+             curlx_strerror(errno, errbuf, sizeof(errbuf)));
+     }
++#endif
+   }
+ }
+ 
+@@ -1412,7 +1414,7 @@ static bool stream_isatty(FILE *stream)
+   if(getenv("CURL_ISATTY"))
+     return TRUE;
+ #endif
+-  return !!isatty(fileno(stream));
++  return !!curlx_isatty(curlx_fileno(stream));
+ }
+ 
+ /* create a transfer */
+diff --git a/src/tool_operhlp.c b/src/tool_operhlp.c
+index 91c116f..f9969ea 100644
+--- a/src/tool_operhlp.c
++++ b/src/tool_operhlp.c
+@@ -226,7 +226,7 @@ CURLcode get_url_file_name(char **filename, const char *url, SANITIZEcode *sc)
+       if(!*filename)
+         return CURLE_OUT_OF_MEMORY;
+ 
+-#if defined(_WIN32) || defined(MSDOS)
++#if defined(_WIN32) || defined(MSDOS) || defined(__DOS64__)
+       {
+         char *sanitized;
+         *sc = sanitize_file_name(&sanitized, *filename, 0);
+diff --git a/src/tool_setup.h b/src/tool_setup.h
+index 7556e6c..d85c4d9 100644
+--- a/src/tool_setup.h
++++ b/src/tool_setup.h
+@@ -96,7 +96,9 @@ extern FILE *tool_stderr;
+ extern bool tool_term_has_bold;
+ #endif
+ 
+-#if defined(_WIN32) && !defined(__MINGW32__)
++#ifdef __DOS64__
++#define toolx_ftruncate(f, o) curlx_dos64_truncate(f, o)
++#elif defined(_WIN32) && !defined(__MINGW32__)
+ int toolx_ftruncate_win32(int fd, curl_off_t where);
+ #define toolx_ftruncate toolx_ftruncate_win32
+ #elif defined(__DJGPP__)
+diff --git a/src/tool_stderr.c b/src/tool_stderr.c
+index b4dbdd6..57b9964 100644
+--- a/src/tool_stderr.c
++++ b/src/tool_stderr.c
+@@ -58,12 +58,21 @@ void tool_set_stderr_file(const char *filename)
+   /* freopen the actual stderr (stdio.h stderr) instead of tool_stderr since
+      the latter may be set to stdout. */
+   /* !checksrc! disable STDERR 1 */
++#ifdef __DOS64__
++  /* LLVM libc has no freopen(): the tool writes to a stream of its own. */
++  fp = curlx_fopen(filename, FOPEN_WRITETEXT);
++#else
+   fp = curlx_freopen(filename, FOPEN_WRITETEXT, stderr);
++#endif
+   if(!fp) {
+     /* stderr may have been closed by freopen. there is nothing to be done. */
+     DEBUGASSERT(0);
+     return;
+   }
++#ifdef __DOS64__
++  tool_stderr = fp;
++#else
+   /* !checksrc! disable STDERR 1 */
+   tool_stderr = stderr;
++#endif
+ }
+diff --git a/src/tool_urlglob.c b/src/tool_urlglob.c
+index ddc65b7..49b7f0e 100644
+--- a/src/tool_urlglob.c
++++ b/src/tool_urlglob.c
+@@ -801,7 +801,7 @@ CURLcode glob_match_url(char **output, const char *filename,
+   if(curlx_dyn_addn(&dyn, "", 0))
+     return CURLE_OUT_OF_MEMORY;
+ 
+-#if defined(_WIN32) || defined(MSDOS)
++#if defined(_WIN32) || defined(MSDOS) || defined(__DOS64__)
+   {
+     char *sanitized;
+     *sc = sanitize_file_name(&sanitized, curlx_dyn_ptr(&dyn),

@@ -141,6 +141,8 @@ PKG does, and records so that PKG can upgrade and remove them:
   TINYGL         TinyGL, a subset of OpenGL drawn by the processor, in \DEV.
   BOX2D          Box2D, physics in two dimensions for games, in \DEV.
   LIBNGHTTP2     nghttp2, HTTP/2, in \DEV.
+  LIBCURL        libcurl, transfers by URL, in \DEV, with LIBNGHTTP2
+                 and BROTLI.
   SQLITE         SQLite's shell, SQLITE3, in \APPS\BIN, which is added to
                  the PATH in AUTOEXEC.BAT.
   FLAC           FLAC's programs for .flac files, FLAC and METAFLAC, in

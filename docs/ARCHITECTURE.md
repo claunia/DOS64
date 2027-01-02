@@ -16350,3 +16350,14 @@ DOS64 has 16 TCP connection slots, and a connection its program closed keeps its
 that made more than that in ten seconds was refused the next. When no slot is free, a new connection takes the one that
 has waited longest in TIME-WAIT after its program closed it, as other systems let go of TIME-WAIT connections when they
 run short. A connection its program still holds keeps its slot.
+
+### D589: libcurl is ported to DOS64's sockets and files, in a package of its own
+
+The package `LIBCURL` is libcurl 8.24.0, with DOS64's mbedTLS and certificates, zlib, Zstandard, Brotli and nghttp2. Its
+DOS64 code calls libdos64 beside curl's BSD and Winsock code, through curl's own names for its calls, as every port
+does (D109). Its certificates are DOS64's (D151, D152): curl keeps its own TLS, so it takes the roots from
+`dos64_tls_roots()` and the user's acceptances from `dos64_tls_accepted()`. Waits are `dos64_poll()` in short turns, as
+DOS64's threads take turns; there is no `select()`, so `curl_multi_fdset()` is left out. The wakeup of a multi handle is
+one UDP socket that sends to itself, not a TCP pair, which would take connection slots for every transfer. It is
+IPv4 alone, with no Unix sockets, SSH, LDAP, IDN or public suffix list. `Options.cmake` holds what the library and
+`CURL.EXE` are built with.

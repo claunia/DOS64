@@ -269,6 +269,10 @@ HEIC and AVIF ones, with `HEIF-ENC.EXE`, `HEIF-DEC.EXE` and its other programs. 
 |`\DEV`
 |nghttp2, the SDK's library for HTTP/2.
 
+|LIBCURL
+|`\DEV`
+|libcurl, the SDK's library for transfers by URL.
+
 |SQLITE
 |`\APPS\BIN`
 |SQLite's shell, `SQLITE3`, which creates, queries and changes SQL databases in files. It is a program of its own, not

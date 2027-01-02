@@ -61,7 +61,7 @@ libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cj
     sdl3 sdl2_image sdl3_image
     sdl2_mixer sdl3_mixer sdl2_ttf sdl3_ttf
     sdl2_net sdl3_net physfs tinygl box2d
-    libnghttp2)
+    libnghttp2 libcurl)
 selected=()
 
 for argument in "$@"; do
@@ -240,6 +240,8 @@ want box2d && cmake+=('find_package(box2d CONFIG REQUIRED)' 'add_executable(b2 b
     'target_link_libraries(b2 box2d::box2d)')
 want libnghttp2 && cmake+=('find_package(nghttp2 CONFIG REQUIRED)' 'add_executable(ng nghttp2test.c)'
     'target_link_libraries(ng nghttp2::nghttp2_static)')
+want libcurl && cmake+=('find_package(CURL CONFIG REQUIRED)' 'add_executable(ct curltest.c)'
+    'target_link_libraries(ct CURL::libcurl)')
 want fluidsynth && cmake+=('find_package(FluidSynth CONFIG REQUIRED)' 'add_executable(fs fluidsynthtest.c)'
     'target_link_libraries(fs FluidSynth::libfluidsynth)')
 want libmt32emu && cmake+=('find_package(MT32Emu CONFIG REQUIRED)' 'add_executable(mt mt32test.c)'
@@ -484,21 +486,40 @@ want sdl3_mixer && host+=('C:\TESTS\SDL3MIX C:\BZ\MIX C:\BZ\T.SF2 > AUX') &&
         'M3 C:\BZ\MIX C:\BZ\T.SF2 > AUX') && built+=('B\S3M C:\BZ\MIX C:\BZ\T.SF2 > AUX')
 # SDL_net's tests talk to a peer on the host, and listen on port 7000, which QEMU forwards from the host.
 nic=()
+forwards=
+peers=()
+trap '[ "${#peers[@]}" = 0 ] || kill "${peers[@]}" 2>/dev/null' EXIT
+
+# Waits for the peer started last to write its ports to $1.
+peer_started() {
+    peers+=("$!")
+
+    for _ in $(seq 100); do
+        [ -s "$1" ] && break
+        sleep 0.1
+    done
+}
+
 if want sdl2_net || want sdl3_net; then
     rm -f "$state/$name-peer"
     python3 -I "$root/tests/lemu/sdk-libraries/sdl2-net-peer.py" "$state/$name-peer" &
-    peer=$!
-    trap 'kill "$peer" 2>/dev/null' EXIT
-
-    for _ in $(seq 100); do
-        [ -s "$state/$name-peer" ] && break
-        sleep 0.1
-    done
-
+    peer_started "$state/$name-peer"
     read -r peer_udp peer_tcp forwarded <"$state/$name-peer" || exit 1
-    nic=(-nic "user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:$forwarded-:7000")
+    forwards+=",hostfwd=tcp:127.0.0.1:$forwarded-:7000"
     net_args="10.0.2.2 $peer_udp $peer_tcp 7000"
 fi
+
+# libcurl's test talks to HTTP, HTTPS and FTP servers on the host, whose FTP connects to port 7001 in active mode.
+if want libcurl; then
+    rm -f "$state/$name-curl"
+    node "$root/tests/lemu/sdk-libraries/curl-peer.js" "$state/$name-curl" "$state/$name-certs" &
+    peer_started "$state/$name-curl"
+    read -r curl_http curl_https curl_ftp curl_fingerprint curl_forwarded <"$state/$name-curl" || exit 1
+    forwards+=",hostfwd=tcp:127.0.0.1:$curl_forwarded-:7001"
+    curl_args="10.0.2.2 $curl_http $curl_https $curl_ftp C:\\BZ\\CA.PEM $curl_fingerprint 10.0.2.15 7001"
+fi
+
+[ -z "$forwards" ] || nic=(-nic "user,model=virtio-net-pci$forwards")
 want sdl2_net && host+=("C:\\TESTS\\SDL2NET $net_args > AUX") &&
     clang+=('CLANG -o SN.EXE SDL2NETTEST.C -lSDL2_net -lSDL2 -lm >& AUX' "SN $net_args > AUX") &&
     built+=("B\\SN $net_args > AUX")
@@ -506,6 +527,9 @@ want sdl3_net && host+=("C:\\TESTS\\SDL3NET $net_args > AUX" 'C:\DEV\BIN\GET-LOC
     'C:\DEV\BIN\RESOLVE-HOSTNAMES 10.0.2.2 >& AUX') &&
     clang+=('CLANG -o N3.EXE SDL3NETTEST.C -lSDL3_net -lSDL3 -lm >& AUX' "N3 $net_args > AUX") &&
     built+=("B\\S3N $net_args > AUX")
+want libcurl && host+=("C:\\TESTS\\CURLTEST $curl_args > AUX") &&
+    clang+=('CALL CLANG -o CT.EXE CURLTEST.C -lcurl -lnghttp2 -ldos64tls -lmbedtls -lmbedx509 -lmbedcrypto -lzstd -lbrotlidec -lbrotlicommon -lz >& AUX'
+        "CT $curl_args > AUX") && built+=("B\\CT $curl_args > AUX")
 want sdl2_ttf && host+=('C:\TESTS\SDL2TTF C:\BZ\ARIMO.TTF > AUX') &&
     clang+=('CALL CLANG++ -o TF.EXE -x c SDL2TTFTEST.C -x none -lSDL2_ttf -lSDL2 -lharfbuzz -lfreetype -lpng -lbrotlidec -lbrotlicommon -lz -lm >& AUX'
         'TF C:\BZ\ARIMO.TTF > AUX') && built+=('B\TF C:\BZ\ARIMO.TTF > AUX')
@@ -766,7 +790,7 @@ mcopy -o -i "$boot@@1M" "$state/$name-autoexec.bat" ::/AUTOEXEC.BAT
 printf 'TZ=Europe/Madrid\r\n' >"$state/$name-config.sys"
 want physfs && printf 'IFS=C:\\DOS64\\CDFS.IFS\r\n' >>"$state/$name-config.sys"
 want fluidsynth || want sdl2 || want sdl3 || want sdl2_mixer || want sdl3_mixer && printf 'DEVICE=C:\\DOS64\\HDA.SYS\r\n' >>"$state/$name-config.sys"
-want sdl2_net || want sdl3_net && printf 'DEVICE=C:\\DOS64\\VIRTIO.SYS\r\n' >>"$state/$name-config.sys"
+want sdl2_net || want sdl3_net || want libcurl && printf 'DEVICE=C:\\DOS64\\VIRTIO.SYS\r\n' >>"$state/$name-config.sys"
 mcopy -o -i "$boot@@1M" "$state/$name-config.sys" ::/CONFIG.SYS
 mcopy -o -i "$boot@@1M" "$state/$name-cmake.txt" ::/BZ/CMakeLists.txt
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/bz2test/bz2test.c" ::/BZ/bz2test.c
@@ -816,6 +840,8 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/tinygltest/tinygltest.c" ::/BZ/tinyglte
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/box2dtest/box2dtest.c" ::/BZ/box2dtest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/nghttp2test/nghttp2test.c" ::/BZ/nghttp2.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/nghttp2test/nghttp2test.c" ::/BZ/nghttp2test.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/curltest/curltest.c" ::/BZ/curltest.c
+want libcurl && mcopy -o -i "$boot@@1M" "$state/$name-certs/testca.pem" ::/BZ/CA.PEM
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl3test/sdl3test.c" ::/BZ/sdl3test.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl2imagetest/sdl2imagetest.c" ::/BZ/sdl2imagetest.c
 if want sdl2_image; then
@@ -1212,6 +1238,7 @@ want tinygl && check "whose gears example builds from its documentation and runs
 want box2d && check "and Box2D's" LIB-HOST LIB-LIST '^box2dtest: ok'
 want box2d && check "Box2D's own unit tests" LIB-HOST LIB-LIST '^All Box2D tests passed!'
 want libnghttp2 && check "and nghttp2's" LIB-HOST LIB-LIST '^nghttp2test: ok'
+want libcurl && check "and libcurl's" LIB-HOST LIB-LIST '^curltest: ok'
 want speexdsp && check "and SpeexDSP's" LIB-HOST LIB-LIST '^spxtest: ok'
 want fluidsynth && check "and FluidSynth's, played on the sound card" LIB-HOST LIB-LIST '^fluidsynthtest: ok'
 want fluidsynth && check "the fluidsynth program renders a MIDI file" LIB-HOST LIB-LIST '^fluidsynthtest: sound'
@@ -1286,6 +1313,7 @@ want physfs && check "and PhysicsFS's" LIB-LIST LIB-CLANG '^ *PHYSFS '
 want tinygl && check "and TinyGL's" LIB-LIST LIB-CLANG '^ *TINYGL '
 want box2d && check "and Box2D's" LIB-LIST LIB-CLANG '^ *BOX2D '
 want libnghttp2 && check "and nghttp2's" LIB-LIST LIB-CLANG '^ *LIBNGHTTP2 '
+want libcurl && check "and libcurl's" LIB-LIST LIB-CLANG '^ *LIBCURL '
 want speexdsp && check "and SpeexDSP's" LIB-LIST LIB-CLANG '^ *SPEEXDSP '
 want fluidsynth && check "and FluidSynth's" LIB-LIST LIB-CLANG '^ *FLUIDSYNTH '
 want libmt32emu && check "and libmt32emu's" LIB-LIST LIB-CLANG '^ *LIBMT32EMU '
@@ -1340,6 +1368,7 @@ want physfs && check "and PhysicsFS" LIB-CLANG LIB-CMAKE '^physfstest: ok'
 want tinygl && check "and TinyGL" LIB-CLANG LIB-CMAKE '^tinygltest: ok'
 want box2d && check "and Box2D" LIB-CLANG LIB-CMAKE '^box2dtest: ok'
 want libnghttp2 && check "and nghttp2" LIB-CLANG LIB-CMAKE '^nghttp2test: ok'
+want libcurl && check "and libcurl's" LIB-CLANG LIB-CMAKE '^curltest: ok'
 want speexdsp && check "and SpeexDSP" LIB-CLANG LIB-CMAKE '^spxtest: ok'
 want fluidsynth && check "and FluidSynth" LIB-CLANG LIB-CMAKE '^fluidsynthtest: ok'
 want libmt32emu && check "and libmt32emu" LIB-CLANG LIB-CMAKE '^mt32test: ok'
@@ -1391,6 +1420,7 @@ want physfs && check "and PhysicsFS" LIB-CMAKE LIB-TAR '^physfstest: ok'
 want tinygl && check "and TinyGL" LIB-CMAKE LIB-TAR '^tinygltest: ok'
 want box2d && check "and Box2D" LIB-CMAKE LIB-TAR '^box2dtest: ok'
 want libnghttp2 && check "and nghttp2" LIB-CMAKE LIB-TAR '^nghttp2test: ok'
+want libcurl && check "and libcurl's" LIB-CMAKE LIB-TAR '^curltest: ok'
 want speexdsp && check "and SpeexDSP" LIB-CMAKE LIB-TAR '^spxtest: ok'
 want fluidsynth && check "and FluidSynth" LIB-CMAKE LIB-TAR '^fluidsynthtest: ok'
 want libmt32emu && check "and libmt32emu" LIB-CMAKE LIB-TAR '^mt32test: ok'
@@ -1581,6 +1611,7 @@ want physfs && expect "and test_physfs" has with DEV/BIN/TEST_PHYSFS.EXE
 want tinygl && expect "and TinyGL" has with DEV/LIB/libTinyGL.a
 want box2d && expect "and Box2D" has with DEV/LIB/libbox2d.a
 want libnghttp2 && expect "and nghttp2" has with DEV/LIB/libnghttp2.a
+want libcurl && expect "and libcurl" has with DEV/LIB/libcurl.a
 want speexdsp && expect "and SpeexDSP" has with DEV/LIB/libspeexdsp.a
 want fluidsynth && expect "and FluidSynth" has with DEV/LIB/libfluidsynth.a
 want libmt32emu && expect "and libmt32emu" has with DEV/LIB/libmt32emu.a

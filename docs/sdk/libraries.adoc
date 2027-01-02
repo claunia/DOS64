@@ -1028,3 +1028,26 @@ Programs:: None.
 Manual:: In `\DEV\DOCS\LIBNGHTTP2`: `programmers-guide.rst`.
 On DOS64:: nghttp2 reads and writes no socket itself: a program carries what a session sends and receives, over
 `dos64_send` and `dos64_receive` or a TLS session. `ssize_t`, which its older functions return, is the C library's.
+
+=== libcurl
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBCURL, which needs LIBNGHTTP2 and BROTLI
+Version:: 8.24.0
+Licence:: The curl licence
+Headers:: `<curl/curl.h>`.
+Linking:: In CMake, `find_package(CURL CONFIG)` and its `CURL::libcurl` target. With Clang, `-lcurl -lnghttp2
+-ldos64tls -lmbedtls -lmbedx509 -lmbedcrypto -lzstd -lbrotlidec -lbrotlicommon -lz`.
+Programs:: None: the `curl` program is the CURL package.
+Manual:: In `\DEV\DOCS\LIBCURL`: the introduction, the guides to the easy and multi interfaces, the error codes, how
+certificates and cookies work, and three examples. Every function and option is described at
+https://curl.se/libcurl/c/[curl.se].
+Protocols:: DICT, FILE, FTP, FTPS, GOPHER, GOPHERS, HTTP, HTTPS, IMAP, IMAPS, IPFS, IPNS, MQTT, MQTTS, POP3, POP3S,
+RTSP, SMTP, SMTPS, TELNET, TFTP, WS and WSS, with gzip, Brotli and Zstandard content and HTTP/2.
+On DOS64::
+* Certificates are checked against DOS64's root certificates and the ones the user imported, unless the program names a
+file of its own; one the user accepted for a server is taken too, as `dos64_tls_accept()` keeps it.
+* Addresses are IPv4 only. Looking a name up and making a blocking connection stop the program's other threads
+meanwhile.
+* There is no `curl_multi_fdset()`: wait with `curl_multi_poll()` or `curl_multi_wait()`.
+* Unix sockets, SCP, SFTP, LDAP, internationalized domain names and the public suffix list are not built in.

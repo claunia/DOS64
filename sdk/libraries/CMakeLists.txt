@@ -1007,6 +1007,32 @@ dos64_add_sdk_library(LIBNGHTTP2 "${DESTINATION}"
                       DOCS "${PROJECT_SOURCE_DIR}/third_party/nghttp2/README.rst"
                            "${PROJECT_SOURCE_DIR}/third_party/nghttp2/doc/programmers-guide.rst")
 
+# libcurl, transfers by URL (HTTP, HTTPS, FTP and more), from a copy of its sources with DOS64's patches, which call
+# libdos64's sockets and files and take DOS64's certificates. CURL.EXE, the application, is built from the same sources
+# and options (apps/curl).
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/curl")
+set(DIRECTORIES CMake include lib src docs scripts CMakeLists.txt COPYING README.md CHANGES.md RELEASE-NOTES
+                curl-config.in libcurl.pc.in)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/libcurl/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/libcurl/source")
+file(GLOB patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches}
+             "${CMAKE_CURRENT_SOURCE_DIR}/libcurl/Options.cmake")
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+set(docs_libcurl "${DESTINATION}/README.md" "${DESTINATION}/docs/SSLCERTS.md" "${DESTINATION}/docs/HTTP-COOKIES.md"
+    "${DESTINATION}/docs/libcurl/libcurl.md" "${DESTINATION}/docs/libcurl/libcurl-tutorial.md"
+    "${DESTINATION}/docs/libcurl/libcurl-easy.md" "${DESTINATION}/docs/libcurl/libcurl-multi.md"
+    "${DESTINATION}/docs/libcurl/libcurl-errors.md" "${DESTINATION}/docs/examples/simple.c"
+    "${DESTINATION}/docs/examples/https.c" "${DESTINATION}/docs/examples/url2file.c")
+
+dos64_add_sdk_library(LIBCURL "${DESTINATION}"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/curl/COPYING"
+                      LIBRARIES LIBNGHTTP2 BROTLI
+                      CMAKE_ARGS -C "${CMAKE_CURRENT_SOURCE_DIR}/libcurl/Options.cmake" -DBUILD_CURL_EXE=OFF
+                                 -DENABLE_CURL_MANUAL=OFF
+                      DOCS ${docs_libcurl})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)
