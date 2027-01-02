@@ -909,5 +909,7 @@ SDL_net on other systems:
 * A server listens on every network card. `SDLNet_TCP_OpenServer` refuses an address, unless it is that of the only
   card that has one.
 * UDP sockets receive no multicast.
+* While `SDLNet_ResolveHost` asks for a name, the program's other threads do not run. They do while it waits to
+  receive, send, connect or check a socket set.
 +
 It comes with no programs.

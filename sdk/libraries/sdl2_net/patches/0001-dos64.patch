@@ -4,6 +4,10 @@ SDL_net has BSD sockets' and Winsock's code; this adds DOS64's beside them, on l
 dos64_net_resolve(), TCP and UDP through dos64_socket() and the calls on it, socket sets through dos64_poll() in place
 of select(), and the local addresses from dos64_net_interface_info().
 
+DOS64's threads take turns, and a call that waits in DOS64 stops them all: every socket is set not to wait, and the
+calls that do, receiving, sending, connecting and checking a set, wait in turns with the program's other threads.
+Looking a name up still stops them.
+
 What DOS64 does otherwise:
 
 - SDLNet_ResolveIP() gives the address in dotted form: DOS64 does not ask DNS for names.
@@ -26,14 +30,34 @@ index 1851b8f..7fb2022 100644
 +    add_library(SDL2_net::SDL2_net ALIAS SDL2_net::SDL2_net-static)
 +endif()
 diff --git a/src/SDLnet.c b/src/SDLnet.c
-index e6e3712..e575f62 100644
+index e6e3712..5d060af 100644
 --- a/src/SDLnet.c
 +++ b/src/SDLnet.c
-@@ -63,11 +63,11 @@ const SDLNet_version *SDLNet_Linked_Version(void)
+@@ -63,11 +63,31 @@ const SDLNet_version *SDLNet_Linked_Version(void)
  */
  static int SDLNet_started = 0;
  
 -#ifndef __USE_W32_SOCKETS
++#ifdef __DOS64__
++/* DOS64's threads take turns, and a call that waits in DOS64 stops them all:
++   sockets do not wait, and this waits for them a millisecond at a time, with
++   the other threads' turns between. Ctrl-C ends it. */
++int SDLNet_DOS64_Wait(dos64_net_poll *waits, size_t count, uint32_t timeout)
++{
++    const Uint32 start = SDL_GetTicks();
++    int ready;
++
++    for ( ; ; ) {
++        ready = (int)dos64_poll(waits, count, timeout ? 1 : 0);
++        if ( ready != 0 || timeout == 0 ||
++             (timeout != 0xFFFFFFFFu && SDL_GetTicks() - start >= timeout) ) {
++            return ready;
++        }
++        thrd_yield();
++    }
++}
++#endif
++
 +#if !defined(__USE_W32_SOCKETS) && !defined(__DOS64__)
  #include <signal.h>
  #endif
@@ -43,7 +67,7 @@ index e6e3712..e575f62 100644
  
  int SDLNet_GetLastError(void)
  {
-@@ -115,7 +115,9 @@ const char * SDLCALL SDLNet_GetError(void)
+@@ -115,7 +135,9 @@ const char * SDLCALL SDLNet_GetError(void)
  int  SDLNet_Init(void)
  {
      if ( !SDLNet_started ) {
@@ -54,7 +78,7 @@ index e6e3712..e575f62 100644
          /* Start up the windows networking */
          WORD version_wanted = MAKEWORD(1,1);
          WSADATA wsaData;
-@@ -148,7 +150,9 @@ void SDLNet_Quit(void)
+@@ -148,7 +170,9 @@ void SDLNet_Quit(void)
          return;
      }
      if ( --SDLNet_started == 0 ) {
@@ -65,7 +89,7 @@ index e6e3712..e575f62 100644
          /* Clean up windows networking */
          if ( WSACleanup() == SOCKET_ERROR ) {
              if ( WSAGetLastError() == WSAEINPROGRESS ) {
-@@ -173,6 +177,20 @@ int SDLNet_ResolveHost(IPaddress *address, const char *host, Uint16 port)
+@@ -173,6 +197,20 @@ int SDLNet_ResolveHost(IPaddress *address, const char *host, Uint16 port)
  {
      int retval = 0;
  
@@ -86,7 +110,7 @@ index e6e3712..e575f62 100644
      /* Perform the actual host resolution */
      if ( host == NULL ) {
          address->host = INADDR_ANY;
-@@ -189,6 +207,7 @@ int SDLNet_ResolveHost(IPaddress *address, const char *host, Uint16 port)
+@@ -189,6 +227,7 @@ int SDLNet_ResolveHost(IPaddress *address, const char *host, Uint16 port)
              }
          }
      }
@@ -94,7 +118,7 @@ index e6e3712..e575f62 100644
      address->port = SDLNet_Read16(&port);
  
      /* Return the status */
-@@ -206,6 +225,15 @@ int SDLNet_ResolveHost(IPaddress *address, const char *host, Uint16 port)
+@@ -206,6 +245,15 @@ int SDLNet_ResolveHost(IPaddress *address, const char *host, Uint16 port)
   */
  const char *SDLNet_ResolveIP(const IPaddress *ip)
  {
@@ -110,7 +134,7 @@ index e6e3712..e575f62 100644
      struct hostent *hp;
      struct in_addr in;
  
-@@ -216,12 +244,33 @@ const char *SDLNet_ResolveIP(const IPaddress *ip)
+@@ -216,12 +264,33 @@ const char *SDLNet_ResolveIP(const IPaddress *ip)
  
      in.s_addr = ip->host;
      return inet_ntoa(in);
@@ -146,14 +170,25 @@ index e6e3712..e575f62 100644
  #ifndef _SIZEOF_ADDR_IFREQ
  #define _SIZEOF_ADDR_IFREQ sizeof
 diff --git a/src/SDLnetTCP.c b/src/SDLnetTCP.c
-index cc6b462..cd61c27 100644
+index cc6b462..a365154 100644
 --- a/src/SDLnetTCP.c
 +++ b/src/SDLnetTCP.c
-@@ -36,6 +36,16 @@ struct _TCPsocket {
+@@ -36,6 +36,27 @@ struct _TCPsocket {
      int sflag;
  };
  
 +#ifdef __DOS64__
++/* Waits until a socket has `events`, or failed */
++static int DOS64_WaitFor(SOCKET channel, int events)
++{
++    dos64_net_poll wait;
++
++    wait.socket = channel;
++    wait.events = (uint16_t)events;
++    wait.revents = 0;
++    return SDLNet_DOS64_Wait(&wait, 1, 0xFFFFFFFFu) > 0 ? wait.revents : -1;
++}
++
 +/* Whether `host` is the address of the one network card that has one */
 +static int DOS64_IsOnlyAddress(Uint32 host)
 +{
@@ -166,7 +201,7 @@ index cc6b462..cd61c27 100644
  /* Open a TCP network socket.
     If `openAsClient` is nonzero, this creates a local server socket
     on the given port, otherwise a TCP connection to the remote host
-@@ -45,7 +55,9 @@ struct _TCPsocket {
+@@ -45,7 +66,9 @@ struct _TCPsocket {
  static TCPsocket SDLNet_TCP_OpenInternal(IPaddress *ip, int openAsClient)
  {
      TCPsocket sock;
@@ -176,7 +211,7 @@ index cc6b462..cd61c27 100644
  
      /* Allocate a TCP socket structure */
      sock = (TCPsocket)SDL_malloc(sizeof(*sock));
-@@ -55,7 +67,14 @@ static TCPsocket SDLNet_TCP_OpenInternal(IPaddress *ip, int openAsClient)
+@@ -55,7 +78,14 @@ static TCPsocket SDLNet_TCP_OpenInternal(IPaddress *ip, int openAsClient)
      }
  
      /* Open the socket */
@@ -191,22 +226,33 @@ index cc6b462..cd61c27 100644
      if ( sock->channel == INVALID_SOCKET ) {
          SDLNet_SetError("Couldn't create socket");
          goto error_return;
-@@ -64,6 +83,14 @@ static TCPsocket SDLNet_TCP_OpenInternal(IPaddress *ip, int openAsClient)
+@@ -64,6 +94,25 @@ static TCPsocket SDLNet_TCP_OpenInternal(IPaddress *ip, int openAsClient)
      if (openAsClient) {
  
      /* #########  Connecting to remote */
 +#ifdef __DOS64__
 +        /* Connect to the remote host */
-+        if ( dos64_connect(sock->channel, SDL_SwapBE32(ip->host), SDL_SwapBE16(ip->port)) < 0 ) {
-+            SDLNet_SetError("Couldn't connect to remote host");
-+            goto error_return;
++        {
++            int64_t result;
++            int events = 0;
++
++            dos64_set_socket_option(sock->channel, DOS64_SOCKET_NONBLOCKING, 1);
++            result = dos64_connect(sock->channel, SDL_SwapBE32(ip->host), SDL_SwapBE16(ip->port));
++            if ( result == -DOS64_E_WOULD_BLOCK ) {
++                events = DOS64_WaitFor(sock->channel, DOS64_POLL_WRITE);
++                result = (events > 0 && !(events & DOS64_POLL_ERROR) && (events & DOS64_POLL_WRITE)) ? 0 : -1;
++            }
++            if ( result < 0 ) {
++                SDLNet_SetError("Couldn't connect to remote host");
++                goto error_return;
++            }
 +        }
 +        sock->remoteAddress = *ip;
 +#else
          SDL_memset(&sock_addr, 0, sizeof(sock_addr));
          sock_addr.sin_family = AF_INET;
          sock_addr.sin_addr.s_addr = ip->host;
-@@ -75,9 +102,31 @@ static TCPsocket SDLNet_TCP_OpenInternal(IPaddress *ip, int openAsClient)
+@@ -75,9 +124,31 @@ static TCPsocket SDLNet_TCP_OpenInternal(IPaddress *ip, int openAsClient)
              SDLNet_SetError("Couldn't connect to remote host");
              goto error_return;
          }
@@ -238,7 +284,7 @@ index cc6b462..cd61c27 100644
      /* ##########  Binding locally */
          SDL_memset(&sock_addr, 0, sizeof(sock_addr));
          sock_addr.sin_family = AF_INET;
-@@ -132,10 +181,15 @@ static TCPsocket SDLNet_TCP_OpenInternal(IPaddress *ip, int openAsClient)
+@@ -132,10 +203,15 @@ static TCPsocket SDLNet_TCP_OpenInternal(IPaddress *ip, int openAsClient)
  #else
  #warning How do we set non-blocking mode on other operating systems?
  #endif
@@ -254,7 +300,7 @@ index cc6b462..cd61c27 100644
  #ifdef TCP_NODELAY
      /* Set the nodelay TCP option for real-time games */
      { int yes = 1;
-@@ -148,6 +202,7 @@ static TCPsocket SDLNet_TCP_OpenInternal(IPaddress *ip, int openAsClient)
+@@ -148,6 +224,7 @@ static TCPsocket SDLNet_TCP_OpenInternal(IPaddress *ip, int openAsClient)
      /* Fill in the channel host address */
      sock->remoteAddress.host = sock_addr.sin_addr.s_addr;
      sock->remoteAddress.port = sock_addr.sin_port;
@@ -262,7 +308,7 @@ index cc6b462..cd61c27 100644
  
      /* The socket is ready */
      return(sock);
-@@ -196,8 +251,12 @@ TCPsocket SDLNet_TCP_Open(IPaddress *ip)
+@@ -196,8 +273,12 @@ TCPsocket SDLNet_TCP_Open(IPaddress *ip)
  TCPsocket SDLNet_TCP_Accept(TCPsocket server)
  {
      TCPsocket sock;
@@ -275,25 +321,25 @@ index cc6b462..cd61c27 100644
  
      /* Only server sockets can accept */
      if ( ! server->sflag ) {
-@@ -214,6 +273,17 @@ TCPsocket SDLNet_TCP_Accept(TCPsocket server)
+@@ -214,6 +295,17 @@ TCPsocket SDLNet_TCP_Accept(TCPsocket server)
      }
  
      /* Accept a new TCP connection on a server socket */
 +#ifdef __DOS64__
-+    /* The connection's socket waits, whatever the server's does */
 +    sock->channel = (SOCKET)dos64_accept(server->channel, &peer);
 +    if ( sock->channel < 0 ) {
 +        sock->channel = INVALID_SOCKET;
 +        SDLNet_SetError("accept() failed");
 +        goto error_return;
 +    }
++    dos64_set_socket_option(sock->channel, DOS64_SOCKET_NONBLOCKING, 1);
 +    sock->remoteAddress.host = SDL_SwapBE32(peer.address);
 +    sock->remoteAddress.port = SDL_SwapBE16(peer.port);
 +#else
      sock_alen = sizeof(sock_addr);
      sock->channel = accept(server->channel, (struct sockaddr *)&sock_addr,
                                  &sock_alen);
-@@ -235,6 +305,7 @@ TCPsocket SDLNet_TCP_Accept(TCPsocket server)
+@@ -235,6 +327,7 @@ TCPsocket SDLNet_TCP_Accept(TCPsocket server)
  #endif /* WIN32 */
      sock->remoteAddress.host = sock_addr.sin_addr.s_addr;
      sock->remoteAddress.port = sock_addr.sin_port;
@@ -301,7 +347,7 @@ index cc6b462..cd61c27 100644
  
      sock->sflag = 0;
      sock->ready = 0;
-@@ -277,6 +348,16 @@ int SDLNet_TCP_Send(TCPsocket sock, const void *datap, int len)
+@@ -277,6 +370,19 @@ int SDLNet_TCP_Send(TCPsocket sock, const void *datap, int len)
      /* Keep sending data until it's sent or an error occurs */
      left = len;
      sent = 0;
@@ -312,13 +358,16 @@ index cc6b462..cd61c27 100644
 +            sent += len;
 +            left -= len;
 +            data += len;
++        } else if ( len == -DOS64_E_WOULD_BLOCK && DOS64_WaitFor(sock->channel, DOS64_POLL_WRITE) > 0 ) {
++            len = 1;    /* there is room now: nothing was sent yet */
++            thrd_yield();
 +        }
 +    } while ( (left > 0) && (len > 0) );
 +#else
      SDLNet_SetLastError(0);
      do {
          len = send(sock->channel, (const char *) data, left, 0);
-@@ -286,6 +367,7 @@ int SDLNet_TCP_Send(TCPsocket sock, const void *datap, int len)
+@@ -286,6 +392,7 @@ int SDLNet_TCP_Send(TCPsocket sock, const void *datap, int len)
              data += len;
          }
      } while ( (left > 0) && ((len > 0) || (SDLNet_GetLastError() == EINTR)) );
@@ -326,13 +375,18 @@ index cc6b462..cd61c27 100644
  
      return(sent);
  }
-@@ -306,10 +388,18 @@ int SDLNet_TCP_Recv(TCPsocket sock, void *data, int maxlen)
+@@ -306,10 +413,23 @@ int SDLNet_TCP_Recv(TCPsocket sock, void *data, int maxlen)
          return(-1);
      }
  
 +#ifdef __DOS64__
 +    /* -1 for an error, Ctrl-C among them, as recv() */
-+    len = (int)dos64_receive(sock->channel, data, (size_t)maxlen);
++    for ( ; ; ) {
++        len = (int)dos64_receive(sock->channel, data, (size_t)maxlen);
++        if ( len != -DOS64_E_WOULD_BLOCK || DOS64_WaitFor(sock->channel, DOS64_POLL_READ) <= 0 ) {
++            break;
++        }
++    }
 +    if ( len < 0 ) {
 +        len = -1;
 +    }
@@ -345,7 +399,7 @@ index cc6b462..cd61c27 100644
  
      sock->ready = 0;
      return(len);
-@@ -320,7 +410,11 @@ void SDLNet_TCP_Close(TCPsocket sock)
+@@ -320,7 +440,11 @@ void SDLNet_TCP_Close(TCPsocket sock)
  {
      if ( sock != NULL ) {
          if ( sock->channel != INVALID_SOCKET ) {
@@ -578,7 +632,7 @@ index 5b58db8..f72bdc8 100644
          SDL_free(sock);
      }
 diff --git a/src/SDLnetselect.c b/src/SDLnetselect.c
-index 3a5ef7a..87c8623 100644
+index 3a5ef7a..9cf3e95 100644
 --- a/src/SDLnetselect.c
 +++ b/src/SDLnetselect.c
 @@ -105,6 +105,39 @@ int SDLNet_DelSocket(SDLNet_SocketSet set, SDLNet_GenericSocket sock)
@@ -604,7 +658,7 @@ index 3a5ef7a..87c8623 100644
 +        waits[i].revents = 0;
 +    }
 +
-+    retval = (int)dos64_poll(waits, (size_t)set->numsockets, timeout);
++    retval = SDLNet_DOS64_Wait(waits, (size_t)set->numsockets, timeout);
 +    if ( retval < 0 ) {
 +        return(-1);
 +    }
@@ -630,21 +684,22 @@ index 3a5ef7a..87c8623 100644
  /* Free a set of sockets allocated by SDL_NetAllocSocketSet() */
  void SDLNet_FreeSocketSet(SDLNet_SocketSet set)
 diff --git a/src/SDLnetsys.h b/src/SDLnetsys.h
-index 8480616..fcb9bb5 100644
+index 8480616..4e84738 100644
 --- a/src/SDLnetsys.h
 +++ b/src/SDLnetsys.h
-@@ -35,7 +35,9 @@
+@@ -35,7 +35,10 @@
  #endif
  
  /* Include system network headers */
 -#if defined(__WIN32__) || defined(WIN32)
 +#if defined(__DOS64__)
 +#include <dos64.h>
++#include <threads.h>
 +#elif defined(__WIN32__) || defined(WIN32)
  #define __USE_W32_SOCKETS
  #include <winsock2.h>
  #include <ws2tcpip.h>
-@@ -80,7 +82,11 @@ typedef Uint32 socklen_t;
+@@ -80,7 +83,13 @@ typedef Uint32 socklen_t;
  #endif
  
  /* System-dependent definitions */
@@ -653,11 +708,13 @@ index 8480616..fcb9bb5 100644
 +/* A socket is a DOS64 socket's number, which may be 0. */
 +#define SOCKET  int
 +#define INVALID_SOCKET  -1
++/* dos64_poll(), letting the program's other threads run while it waits */
++int SDLNet_DOS64_Wait(dos64_net_poll *waits, size_t count, uint32_t timeout);
 +#elif !defined(__USE_W32_SOCKETS)
  #ifdef __OS2__
  #define closesocket     soclose
  #else  /* !__OS2__ */
-@@ -97,7 +103,7 @@ typedef Uint32 socklen_t;
+@@ -97,7 +106,7 @@ typedef Uint32 socklen_t;
  #ifndef EINTR
  #define EINTR WSAEINTR
  #endif

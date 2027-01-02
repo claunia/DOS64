@@ -62,6 +62,40 @@ static int local_address(IPaddress *address)
     return 0;
 }
 
+/** Counts the turns it has while the test waits for the network. */
+static SDL_atomic_t turns, counting;
+
+static int SDLCALL count_turns(void *unused)
+{
+    (void)unused;
+
+    while(SDL_AtomicGet(&counting))
+    {
+        SDL_AtomicAdd(&turns, 1);
+        SDL_Delay(10);
+    }
+
+    return 0;
+}
+
+typedef struct
+{
+    TCPsocket socket;
+    Uint8    *bytes;
+    int       total;
+} reception;
+
+/** Receives BULK bytes on a thread of its own, waiting for them before they are sent. */
+static int SDLCALL receive_bulk(void *data)
+{
+    reception *r = data;
+    int        n;
+
+    while(r->total < BULK && (n = SDLNet_TCP_Recv(r->socket, r->bytes + r->total, BULK - r->total)) > 0) r->total += n;
+
+    return 0;
+}
+
 static int names(const char *host)
 {
     IPaddress ip;
@@ -86,11 +120,21 @@ static int udp(const char *host, Uint16 port)
     CHECK(SDLNet_ResolveHost(&peer, host, port) == 0);
 
     // Nothing has come: the set waits its time out, and nothing is received.
+    SDL_AtomicSet(&counting, 1);
+
+    SDL_Thread *counter = SDL_CreateThread(count_turns, "turns", NULL);
+
+    CHECK(counter);
+
     Uint32 start = SDL_GetTicks();
 
     CHECK(SDLNet_CheckSockets(set, 300) == 0);
     // DOS64 counts whole milliseconds, so that a wait can end part of one early by SDL's finer clock.
     CHECK(SDL_GetTicks() - start >= 290);
+    // The other thread ran meanwhile.
+    CHECK(SDL_AtomicGet(&turns) >= 10);
+    SDL_AtomicSet(&counting, 0);
+    SDL_WaitThread(counter, NULL);
     CHECK(SDLNet_UDP_Recv(sock, in) == 0);
 
     int channel = SDLNet_UDP_Bind(sock, -1, &peer);
@@ -139,19 +183,18 @@ static int client(const char *host, Uint16 port)
 
     for(int i = 0; i < BULK; i++) sent[i] = (Uint8)(i * 31 >> 3);
 
+    // A thread waits for the bytes before they are sent: were the other threads stopped, they never would be.
+    reception   r      = {sock, got, 0};
+    SDL_Thread *thread = SDL_CreateThread(receive_bulk, "receive", &r);
+
+    CHECK(thread);
+    SDL_Delay(100);
+    CHECK(r.total == 0);
     SDLNet_Write32(BULK, length);
     CHECK(SDLNet_TCP_Send(sock, length, 4) == 4);
     CHECK(SDLNet_TCP_Send(sock, sent, BULK) == BULK);
-
-    int total = 0, n;
-
-    while(total < BULK)
-    {
-        CHECK(SDLNet_CheckSockets(set, 10000) == 1 && SDLNet_SocketReady(sock));
-        n = SDLNet_TCP_Recv(sock, got + total, BULK - total);
-        CHECK(n > 0);
-        total += n;
-    }
+    SDL_WaitThread(thread, NULL);
+    CHECK(r.total == BULK);
 
     CHECK(memcmp(sent, got, BULK) == 0);
 

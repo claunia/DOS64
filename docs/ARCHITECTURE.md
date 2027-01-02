@@ -16244,6 +16244,9 @@ libavif, without TIFF or JPEG XL.
 `SDL2_NET` is SDL_net 2.4.0, by its own CMake build, with DOS64's code beside its BSD sockets' and Winsock's (D109).
 
 - **Socket sets are `dos64_poll()`,** for at most DOS64's 64 sockets.
+- **Nothing waits in the kernel,** which would stop every thread of the program, DOS64's being fibers (D084): sockets
+  do not wait, and a wait asks `dos64_poll()` for a millisecond at a time, yielding between. A name being resolved still
+  stops them.
 - **A server's address is not widened:** DOS64 binds a port on every card, so that a server given an address is
   refused, unless it is that of the only card that has one.
 - **What DOS64 has not stays missing,** and the SDK Reference says so: no loopback, no names for addresses and no
