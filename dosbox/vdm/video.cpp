@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * This file is part of DOS64.
- * Copyright (c) 2026 Natalia Portillo.
+ * Copyright (c) 2026-2027 Natalia Portillo.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -95,13 +95,13 @@ bool show()
 
     if(dos64_syscall(DOS64_SYS_VIDEO_SET_MODE, DOS64_VIDEO_NATIVE, 0, 0, 0, 0, 0) < 0) return false;
 
-    // The display's framebuffer stays where it is, so it is mapped once.
+    // Leaving the display's mode, as for a text mode, takes the framebuffer's mapping away: it is mapped each time.
+    if(dos64_syscall(DOS64_SYS_VIDEO_MAP, reinterpret_cast<uint64_t>(&display), 0, 0, 0, 0, 0) < 0 ||
+       display.bits_per_pixel != 32)
+        return false;
+
     if(!mapped)
     {
-        if(dos64_syscall(DOS64_SYS_VIDEO_MAP, reinterpret_cast<uint64_t>(&display), 0, 0, 0, 0, 0) < 0 ||
-           display.bits_per_pixel != 32)
-            return false;
-
         mapped = true;
 
         for(int i = 0; i < 256; i++) colours[i] = pixel(colours_rgb[i][0], colours_rgb[i][1], colours_rgb[i][2]);
