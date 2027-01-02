@@ -610,6 +610,21 @@ dos64_add_sdk_library(OPUSFILE "${CMAKE_CURRENT_SOURCE_DIR}/opusfile"
                       CMAKE_ARGS "-DOPUSFILE_SOURCE=${DESTINATION}"
                       DOCS ${docs_opusfile})
 
+# dr_libs, single-header decoders of FLAC, MP3 and WAV sound, on a copy of the repository with DOS64's patch, installed
+# by a CMake project of DOS64's.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/dr_libs")
+set(DIRECTORIES dr_flac.h dr_mp3.h dr_wav.h)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/dr_libs/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/dr_libs/source")
+file(GLOB dr_libs_patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${dr_libs_patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+dos64_add_sdk_library(DR_LIBS "${CMAKE_CURRENT_SOURCE_DIR}/dr_libs"
+                      LICENSES "${SOURCE}/LICENSE"
+                      CMAKE_ARGS "-DDR_LIBS_SOURCE=${DESTINATION}"
+                      DOCS "${SOURCE}/README.md")
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

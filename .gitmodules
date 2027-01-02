@@ -184,3 +184,7 @@
 	path = third_party/opusfile
 	url = https://github.com/xiph/opusfile.git
 	shallow = true
+[submodule "third_party/dr_libs"]
+	path = third_party/dr_libs
+	url = https://github.com/mackron/dr_libs.git
+	shallow = true

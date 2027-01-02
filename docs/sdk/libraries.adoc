@@ -641,3 +641,16 @@ Linking:: `-IC:\DEV\INCLUDE\OPUS -lopusfile -lopus -logg -lm`; in CMake, `find_p
 Manual:: In `\DEV\DOCS\OPUSFILE`, with examples, and https://opus-codec.org/docs/
 On DOS64:: It reads, decodes and seeks in files and memory. `op_fdopen` takes a DOS64 handle. The library that reads
 over HTTP, libopusurl, with `op_open_url` and its relations, is not there.
+
+=== dr_libs
+
+[horizontal.entry,labelwidth=18]
+Package:: DR_LIBS
+Version:: dr_flac 0.13.5, dr_mp3 0.7.5 and dr_wav 0.14.7
+Licence:: MIT-0 or public domain
+Headers:: `<dr_flac.h>`, `<dr_mp3.h>` and `<dr_wav.h>`.
+Linking:: Nothing to link but `-lm`: define `DR_FLAC_IMPLEMENTATION`, `DR_MP3_IMPLEMENTATION` or `DR_WAV_IMPLEMENTATION`
+in one source file before including its header; in CMake, `find_package(dr_libs CONFIG)` and its `dr_libs::dr_libs`
+target; or pkg-config's `dr_libs`.
+Manual:: The comments at the start of each header, and `\DEV\DOCS\DR_LIBS`.
+On DOS64:: All three are there: decoders of FLAC and MP3, and a reader and writer of WAV. They do not play sound.

@@ -111,6 +111,7 @@ PKG does, and records so that PKG can upgrade and remove them:
   LIBOPUS        libopus, the SDK's library for Opus sound, in \DEV.
   OPUSFILE       opusfile, the SDK's library for Ogg Opus files, in \DEV.
                  It needs LIBOGG and LIBOPUS.
+  DR_LIBS        dr_libs, the SDK's headers for FLAC, MP3 and WAV, in \DEV.
   SQLITE         SQLite's shell, SQLITE3, in \APPS\BIN, which is added to
                  the PATH in AUTOEXEC.BAT.
   FLAC           FLAC's programs for .flac files, FLAC and METAFLAC, in

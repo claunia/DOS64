@@ -1,0 +1,170 @@
+dr_libs on DOS64:
+
+- Its 64-bit code is chosen, which upstream takes only where long or _WIN64 say so, and whose absence leaves dr_flac
+  with assembly that does not build.
+- The stdio callbacks tell positions past 2 GB with dos64_ftell64(), as long has 32 bits.
+- The functions that take wide file names work with no allocation callbacks. Upstream's, everywhere but on Windows,
+  asked the callbacks that were not there for the memory of the narrow name, and reported that there was none.
+
+--- a/dr_flac.h
++++ b/dr_flac.h
+@@ -235,7 +235,7 @@
+ 
+ 
+ /* Architecture Detection */
+-#if defined(_WIN64) || defined(_LP64) || defined(__LP64__)
++#if defined(_WIN64) || defined(_LP64) || defined(__LP64__) || defined(__DOS64__)
+ #define DRFLAC_64BIT
+ #endif
+ 
+@@ -8748,6 +8748,9 @@
+ 
+ #ifndef DR_FLAC_NO_STDIO
+ #include <stdio.h>
++#ifdef __DOS64__
++#include <dos64/stdio.h>
++#endif
+ #ifndef DR_FLAC_NO_WCHAR
+ #include <wchar.h>      /* For wcslen(), wcsrtombs() */
+ #endif
+@@ -9279,7 +9282,7 @@
+             return drflac_result_from_errno(errno);
+         }
+ 
+-        pFilePathMB = (char*)drflac__malloc_from_callbacks(lenMB + 1, pAllocationCallbacks);
++        pFilePathMB = (char*)(pAllocationCallbacks != NULL ? drflac__malloc_from_callbacks(lenMB + 1, pAllocationCallbacks) : DRFLAC_MALLOC(lenMB + 1));
+         if (pFilePathMB == NULL) {
+             return DRFLAC_OUT_OF_MEMORY;
+         }
+@@ -9304,7 +9307,11 @@
+ 
+         *ppFile = fopen(pFilePathMB, pOpenModeMB);
+ 
+-        drflac__free_from_callbacks(pFilePathMB, pAllocationCallbacks);
++        if (pAllocationCallbacks != NULL) {
++            drflac__free_from_callbacks(pFilePathMB, pAllocationCallbacks);
++        } else {
++            DRFLAC_FREE(pFilePathMB);
++        }
+     }
+ 	#endif
+ 
+@@ -9344,7 +9351,9 @@
+     DRFLAC_ASSERT(pFileStdio != NULL);
+     DRFLAC_ASSERT(pCursor    != NULL);
+ 
+-#if defined(_WIN32) && !defined(NXDK)
++#if defined(__DOS64__)
++    result = dos64_ftell64(pFileStdio);
++#elif defined(_WIN32) && !defined(NXDK)
+     #if defined(_MSC_VER) && _MSC_VER > 1200
+         result = _ftelli64(pFileStdio);
+     #else
+--- a/dr_mp3.h
++++ b/dr_mp3.h
+@@ -2499,7 +2499,7 @@
+ #if defined(SIZE_MAX)
+     #define DRMP3_SIZE_MAX  SIZE_MAX
+ #else
+-    #if defined(_WIN64) || defined(_LP64) || defined(__LP64__)
++    #if defined(_WIN64) || defined(_LP64) || defined(__LP64__) || defined(__DOS64__)
+         #define DRMP3_SIZE_MAX  ((drmp3_uint64)0xFFFFFFFFFFFFFFFF)
+     #else
+         #define DRMP3_SIZE_MAX  0xFFFFFFFF
+@@ -3583,6 +3583,9 @@
+ 
+ #ifndef DR_MP3_NO_STDIO
+ #include <stdio.h>
++#ifdef __DOS64__
++#include <dos64/stdio.h>
++#endif
+ #include <wchar.h>      /* For wcslen(), wcsrtombs() */
+ 
+ /* Errno */
+@@ -4111,7 +4114,7 @@
+             return drmp3_result_from_errno(errno);
+         }
+ 
+-        pFilePathMB = (char*)drmp3__malloc_from_callbacks(lenMB + 1, pAllocationCallbacks);
++        pFilePathMB = (char*)(pAllocationCallbacks != NULL ? drmp3__malloc_from_callbacks(lenMB + 1, pAllocationCallbacks) : DRMP3_MALLOC(lenMB + 1));
+         if (pFilePathMB == NULL) {
+             return DRMP3_OUT_OF_MEMORY;
+         }
+@@ -4136,7 +4139,11 @@
+ 
+         *ppFile = fopen(pFilePathMB, pOpenModeMB);
+ 
+-        drmp3__free_from_callbacks(pFilePathMB, pAllocationCallbacks);
++        if (pAllocationCallbacks != NULL) {
++            drmp3__free_from_callbacks(pFilePathMB, pAllocationCallbacks);
++        } else {
++            DRMP3_FREE(pFilePathMB);
++        }
+     }
+ 	#endif
+ 
+@@ -4176,7 +4183,9 @@
+     DRMP3_ASSERT(pFileStdio != NULL);
+     DRMP3_ASSERT(pCursor    != NULL);
+ 
+-#if defined(_WIN32) && !defined(NXDK)
++#if defined(__DOS64__)
++    result = dos64_ftell64(pFileStdio);
++#elif defined(_WIN32) && !defined(NXDK)
+     #if defined(_MSC_VER) && _MSC_VER > 1200
+         result = _ftelli64(pFileStdio);
+     #else
+--- a/dr_wav.h
++++ b/dr_wav.h
+@@ -1370,6 +1370,9 @@
+ 
+ #ifndef DR_WAV_NO_STDIO
+ #include <stdio.h>
++#ifdef __DOS64__
++#include <dos64/stdio.h>
++#endif
+ #ifndef DR_WAV_NO_WCHAR
+ #include <wchar.h>
+ #endif
+@@ -1451,7 +1454,7 @@
+ #if defined(SIZE_MAX)
+     #define DRWAV_SIZE_MAX  SIZE_MAX
+ #else
+-    #if defined(_WIN64) || defined(_LP64) || defined(__LP64__)
++    #if defined(_WIN64) || defined(_LP64) || defined(__LP64__) || defined(__DOS64__)
+         #define DRWAV_SIZE_MAX  ((drwav_uint64)0xFFFFFFFFFFFFFFFF)
+     #else
+         #define DRWAV_SIZE_MAX  0xFFFFFFFF
+@@ -5387,7 +5390,7 @@
+             return drwav_result_from_errno(errno);
+         }
+ 
+-        pFilePathMB = (char*)drwav__malloc_from_callbacks(lenMB + 1, pAllocationCallbacks);
++        pFilePathMB = (char*)(pAllocationCallbacks != NULL ? drwav__malloc_from_callbacks(lenMB + 1, pAllocationCallbacks) : DRWAV_MALLOC(lenMB + 1));
+         if (pFilePathMB == NULL) {
+             return DRWAV_OUT_OF_MEMORY;
+         }
+@@ -5412,7 +5415,11 @@
+ 
+         *ppFile = fopen(pFilePathMB, pOpenModeMB);
+ 
+-        drwav__free_from_callbacks(pFilePathMB, pAllocationCallbacks);
++        if (pAllocationCallbacks != NULL) {
++            drwav__free_from_callbacks(pFilePathMB, pAllocationCallbacks);
++        } else {
++            DRWAV_FREE(pFilePathMB);
++        }
+     }
+ 	#endif
+ 
+@@ -5458,7 +5465,9 @@
+     DRWAV_ASSERT(pFileStdio != NULL);
+     DRWAV_ASSERT(pCursor    != NULL);
+ 
+-#if defined(_WIN32) && !defined(NXDK)
++#if defined(__DOS64__)
++    result = dos64_ftell64(pFileStdio);
++#elif defined(_WIN32) && !defined(NXDK)
+     #if defined(_MSC_VER) && _MSC_VER > 1200
+         result = _ftelli64(pFileStdio);
+     #else

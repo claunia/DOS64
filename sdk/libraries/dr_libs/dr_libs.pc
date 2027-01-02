@@ -1,0 +1,8 @@
+prefix=${pcfiledir}/../..
+includedir=${prefix}/include
+
+Name: dr_libs
+Description: Single-header audio decoding libraries: dr_flac, dr_mp3 and dr_wav
+Version: 0
+Cflags: -I${includedir}
+Libs: -lm

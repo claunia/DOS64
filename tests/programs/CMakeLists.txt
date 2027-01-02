@@ -337,6 +337,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(optest "${PROJECT_SOURCE_DIR}/tests/sdk/optest" OPTEST.EXE LIBRARIES OPUSFILE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/optest/OPTEST.EXE"
                      DESTINATION TESTS/OPTEST.EXE DEPENDS sdk-program-optest)
+    dos64_add_sdk_program(drtest "${PROJECT_SOURCE_DIR}/tests/sdk/drtest" DRTEST.EXE LIBRARIES DR_LIBS)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/drtest/DRTEST.EXE"
+                     DESTINATION TESTS/DRTEST.EXE DEPENDS sdk-program-drtest)
     dos64_add_sdk_program(mztest "${PROJECT_SOURCE_DIR}/tests/sdk/mztest" MZTEST.EXE LIBRARIES MINIZIP)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mztest/MZTEST.EXE" DESTINATION TESTS/MZTEST.EXE
                      DEPENDS sdk-program-mztest)

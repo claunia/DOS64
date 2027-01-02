@@ -361,6 +361,8 @@ libopus::
 libopus, which decodes and encodes Opus sound, for programs, in `\DEV`.
 opusfile::
 opusfile, which plays Ogg Opus files, for programs, in `\DEV`. It needs libogg and libopus.
+dr_libs::
+dr_libs, headers that decode FLAC, MP3 and WAV sound, for programs, in `\DEV`.
 libFLAC::
 libFLAC and libFLAC++, which decode and encode FLAC sound, for programs, in `\DEV`. They need libogg.
 SQLite::

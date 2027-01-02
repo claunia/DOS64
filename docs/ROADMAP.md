@@ -3750,13 +3750,13 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
       need more than Sapphire's hinted outline fonts (D269), FreeType built with zlib, libpng and Brotli
   - [x] FreeType, in `FREETYPE` (D567)
   - [x] HarfBuzz, in `HARFBUZZ` (D568)
-- [ ] libogg, libvorbis and FLAC (BSD-3-Clause), Opus and opusfile (BSD-3-Clause), and dr_libs (MIT-0 or public
+- [x] libogg, libvorbis and FLAC (BSD-3-Clause), Opus and opusfile (BSD-3-Clause), and dr_libs (MIT-0 or public
       domain) for MP3 and WAV: decoding the sound programs play through `DOS64_SYS_AUDIO_*` (M16)
   - [x] libogg, in `LIBOGG`
   - [x] libvorbis, in `LIBVORBIS`
   - [x] FLAC: libFLAC and libFLAC++ in `LIBFLAC`, and `flac` and `metaflac` in a package of their own, `FLAC` (D569)
   - [x] Opus and opusfile, in `LIBOPUS` and `OPUSFILE`
-  - [ ] dr_libs
+  - [x] dr_libs, in `DR_LIBS`
 - [ ] libxmp (MIT): MOD, S3M, XM, IT and the other tracker modules, for games and players
 - [ ] SpeexDSP (BSD-3-Clause, already a submodule for the VDM): resampling and echo cancelling
 - [ ] FluidSynth (LGPL-2.1-or-later) and Munt's libmt32emu (LGPL-2.1-or-later), already submodules for the VDM, as
