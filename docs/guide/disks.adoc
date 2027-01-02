@@ -131,7 +131,8 @@ ones of its size:
 |3.5-inch, extra density |2.88M |2.88M
 |===
 
-DOS64 also reads IBM's XDF diskettes, which hold 1.86 MB on a 3.5-inch high density diskette; see
+DOS64 also reads IBM's XDF diskettes, which hold 1.86 MB on a 3.5-inch high density diskette and 3.68 MB on an extra
+density one; see
 <<disks-xdf>>.
 
 If you are not sure whether a diskette suits a drive, put it in and type `DIR A:`. A diskette that the drive cannot
@@ -680,8 +681,8 @@ For the other switches of these commands, type `HELP DISKCOPY` or `HELP DISKCOMP
 
 indexterm:[XDF]
 indexterm:[XDFCOPY]
-XDF, IBM's eXtended Density Format, holds 1.86 MB on a 3.5-inch high density diskette and 1.52 MB on a 5.25-inch one.
-PC DOS 7 and OS/2 came on such diskettes.
+XDF, IBM's eXtended Density Format, holds 1.86 MB on a 3.5-inch high density diskette, 3.68 MB on a 3.5-inch extra
+density one and 1.52 MB on a 5.25-inch one. PC DOS 7 and OS/2 came on such diskettes.
 
 To read the files of XDF diskettes:
 
@@ -702,8 +703,9 @@ C:\>XDFCOPY A: A:
 XDFCOPY also makes an image file of an XDF diskette, as in `XDFCOPY A: C:\DISKS\DISK1.XDF`, and writes one to a
 diskette, as in `XDFCOPY C:\DISKS\DISK1.XDF A:`.
 
-Only the computer's own diskette drives read XDF diskettes: the 5.25-inch ones in 1.2M drives, and the 3.5-inch ones
-in 1.44M and 2.88M drives. USB diskette drives read only the standard formats.
+Only the computer's own diskette drives read XDF diskettes: the 5.25-inch ones in 1.2M drives, the 3.5-inch high
+density ones in 1.44M and 2.88M drives, and the 3.5-inch extra density ones in 2.88M drives. USB diskette drives read
+only the standard formats.
 
 === Checking a Disk
 

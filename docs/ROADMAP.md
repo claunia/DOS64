@@ -3579,9 +3579,11 @@ Wanted someday, not scheduled in any milestone.
       in place of the generic application icon: the section's format, the SDK's way to put an icon in it, and MAXVIEW
       reading it
 - [x] An icon for each of DOS64's own programs, in that section of its executable
-- [ ] XDF on 3.5" ED (3.68M) disks: XDF.COM maps cylinder 0's last logical sectors from 3Dh on to head 1's sector
-      88h, XDFCOPY from 3Fh on, and XDFCOPY formats that head with sectors up to A5h, which XDF.COM's map passes; an
-      ED XDF disk is needed to find out which is right
+- [x] XDF on 3.5" ED (3.68M) disks: XDF.COM maps cylinder 0's last logical sectors from 3Dh on to head 1's sector
+      88h, XDFCOPY from 3Fh on, and XDFCOPY formats that head with sectors up to A5h, which XDF.COM's map passes;
+      settled from OS/2 Warp's XDFCOPY 1.4 and XDFLOPPY.FLT, which format 37 sectors a head and put 3Fh on at 89h to
+      A5h (D596): the layout in lib/floppy, unit tested, the floppy controller driver's view and XDFCOPY at 1 Mbit/s
+      with the short GAP2, raw formats of up to 128 IDs, and the HELP topics, CONFIGURE's page and the User's Guide
 - [ ] VDM: screenshots and video capture, with zlib-ng and libpng (D085)
 - [ ] VDM: a DOS program's standard handles follow the shell's redirection: `PROGRAM > FILE`, `> AUX` and pipes
       take what it writes to standard output, which goes to the screen today, and `< FILE` gives its input
@@ -3619,8 +3621,8 @@ Wanted someday, not scheduled in any milestone.
       the SDK on DOS64's sockets, graphics modes, keyboard and mouse, as an additional program in `C:\APPS\ARCHAIC`
       with its own package (D247) and its HELP topic
 - [ ] `FORMAT` makes XDF diskettes, as XDFCOPY formats its targets already: a switch giving XDF's format on the floppy
-      controller's drives, 1.86M on a 3.5" high density diskette and 1.52M on a 5.25" one, with its HELP topic's
-      page and `/?`
+      controller's drives, 1.86M on a 3.5" high density diskette, 3.68M on an extra-high density one and 1.52M on
+      a 5.25" one, with its HELP topic's page and `/?`
 - [ ] GEM's other applications on Sapphire: GEM Publisher 2.0, GEM Graph 2.0, GEM Draw 2.0 and GEM 1st Word Plus 2.0
       (GEM Paint is recreated as Sapphire Paint in M34). First where their sources are: OpenGEM SDK Release 3
       (`https://github.com/shanecoughlan/OpenGEM`, under `source/opengem-sdk-release-3`, "GEM APPLICATIONS AND SOURCE
