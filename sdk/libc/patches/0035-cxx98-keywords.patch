@@ -1,0 +1,28 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+A C++98 or C++03 program that included any header of the C library or of libc++ did not compile: the C library's headers
+turned C11's _Static_assert, _Alignof, _Alignas and _Noreturn into C++11's keywords, which those programs do not have,
+and libc++ turns static_assert into _Static_assert for them.
+
+--- a/include/__llvm-libc-common.h
++++ b/include/__llvm-libc-common.h
+@@ -25,6 +25,8 @@
+ #define __restrict
+ #endif
+ 
++// DOS64: C++98 has none of these keywords, and Clang takes C11's spellings in it.
++#if __cplusplus >= 201103L
+ #undef _Noreturn
+ #define _Noreturn [[noreturn]]
+ 
+@@ -36,6 +38,7 @@
+ 
+ #undef _Alignof
+ #define _Alignof alignof
++#endif
+ 
+ #undef __NOEXCEPT
+ #if __cplusplus >= 201103L
