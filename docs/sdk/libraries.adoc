@@ -727,5 +727,9 @@ Linking:: `-lSDL2 -lm`; in CMake, `find_package(SDL2 CONFIG)` and its `SDL2::SDL
 Manual:: In `\DEV\DOCS\SDL2`, and the comments in each header.
 On DOS64:: Threads are cooperative: a thread runs until it waits, so a program that works long without waiting calls
 `SDL_Delay`, or the others stop. Priorities do nothing. `SDL_GetPrefPath` makes its directory under the program's own,
-as DOS64 has no directory per user. DOS64 has no shared libraries, so `SDL_LoadObject` fails. There is no video,
-keyboard, mouse, audio or joystick driver yet: only SDL's own dummy ones, and the audio driver that writes to a file.
+as DOS64 has no directory per user. DOS64 has no shared libraries, so `SDL_LoadObject` fails.
++
+The video driver is `dos64`. DOS64 has no windows on the screen: one window at a time, the last shown or raised, takes
+the whole display, scaled with its shape kept. The display keeps the resolution it started with, and every display mode
+is a size that is scaled onto it. The software renderer draws, and there is no OpenGL or Vulkan. `SDL_Quit`, or the end
+of the program, gives back the text screen. There is no keyboard, mouse, audio or joystick driver yet.

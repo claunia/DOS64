@@ -3769,7 +3769,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
       headers the VDM declares its calls with (D087); the VDM keeps its own frontend. Its headers and library go in the
       SDK's sysroot, with CMake package files so that `find_package(SDL2)` works (D571)
   - [x] The package `SDL2`: threads, synchronization, timers, files, battery status, and SDL's software parts
-  - [ ] Video on the display itself, with the software renderer
+  - [x] Video on the display itself, with the software renderer
   - [ ] Keyboard and mouse
   - [ ] Audio, played and recorded
   - [ ] Joysticks and gamepads

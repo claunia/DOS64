@@ -18,12 +18,13 @@
  */
 /**
  * @file sdl2test.c
- * @brief SDL 2 on DOS64: its threads, synchronization, clock, files and information about the machine.
+ * @brief SDL 2 on DOS64: its threads, synchronization, clock, files, information about the machine and video.
  */
 #include <stdio.h>
 #include <string.h>
 
 #include <SDL2/SDL.h>
+#include <dos64.h>
 
 #define CHECK(condition)                                                                   \
     do                                                                                     \
@@ -186,6 +187,83 @@ static int files(void)
     return 0;
 }
 
+/** The screen's pixel @p x across and @p y down a picture of 320 by 200 scaled onto it, as red, green and blue. */
+static Uint32 shown(const dos64_video_map *screen, int x, int y)
+{
+    const int width  = screen->width * 200 <= screen->height * 320 ? screen->width : 320 * screen->height / 200;
+    const int height = screen->width * 200 <= screen->height * 320 ? 200 * screen->width / 320 : screen->height;
+    const int left = (screen->width - width) / 2 + (int)((x + 0.5) * width / 320);
+    const int top  = (screen->height - height) / 2 + (int)((y + 0.5) * height / 200);
+
+    const Uint32 pixel =
+        *(const Uint32 *)((const Uint8 *)screen->address + (size_t)top * screen->pitch + (size_t)left * 4);
+
+    return (pixel >> screen->red_shift & 0xFF) << 16 | (pixel >> screen->green_shift & 0xFF) << 8 |
+           (pixel >> screen->blue_shift & 0xFF);
+}
+
+/** A window on the screen, drawn on through its surface and through a renderer. */
+static int pictures(void)
+{
+    dos64_video_mode before, now;
+    dos64_video_map  screen;
+    SDL_DisplayMode  desktop;
+    SDL_Rect         left = {0, 0, 160, 200};
+    SDL_Event        event;
+    int              focused = 0;
+
+    CHECK(dos64_video_get_mode(&before) >= 0);
+    CHECK(SDL_Init(SDL_INIT_VIDEO) == 0);
+    CHECK(strcmp(SDL_GetCurrentVideoDriver(), "dos64") == 0);
+    CHECK(SDL_GetDesktopDisplayMode(0, &desktop) == 0 && desktop.w >= 640 && desktop.h >= 480);
+    CHECK(SDL_GetNumDisplayModes(0) > 1);
+
+    SDL_Window *window =
+        SDL_CreateWindow("sdl2test", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 320, 200, 0);
+
+    CHECK(window);
+
+    while(SDL_PollEvent(&event))
+        if(event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) focused = 1;
+
+    CHECK(focused && SDL_GetKeyboardFocus() == window);
+
+    SDL_Surface *surface = SDL_GetWindowSurface(window);
+
+    CHECK(surface && surface->w == 320 && surface->h == 200);
+    CHECK(SDL_FillRect(surface, NULL, SDL_MapRGB(surface->format, 0, 200, 0)) == 0);
+    CHECK(SDL_FillRect(surface, &left, SDL_MapRGB(surface->format, 200, 0, 0)) == 0);
+    CHECK(SDL_UpdateWindowSurface(window) == 0);
+
+    CHECK(dos64_video_get_mode(&now) >= 0 && now.number == DOS64_VIDEO_NATIVE);
+    CHECK(dos64_video_map_screen(&screen) >= 0);
+    CHECK(shown(&screen, 1, 1) == 0xC80000 && shown(&screen, 318, 198) == 0x00C800);
+
+    // Full screen at a size of its own, which is scaled as any window's.
+    CHECK(SDL_SetWindowFullscreen(window, SDL_WINDOW_FULLSCREEN) == 0);
+    surface = SDL_GetWindowSurface(window);
+    CHECK(surface && surface->w == 320 && surface->h == 200);
+    SDL_DestroyWindow(window);
+
+    window = SDL_CreateWindow("sdl2test", 0, 0, 320, 200, 0);
+    CHECK(window);
+
+    SDL_Renderer *renderer = SDL_CreateRenderer(window, -1, 0);
+
+    CHECK(renderer);
+    CHECK(SDL_SetRenderDrawColor(renderer, 0, 0, 200, 255) == 0 && SDL_RenderClear(renderer) == 0);
+    CHECK(SDL_SetRenderDrawColor(renderer, 200, 200, 0, 255) == 0 && SDL_RenderFillRect(renderer, &left) == 0);
+    SDL_RenderPresent(renderer);
+    CHECK(shown(&screen, 1, 100) == 0xC8C800 && shown(&screen, 318, 100) == 0x0000C8);
+
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(window);
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+
+    CHECK(dos64_video_get_mode(&now) >= 0 && now.number == before.number);
+    return 0;
+}
+
 int main(void)
 {
     SDL_version version;
@@ -198,7 +276,7 @@ int main(void)
     CHECK(SDL_GetCPUCount() >= 1);
     CHECK(SDL_GetSystemRAM() >= 16);
 
-    if(threads() || timers() || files()) return 1;
+    if(threads() || timers() || files() || pictures()) return 1;
 
     SDL_Quit();
     puts("sdl2test: ok");

@@ -49,7 +49,7 @@ What it expects:
    `\TESTS\FSTEST` says `fluidsynthtest: ok`: FluidSynth loads a SoundFont, plays a note on a sound card and renders a
    MIDI file; the `fluidsynth` program plays and renders that file, reads a command file and takes commands.
    `\TESTS\MT32TEST` says `mt32test: ok`: libmt32emu, with stand-in ROMs, plays a sine wave timbre sent to it.
-   `\TESTS\SDL2TEST` says `sdl2test: ok`: SDL 2's threads, synchronization, timers and files work.
+   `\TESTS\SDL2TEST` says `sdl2test: ok`: SDL 2's threads, synchronization, timers, files and pictures on the screen work.
    `MINIZIP` archives a directory and a wildcard's files, with AES too, and extracts what it archived.
    `\TESTS\MZTEST` says `mztest: ok`: minizip-ng archives files with each method, encrypted both ways
    and not, and extracts them with their names, dates and attributes; names in code page 437, the old minizip API and

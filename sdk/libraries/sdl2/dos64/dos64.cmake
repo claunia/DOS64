@@ -45,6 +45,16 @@ if(SDL_POWER)
   set(HAVE_SDL_POWER TRUE)
 endif()
 
+if(SDL_VIDEO)
+  set(SDL_VIDEO_DRIVER_DOS64 1)
+  list(APPEND SOURCE_FILES "${SDL_DOS64_DIR}/SDL_dos64video.c")
+  # With SDL's own dummy driver, which programs can ask for.
+  file(GLOB DOS64_OTHER_VIDEO_SOURCES "${SDL2_SOURCE_DIR}/src/video/dummy/*.c")
+  list(APPEND SOURCE_FILES ${DOS64_OTHER_VIDEO_SOURCES})
+  set(SDL_VIDEO_DRIVER_DUMMY 1)
+  set(HAVE_SDL_VIDEO TRUE)
+endif()
+
 # DOS64 loads no libraries at run time.
 set(SDL_LOADSO_DUMMY 1)
 list(APPEND SOURCE_FILES "${SDL2_SOURCE_DIR}/src/loadso/dummy/SDL_sysloadso.c")

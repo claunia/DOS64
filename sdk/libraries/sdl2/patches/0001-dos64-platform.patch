@@ -49,7 +49,15 @@
  #cmakedefine SDL_TIMER_VITA @SDL_TIMER_VITA@
  #cmakedefine SDL_TIMER_PSP @SDL_TIMER_PSP@
  #cmakedefine SDL_TIMER_PS2 @SDL_TIMER_PS2@
-@@ -500,6 +502,7 @@
+@@ -420,6 +422,7 @@
+ #cmakedefine SDL_VIDEO_DRIVER_VIVANTE @SDL_VIDEO_DRIVER_VIVANTE@
+ #cmakedefine SDL_VIDEO_DRIVER_VIVANTE_VDK @SDL_VIDEO_DRIVER_VIVANTE_VDK@
+ #cmakedefine SDL_VIDEO_DRIVER_OS2 @SDL_VIDEO_DRIVER_OS2@
++#cmakedefine SDL_VIDEO_DRIVER_DOS64 @SDL_VIDEO_DRIVER_DOS64@
+ #cmakedefine SDL_VIDEO_DRIVER_QNX @SDL_VIDEO_DRIVER_QNX@
+ #cmakedefine SDL_VIDEO_DRIVER_RISCOS @SDL_VIDEO_DRIVER_RISCOS@
+ #cmakedefine SDL_VIDEO_DRIVER_PSP @SDL_VIDEO_DRIVER_PSP@
+@@ -500,6 +503,7 @@
  #cmakedefine SDL_POWER_VITA @SDL_POWER_VITA@
  #cmakedefine SDL_POWER_PSP @SDL_POWER_PSP@
  #cmakedefine SDL_POWER_N3DS @SDL_POWER_N3DS@
@@ -57,7 +65,7 @@
  
  /* Enable system filesystem support */
  #cmakedefine SDL_FILESYSTEM_ANDROID @SDL_FILESYSTEM_ANDROID@
-@@ -511,6 +514,7 @@
+@@ -511,6 +515,7 @@
  #cmakedefine SDL_FILESYSTEM_WINDOWS @SDL_FILESYSTEM_WINDOWS@
  #cmakedefine SDL_FILESYSTEM_EMSCRIPTEN @SDL_FILESYSTEM_EMSCRIPTEN@
  #cmakedefine SDL_FILESYSTEM_OS2 @SDL_FILESYSTEM_OS2@
@@ -217,3 +225,25 @@
  #elif defined(SDL_THREAD_OS2)
  #include "os2/SDL_systhread_c.h"
  #elif defined(SDL_THREAD_NGAGE)
+--- a/src/video/SDL_sysvideo.h
++++ b/src/video/SDL_sysvideo.h
+@@ -457,6 +457,7 @@
+ 
+ /* Not all of these are available in a given build. Use #ifdefs, etc. */
+ extern VideoBootStrap COCOA_bootstrap;
++extern VideoBootStrap DOS64_bootstrap;
+ extern VideoBootStrap X11_bootstrap;
+ extern VideoBootStrap DirectFB_bootstrap;
+ extern VideoBootStrap WINDOWS_bootstrap;
+--- a/src/video/SDL_video.c
++++ b/src/video/SDL_video.c
+@@ -72,6 +72,9 @@
+ 
+ /* Available video drivers */
+ static VideoBootStrap *bootstrap[] = {
++#ifdef SDL_VIDEO_DRIVER_DOS64
++    &DOS64_bootstrap,
++#endif
+ #ifdef SDL_VIDEO_DRIVER_COCOA
+     &COCOA_bootstrap,
+ #endif
