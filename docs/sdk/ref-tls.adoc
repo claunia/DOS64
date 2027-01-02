@@ -365,3 +365,58 @@ See Also::
 
 Systems::
 DOS64
+
+[.function]
+=== dos64_tls_roots
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/tls.h>
+int dos64_tls_roots(void (*add)(void *context,
+                                const unsigned char *pem,
+                                size_t length),
+                    void *context);
+----
+
+Description::
+The `dos64_tls_roots` function gives the root certificates DOS64 trusts to a program that runs TLS itself, with
+mbedTLS's functions: `add` is called once for the file of `dos64_tls_ca_file` and once for every other `.PEM` file of
+`\DOS64\CERTS`, with the file's PEM text, `length` counting its terminating zero, as `mbedtls_x509_crt_parse` takes it.
+
+Returns::
+The number of files given to `add`.
+
+See Also::
+`dos64_tls_ca_file`, `dos64_tls_accepted`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_tls_accepted
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/tls.h>
+int dos64_tls_accepted(const char *host, uint16_t port,
+                       const uint8_t fingerprint[32]);
+----
+
+Description::
+The `dos64_tls_accepted` function says whether the user accepted the certificate of SHA-256 fingerprint `fingerprint`
+for the server `host` and its port `port`: a program that runs TLS itself asks it when a certificate fails its check.
+
+Returns::
+1 when the certificate was accepted, once or always, or 0.
+
+See Also::
+`dos64_tls_accept`, `dos64_tls_roots`
+
+Systems::
+DOS64

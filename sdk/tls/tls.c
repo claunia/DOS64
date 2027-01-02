@@ -123,27 +123,89 @@ static int receive_socket(void *context, unsigned char *data, size_t length)
     return got < 0 ? MBEDTLS_ERR_NET_RECV_FAILED : (int)got;
 }
 
-/** Adds the root certificates of PEM file @p path: 0, or a negative mbedTLS error. */
-static int add_roots(mbedtls_x509_crt *roots, const char *path)
+/** The text of PEM file @p path, its length with its terminating zero in @p length: NULL when it cannot be read. */
+static unsigned char *read_pem(const char *path, size_t *length)
 {
     FILE *file = fopen(path, "rb");
 
-    if(!file) return MBEDTLS_ERR_X509_FILE_IO_ERROR;
+    if(!file) return NULL;
 
-    unsigned char *text   = malloc(CA_MAX + 1);
-    size_t         length = text ? fread(text, 1, CA_MAX, file) : 0;
+    unsigned char *text = malloc(CA_MAX + 1);
 
+    *length = text ? fread(text, 1, CA_MAX, file) : 0;
     fclose(file);
 
-    if(!text) return MBEDTLS_ERR_X509_ALLOC_FAILED;
-
     // PEM is parsed with its terminating zero counted.
-    text[length] = 0;
+    if(text) text[(*length)++] = 0;
 
-    int r = mbedtls_x509_crt_parse(roots, text, length + 1);
+    return text;
+}
+
+/** Adds the root certificates of PEM file @p path: 0, or a negative mbedTLS error. */
+static int add_roots(mbedtls_x509_crt *roots, const char *path)
+{
+    size_t         length;
+    unsigned char *text = read_pem(path, &length);
+
+    if(!text) return MBEDTLS_ERR_X509_FILE_IO_ERROR;
+
+    int r = mbedtls_x509_crt_parse(roots, text, length);
 
     free(text);
     return r < 0 ? r : 0;
+}
+
+/** Calls @p each with every .PEM file in \DOS64\CERTS but @p bundle. */
+static void imported(const char *bundle, void (*each)(const char *path, void *context), void *context)
+{
+    char            pattern[300], path[300];
+    dos64_find_data found;
+
+    certs_path(pattern, sizeof(pattern), "*.PEM");
+
+    int64_t search = dos64_find_first(pattern, 0, &found);
+
+    for(int64_t more = search; more >= 0; more = dos64_find_next(search, &found))
+    {
+        certs_path(path, sizeof(path), found.name);
+
+        if(!same_text(path, bundle)) each(path, context);
+    }
+
+    if(search >= 0) dos64_find_close(search);
+}
+
+static void add_imported(const char *path, void *context) { add_roots(context, path); }
+
+/** dos64_tls_roots()'s receiver, and the files it was given. */
+typedef struct
+{
+    void (*add)(void *context, const unsigned char *pem, size_t length);
+    void *context;
+    int   given;
+} receiver;
+
+static void give_file(const char *path, void *context)
+{
+    receiver      *r = context;
+    size_t         length;
+    unsigned char *text = read_pem(path, &length);
+
+    if(!text) return;
+
+    r->add(r->context, text, length);
+    r->given++;
+    free(text);
+}
+
+int dos64_tls_roots(void (*add)(void *context, const unsigned char *pem, size_t length), void *context)
+{
+    receiver    r      = {add, context, 0};
+    const char *bundle = dos64_tls_ca_file();
+
+    give_file(bundle, &r);
+    imported(bundle, give_file, &r);
+    return r.given;
 }
 
 /**
@@ -161,21 +223,8 @@ static int load_roots(mbedtls_x509_crt *roots, const char *ca_file)
 
     const char *bundle = dos64_tls_ca_file();
     int         r      = add_roots(roots, bundle);
-    char        pattern[300], path[300];
 
-    certs_path(pattern, sizeof(pattern), "*.PEM");
-
-    dos64_find_data found;
-    int64_t         search = dos64_find_first(pattern, 0, &found);
-
-    for(int64_t more = search; more >= 0; more = dos64_find_next(search, &found))
-    {
-        certs_path(path, sizeof(path), found.name);
-
-        if(!same_text(path, bundle)) add_roots(roots, path);
-    }
-
-    if(search >= 0) dos64_find_close(search);
+    imported(bundle, add_imported, roots);
 
     // A few certificates mbedTLS does not take still leave the others: only none at all is a failure.
     return roots->raw.len ? 0 : r ? r : MBEDTLS_ERR_X509_INVALID_FORMAT;
@@ -227,6 +276,13 @@ static int accepted(const char *host, uint16_t port, const uint8_t fingerprint[3
 
     *changed = found && memcmp(saved, fingerprint, sizeof(saved)) != 0;
     return found && !*changed;
+}
+
+int dos64_tls_accepted(const char *host, uint16_t port, const uint8_t fingerprint[32])
+{
+    int changed;
+
+    return accepted(host, port, fingerprint, &changed);
 }
 
 static void date_of(char *text, size_t size, const mbedtls_x509_time *time)

@@ -120,6 +120,19 @@ extern "C"
     /** The default root certificates' file: %SSL_CERT_FILE%, else \DOS64\CERTS\CACERT.PEM on the boot drive. */
     const char *dos64_tls_ca_file(void);
 
+    /**
+     * Gives @p add the root certificates DOS64 trusts, for a TLS client of its own: dos64_tls_ca_file() and every
+     * other .PEM file in \DOS64\CERTS, one call a file, its PEM text with the terminating zero counted in @p length.
+     * Returns the files given, or a negative DOS64 error when there is no memory to read them.
+     */
+    int dos64_tls_roots(void (*add)(void *context, const unsigned char *pem, size_t length), void *context);
+
+    /**
+     * Whether the user accepted the certificate of SHA-256 @p fingerprint for server @p host and port @p port, once or
+     * always, as dos64_tls_accept() keeps it: for a TLS client of its own, when the check fails. 1 or 0.
+     */
+    int dos64_tls_accepted(const char *host, uint16_t port, const uint8_t fingerprint[32]);
+
 #ifdef __cplusplus
 }
 #endif
