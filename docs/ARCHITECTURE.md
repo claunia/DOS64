@@ -16263,3 +16263,15 @@ it closed a connection first.
 - **No option:** it is what an open listener does with such connections already, which take their late segments, while a
   SYN from another connection reaches the listener.
 - **A port DOS64 chooses** avoids them still, and a connection from a port takes it only for another peer.
+
+### D581: SDL_net for SDL3 is in the SDK, on DOS64's sockets
+
+`SDL3_NET` is SDL_net 3.2.0, by its own CMake build, with DOS64's code beside its BSD sockets' and Winsock's (D109).
+
+- **Nothing waits in the kernel,** as in D579: sockets do not wait, and a wait asks `dos64_poll()` for a millisecond at
+  a time, yielding between.
+- **A name is resolved when it is asked for,** without SDL_net's resolver threads: a thread asking DOS64 would stop the
+  others all the same.
+- **An address is IPv4's four bytes,** there being no `sockaddr` and no IPv6.
+- **A server's or a datagram socket's address is not widened,** as in D579.
+- **The six examples are its programs** (D566), which upstream's build installs when asked, here into `bin`.

@@ -4,7 +4,7 @@ Each of the SDK's optional libraries (`sdk/libraries`, D533) is a package of its
 the SDK. `run.sh` checks by itself the packages and SETUP with the first of them, LIBBZ2, and that programs use
 ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE, PCRE2, EXPAT, CJSON, INIH, PDCURSES,
 LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDAV1D, LIBDE265, LIBHEIF, LIBSQLITE, LIBXML2, MINIZIP, FREETYPE, HARFBUZZ,
-LIBOGG, LIBVORBIS, LIBFLAC, LIBOPUS, OPUSFILE, DR_LIBS, LIBXMP, SPEEXDSP, FLUIDSYNTH, LIBMT32EMU, SDL2, SDL3, SDL2_IMAGE, SDL3_IMAGE, SDL2_MIXER, SDL3_MIXER, SDL2_TTF, SDL3_TTF and SDL2_NET, and
+LIBOGG, LIBVORBIS, LIBFLAC, LIBOPUS, OPUSFILE, DR_LIBS, LIBXMP, SPEEXDSP, FLUIDSYNTH, LIBMT32EMU, SDL2, SDL3, SDL2_IMAGE, SDL3_IMAGE, SDL2_MIXER, SDL3_MIXER, SDL2_TTF, SDL3_TTF, SDL2_NET and SDL3_NET, and
 SQLite's shell, the SQLITE package, and that SETUP installs each one's documentation in `\DEV\DOCS`:
 
     tests/lemu/sdk-libraries/run.sh
@@ -65,6 +65,8 @@ What it expects:
    `\TESTS\SDL2NET` says `sdl2nettest: ok`: SDL_net resolves, sends and receives UDP and TCP, and accepts a connection,
    with `sdl2-net-peer.py` on the host at the other end. The machine has then a virtio card, its driver loaded by
    `CONFIG.SYS`.
+   `\TESTS\SDL3NET` says `sdl3nettest: ok`: the same for SDL 3, with the same peer; `GET-LOCAL-ADDRS` and
+   `RESOLVE-HOSTNAMES` show the card's address and look one up.
    `\TESTS\SDL3TEST` says `sdl3test: ok`: SDL 3's threads, synchronization, timers, calendar, files and pictures
    on the screen work, and it plays and
    records on the sound card.

@@ -913,3 +913,29 @@ SDL_net on other systems:
   receive, send, connect or check a socket set.
 +
 It comes with no programs.
+
+=== SDL_net 3
+
+[horizontal.entry,labelwidth=18]
+Package:: SDL3_NET, which needs SDL3
+Version:: 3.2.0
+Licence:: Zlib
+Headers:: `<SDL3_net/SDL_net.h>`.
+Linking:: In CMake, `find_package(SDL3_net CONFIG)` and its `SDL3_net::SDL3_net` target, beside `SDL3::SDL3`. With
+Clang, `-lSDL3_net -lSDL3 -lm`.
+Programs:: SDL_net's examples. `GET-LOCAL-ADDRS` lists the computer's addresses, `RESOLVE-HOSTNAMES` _name_... looks
+names up, and `SIMPLE-HTTP-GET` _name_... prints the first page of web servers. `ECHO-SERVER` [`--port` _port_] sends
+back what its connections send, on port 2382 without `--port`. `DATAGRAM` exchanges datagrams, and `VOIPCHAT` carries
+voices from microphones to speakers: each runs with `- --server` on one computer, and with that computer's name or
+address on the others.
+Manual:: In `\DEV\DOCS\SDL3_NET`, and the comments in the header.
+On DOS64:: TCP and UDP over DOS64's sockets, on a computer whose network card has its driver loaded. It differs from
+SDL_net on other systems:
++
+* Addresses are IPv4 only, and `NET_GetAddressBytes` gives an address's four bytes.
+* There is no loopback: a program reaches other computers, not itself at `127.0.0.1`.
+* `NET_ResolveHostname` returns once the name is looked up, and the program's other threads do not run meanwhile. They
+  do while it waits.
+* A server or a datagram socket listens on every network card. Giving an address is refused, unless it is that of the
+  only card that has one.
+* UDP sockets receive no multicast.

@@ -1,0 +1,1127 @@
+SDL_net 3 on DOS64's sockets
+
+SDL_net has BSD sockets' and Winsock's code; this adds DOS64's beside them, on libdos64: names through
+dos64_net_resolve(), TCP and UDP through dos64_socket() and the calls on it, waits through dos64_poll(), and the local
+addresses from dos64_net_interface_info().
+
+What DOS64 does otherwise:
+
+- DOS64's threads take turns, and a call that waits in DOS64 stops them all: sockets do not wait, and SDL_net's waits
+  are made in turns with the other threads.
+- A name is resolved when it is asked for, not by a thread, which would stop them all just the same.
+- IPv4 only. An address's bytes are its four, not a sockaddr.
+- A server or a datagram socket given an address is refused unless that is the only network card's: DOS64 binds a port
+  on every one of them.
+- UDP sockets join no multicast group, and there is no loopback.
+
+The examples are installed in bin.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 8a34741..4f15163 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -351,7 +351,7 @@ if(SDLNET_SAMPLES)
+ 
+         if(SDLNET_SAMPLES_INSTALL)
+             install(TARGETS ${TARGET}
+-                RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/installed-tests/SDL3_net"
++                RUNTIME DESTINATION "$<IF:$<PLATFORM_ID:DOS64>,${CMAKE_INSTALL_BINDIR},${CMAKE_INSTALL_LIBEXECDIR}/installed-tests/SDL3_net>"
+             )
+         endif()
+     endfunction()
+diff --git a/src/SDL_net.c b/src/SDL_net.c
+index a4f90fa..06f619f 100644
+--- a/src/SDL_net.c
++++ b/src/SDL_net.c
+@@ -166,6 +166,42 @@ static int WindowsPoll(struct pollfd *fds, unsigned int nfds, int timeout)
+ 
+ #define poll WindowsPoll
+ 
++#elif defined(SDL_PLATFORM_DOS64)
++#include <dos64.h>
++#include <string.h>
++#include <threads.h>
++
++#define INVALID_SOCKET -1
++#define SOCKET_ERROR -1
++typedef int Socket;
++
++// The error of the last call that failed, as LastSocketError() gives it: DOS64's calls return theirs.
++static int dos64_error;
++
++static int64_t DOS64_Result(int64_t result)
++{
++    if (result < 0) {
++        dos64_error = (int) -result;
++    }
++    return result;
++}
++
++// DOS64's threads take turns, and a call that waits in DOS64 stops them all: sockets do not wait, and this waits for
++//  them a millisecond at a time, with the other threads' turns between. A negative timeout waits for as long as it
++//  takes, and Ctrl-C ends the wait with an error.
++static int DOS64_Wait(dos64_net_poll *waits, int count, int timeoutms)
++{
++    const Uint64 start = SDL_GetTicks();
++
++    while (true) {
++        const int ready = (int) DOS64_Result(dos64_poll(waits, (size_t) count, timeoutms ? 1 : 0));
++        if ((ready != 0) || (timeoutms == 0) || ((timeoutms > 0) && (SDL_GetTicks() - start >= (Uint64) timeoutms))) {
++            return ready;
++        }
++        thrd_yield();
++    }
++}
++
+ #else
+ #include <sys/types.h>
+ #include <sys/socket.h>
+@@ -219,7 +255,12 @@ struct NET_Address
+     char *errstr;
+     SDL_AtomicInt refcount;
+     SDL_AtomicInt status;  // This is actually a NET_Status.
++#ifdef SDL_PLATFORM_DOS64
++    Uint8 bytes[4];  // the IPv4 address, in network order: DOS64 has no other family.
++    bool has_bytes;
++#else
+     struct addrinfo *ainfo;
++#endif
+     NET_Address *resolver_next;  // a linked list for the resolution job queue.
+ };
+ 
+@@ -236,7 +277,9 @@ struct NetworkInterface
+ #define MAX_RESOLVER_THREADS 10
+ 
+ // Address resolver state...
++#ifndef SDL_PLATFORM_DOS64
+ static NET_Address *resolver_queue = NULL;
++#endif
+ static SDL_Thread *resolver_threads[MAX_RESOLVER_THREADS];
+ static SDL_Mutex *resolver_lock = NULL;
+ static SDL_Condition *resolver_condition = NULL;
+@@ -274,6 +317,8 @@ static int CloseSocketHandle(Socket handle)
+ {
+ #ifdef SDL_PLATFORM_WINDOWS
+     return closesocket(handle);
++#elif defined(SDL_PLATFORM_DOS64)
++    return (int) dos64_close_socket(handle);
+ #else
+     return close(handle);
+ #endif
+@@ -283,6 +328,8 @@ static int LastSocketError(void)
+ {
+ #ifdef SDL_PLATFORM_WINDOWS
+     return WSAGetLastError();
++#elif defined(SDL_PLATFORM_DOS64)
++    return dos64_error;
+ #else
+     return errno;
+ #endif
+@@ -306,11 +353,14 @@ static char *CreateSocketErrorString(int rc)
+         return SDL_strdup("Unknown error");
+     }
+     return SDL_iconv_string("UTF-8", "UTF-16LE", (const char *)msgbuf, (((size_t) bw)+1) * sizeof (WCHAR));
++#elif defined(SDL_PLATFORM_DOS64)
++    return SDL_strdup(strerror(dos64_to_errno(-(int64_t) rc)));
+ #else
+     return SDL_strdup(strerror(rc));
+ #endif
+ }
+ 
++#ifndef SDL_PLATFORM_DOS64
+ static char *CreateGetAddrInfoErrorString(int rc)
+ {
+ #ifdef SDL_PLATFORM_WINDOWS
+@@ -319,6 +369,7 @@ static char *CreateGetAddrInfoErrorString(int rc)
+     return SDL_strdup((rc == EAI_SYSTEM) ? strerror(errno) : gai_strerror(rc));
+ #endif
+ }
++#endif
+ 
+ static int SetSocketError(const char *msg, int err)
+ {
+@@ -339,6 +390,7 @@ static int SetLastSocketError(const char *msg)
+     return SetSocketError(msg, LastSocketError());
+ }
+ 
++#ifndef SDL_PLATFORM_DOS64
+ static int SetGetAddrInfoError(const char *msg, int err)
+ {
+     char *errmsg = CreateGetAddrInfoErrorString(err);
+@@ -352,12 +404,15 @@ static bool SetGetAddrInfoErrorBool(const char *msg, int err)
+     SetGetAddrInfoError(msg, err);
+     return false;
+ }
++#endif
+ 
+ static int MakeSocketNonblocking(Socket handle)
+ {
+     #ifdef SDL_PLATFORM_WINDOWS
+     DWORD one = 1;
+     return ioctlsocket(handle, FIONBIO, &one);
++    #elif defined(SDL_PLATFORM_DOS64)
++    return (DOS64_Result(dos64_set_socket_option(handle, DOS64_SOCKET_NONBLOCKING, 1)) < 0) ? -1 : 0;
+     #else
+     return fcntl(handle, F_SETFL, fcntl(handle, F_GETFL, 0) | O_NONBLOCK);
+     #endif
+@@ -367,12 +422,25 @@ static bool WouldBlock(const int err)
+ {
+     #ifdef SDL_PLATFORM_WINDOWS
+     return (err == WSAEWOULDBLOCK);
++    #elif defined(SDL_PLATFORM_DOS64)
++    return (err == DOS64_E_WOULD_BLOCK);
+     #else
+     return ((err == EWOULDBLOCK) || (err == EAGAIN) || (err == EINPROGRESS));
+     #endif
+ }
+ 
++#ifdef SDL_PLATFORM_DOS64
++static NET_Address *DOS64_CreateAddress(Uint32 address);
++
++// An address as DOS64's calls take it, in host order.
++static Uint32 DOS64_HostAddress(const NET_Address *addr)
++{
++    return ((Uint32) addr->bytes[0] << 24) | ((Uint32) addr->bytes[1] << 16) | ((Uint32) addr->bytes[2] << 8) |
++           addr->bytes[3];
++}
++#else
+ static NET_Address *CreateSDLNetAddrFromSockAddr(const struct sockaddr *saddr, SockLen saddrlen);
++#endif
+ 
+ 
+ 
+@@ -486,6 +554,64 @@ static void RefreshInterfaces(void)  // WINDOWS VERSION
+     SDL_free(addrs);
+ }
+ 
++#elif defined(SDL_PLATFORM_DOS64)
++
++// DOS64 does not tell of changes: InterfacesReady() enumerates the cards each time.
++static bool InitInterfaceChangeNotifications(void)
++{
++    return true;
++}
++
++static void QuitInterfaceChangeNotifications(void)
++{
++}
++
++// The network cards that have an address: DOS64 has no loopback.
++static void RefreshInterfaces(void)
++{
++    NetworkInterface *new_interfaces = NULL;
++    int new_num_interfaces = 0;
++
++    for (unsigned int index = 0; ; index++) {
++        dos64_net_interface info;
++        SDL_zero(info);
++        info.size = sizeof (info);
++        if (dos64_net_interface_info(index, &info) < 0) {
++            break;
++        } else if (!info.address) {
++            continue;
++        }
++
++        void *ptr = SDL_realloc(new_interfaces, sizeof (*new_interfaces) * (new_num_interfaces + 1));
++        if (!ptr) {
++            break;
++        }
++        new_interfaces = (NetworkInterface *) ptr;
++
++        NetworkInterface *iface = &new_interfaces[new_num_interfaces];
++        SDL_zerop(iface);
++        iface->index = (Uint32) index + 1;
++        iface->address = DOS64_CreateAddress(info.address);
++        iface->broadcast = DOS64_CreateAddress(info.address | ~info.netmask);
++        iface->name = SDL_strdup(info.name);
++        if (!iface->address || !iface->name) {
++            NET_UnrefAddress(iface->address);
++            NET_UnrefAddress(iface->broadcast);
++            SDL_free(iface->name);
++            break;
++        }
++        new_num_interfaces++;
++    }
++
++    SDL_LockRWLockForWriting(interface_rwlock);
++    NetworkInterface *old_interfaces = interfaces;
++    const int old_num_interfaces = num_interfaces;
++    interfaces = new_interfaces;
++    num_interfaces = new_num_interfaces;
++    SDL_UnlockRWLock(interface_rwlock);
++    FreeNetworkInterfaces(old_interfaces, old_num_interfaces);
++}
++
+ #elif defined(USE_NETLINK) || defined(HAVE_GETIFADDRS)
+ 
+ // AF_NETLINK covers Linux (and by extension Android). PF_ROUTE covers the BSDs (and by extension Apple platforms).
+@@ -823,6 +949,10 @@ static bool InterfacesReady(void)
+         SDL_SetInitialized(&interface_init, true);
+     }
+ 
++#ifdef SDL_PLATFORM_DOS64
++    SDL_SetAtomicInt(&interfaces_have_changed, 1);
++#endif
++
+     // if there were changes, mark it as unchanged and then we'll enumerate. So if it changes again while enumerating, we'll pick that up next time.
+     if (SDL_CompareAndSwapAtomicInt(&interfaces_have_changed, 1, 0)) {
+         RefreshInterfaces();
+@@ -845,6 +975,31 @@ static bool InterfacesReady(void)
+ }
+ 
+ 
++#ifdef SDL_PLATFORM_DOS64
++// this blocks, and the program's other threads with it!
++static NET_Status ResolveAddress(NET_Address *addr)
++{
++    uint32_t address;
++    const int64_t found = dos64_net_resolve(addr->hostname, &address, 1);
++
++    if (found != 1) {
++        addr->errstr = SDL_strdup((found == -DOS64_E_NOT_READY) ? "No DNS server answered" : "Name not found");
++        return NET_FAILURE;
++    }
++
++    char buf[16];
++    SDL_snprintf(buf, sizeof (buf), "%u.%u.%u.%u", address >> 24, (address >> 16) & 255, (address >> 8) & 255,
++                 address & 255);
++    addr->human_readable = SDL_strdup(buf);
++    addr->bytes[0] = (Uint8) (address >> 24);
++    addr->bytes[1] = (Uint8) (address >> 16);
++    addr->bytes[2] = (Uint8) (address >> 8);
++    addr->bytes[3] = (Uint8) address;
++    addr->has_bytes = true;
++
++    return NET_SUCCESS;
++}
++#else
+ // this blocks!
+ static NET_Status ResolveAddress(NET_Address *addr)
+ {
+@@ -876,7 +1031,9 @@ static NET_Status ResolveAddress(NET_Address *addr)
+ 
+     return NET_SUCCESS;  // success (zero means "still in progress").
+ }
++#endif
+ 
++#ifndef SDL_PLATFORM_DOS64
+ static int SDLCALL ResolverThread(void *data)
+ {
+     const int threadnum = (int) ((intptr_t) data);
+@@ -955,13 +1112,16 @@ static SDL_Thread *SpinResolverThread(const int num)
+     }
+     return resolver_threads[num];
+ }
++#endif
+ 
+ static void DestroyAddress(NET_Address *addr)
+ {
+     if (addr) {
++#ifndef SDL_PLATFORM_DOS64
+         if (addr->ainfo) {
+             freeaddrinfo(addr->ainfo);
+         }
++#endif
+         SDL_free(addr->hostname);
+         SDL_free(addr->human_readable);
+         SDL_free(addr->errstr);
+@@ -969,6 +1129,34 @@ static void DestroyAddress(NET_Address *addr)
+     }
+ }
+ 
++#ifdef SDL_PLATFORM_DOS64
++// An address from one DOS64 gave, in host order.
++static NET_Address *DOS64_CreateAddress(Uint32 address)
++{
++    NET_Address *addr = (NET_Address *) SDL_calloc(1, sizeof (NET_Address));
++    if (!addr) {
++        return NULL;
++    }
++
++    char buf[16];
++    SDL_snprintf(buf, sizeof (buf), "%u.%u.%u.%u", address >> 24, (address >> 16) & 255, (address >> 8) & 255,
++                 address & 255);
++    addr->human_readable = SDL_strdup(buf);
++    if (!addr->human_readable) {
++        SDL_free(addr);
++        return NULL;
++    }
++
++    addr->bytes[0] = (Uint8) (address >> 24);
++    addr->bytes[1] = (Uint8) (address >> 16);
++    addr->bytes[2] = (Uint8) (address >> 8);
++    addr->bytes[3] = (Uint8) address;
++    addr->has_bytes = true;
++    SDL_SetAtomicInt(&addr->status, (int) NET_SUCCESS);
++
++    return NET_RefAddress(addr);
++}
++#else
+ static NET_Address *CreateSDLNetAddrFromSockAddr(const struct sockaddr *saddr, SockLen saddrlen)
+ {
+     // !!! FIXME: this all seems inefficient in the name of keeping addresses generic.
+@@ -1008,6 +1196,7 @@ static NET_Address *CreateSDLNetAddrFromSockAddr(const struct sockaddr *saddr, S
+ 
+     return NET_RefAddress(addr);
+ }
++#endif
+ 
+ static SDL_AtomicInt initialize_count;
+ 
+@@ -1024,7 +1213,7 @@ bool NET_Init(void)
+     if (WSAStartup(MAKEWORD(1, 1), &data) != 0) {
+         return SetSocketErrorBool("WSAStartup() failed", LastSocketError());
+     }
+-    #else
++    #elif !defined(SDL_PLATFORM_DOS64)
+     signal(SIGPIPE, SIG_IGN);
+     #endif
+ 
+@@ -1033,8 +1222,9 @@ bool NET_Init(void)
+     SDL_SetAtomicInt(&resolver_num_threads, 0);
+     SDL_SetAtomicInt(&resolver_num_requests, 0);
+     SDL_SetAtomicInt(&resolver_percent_loss, 0);
+-    resolver_queue = NULL;
+ 
++#ifndef SDL_PLATFORM_DOS64  // names are resolved as they are asked for, and there is no IPv6.
++    resolver_queue = NULL;
+     resolver_lock = SDL_CreateMutex();
+     if (!resolver_lock) {
+         goto failed;
+@@ -1057,6 +1247,7 @@ bool NET_Init(void)
+         sa_in6.sin6_family = AF_INET6;
+         ipv6_broadcast_addr = CreateSDLNetAddrFromSockAddr((const struct sockaddr *) &sa_in6, sizeof (sa_in6));
+     }
++#endif
+ 
+     interface_rwlock = SDL_CreateRWLock();
+     if (!interface_rwlock) {
+@@ -1118,7 +1309,9 @@ void NET_Quit(void)
+         resolver_lock = NULL;
+     }
+ 
++#ifndef SDL_PLATFORM_DOS64
+     resolver_queue = NULL;
++#endif
+ 
+     if (SDL_ShouldQuit(&interface_init)) {
+         QuitInterfaceChangeNotifications();
+@@ -1188,6 +1381,23 @@ NET_Address *NET_ResolveHostname(const char *host)
+     // remove whitespace around name, just in case. https://github.com/libsdl-org/SDL_net/issues/148
+     trim_whitespace(addr->hostname);
+ 
++#ifdef SDL_PLATFORM_DOS64
++    // Resolved at once: a thread doing it would stop the whole program all the same, and only once it had its turn,
++    //  which a program that just asks for the status never gives it.
++    SDL_SetAtomicInt(&addr->refcount, 1);
++
++    const int simulated_loss = SDL_GetAtomicInt(&resolver_percent_loss);
++    if (ShouldSimulateLoss(simulated_loss)) {
++        SDL_Delay(RandomNumberBetween(250, 2000 + (50 * simulated_loss)));
++    }
++    if (ShouldSimulateLoss(simulated_loss)) {
++        addr->errstr = SDL_strdup("simulated failure");
++        SDL_SetAtomicInt(&addr->status, (int) NET_FAILURE);
++    } else {
++        SDL_SetAtomicInt(&addr->status, (int) ResolveAddress(addr));
++    }
++#else
++
+     SDL_SetAtomicInt(&addr->refcount, 2);  // one for creation, one for the resolver thread to unref when done.
+ 
+     SDL_LockMutex(resolver_lock);
+@@ -1211,6 +1421,7 @@ NET_Address *NET_ResolveHostname(const char *host)
+ 
+     SDL_SignalCondition(resolver_condition);
+     SDL_UnlockMutex(resolver_lock);
++#endif
+ 
+     return addr;
+ }
+@@ -1291,10 +1502,15 @@ const void * NET_GetAddressBytes(NET_Address *addr, int *num_bytes)
+     const void *retval = NULL;
+     const NET_Status rc = NET_GetAddressStatus(addr);
+     if (rc == NET_SUCCESS) {
++#ifdef SDL_PLATFORM_DOS64
++        retval = (const void *) addr->bytes;
++        *num_bytes = (int) sizeof (addr->bytes);
++#else
+         const struct addrinfo *ainfo = addr->ainfo;
+         SDL_assert(ainfo != NULL);
+         retval = (const void *) ainfo->ai_addr;
+         *num_bytes = (int) ainfo->ai_addrlen;
++#endif
+     } else if (rc != NET_FAILURE) {  // if NET_FAILURE, it'll set the error message.
+         SDL_SetError("Address not yet resolved");
+     }
+@@ -1312,6 +1528,12 @@ int NET_CompareAddresses(const NET_Address *sdlneta, const NET_Address *sdlnetb)
+         return 1;
+     }
+ 
++#ifdef SDL_PLATFORM_DOS64
++    if (sdlneta->has_bytes != sdlnetb->has_bytes) {
++        return sdlneta->has_bytes ? -1 : 1;
++    }
++    return sdlneta->has_bytes ? SDL_memcmp(sdlneta->bytes, sdlnetb->bytes, sizeof (sdlneta->bytes)) : 0;
++#else
+     const struct addrinfo *a = sdlneta->ainfo;
+     const struct addrinfo *b = sdlnetb->ainfo;
+     if (a == b) {  // same pointer?
+@@ -1331,6 +1553,7 @@ int NET_CompareAddresses(const NET_Address *sdlneta, const NET_Address *sdlnetb)
+     }
+ 
+     return SDL_memcmp(a->ai_addr, b->ai_addr, a->ai_addrlen);
++#endif
+ }
+ 
+ NET_Address *NET_RefAddress(NET_Address *addr)
+@@ -1391,6 +1614,7 @@ void NET_FreeLocalAddresses(NET_Address **addresses)
+     }
+ }
+ 
++#ifndef SDL_PLATFORM_DOS64
+ static struct addrinfo *MakeAddrInfoWithPort(const NET_Address *addr, const int socktype, const Uint16 port)
+ {
+     const struct addrinfo *ainfo = addr ? addr->ainfo : NULL;
+@@ -1419,7 +1643,7 @@ static struct addrinfo *MakeAddrInfoWithPort(const NET_Address *addr, const int
+ 
+     return addrwithport;
+ }
+-
++#endif
+ 
+ struct NET_StreamSocket
+ {
+@@ -1435,6 +1659,51 @@ struct NET_StreamSocket
+     Uint64 simulated_failure_until;
+ };
+ 
++#ifdef SDL_PLATFORM_DOS64
++NET_StreamSocket *NET_CreateClient(NET_Address *addr, Uint16 port, SDL_PropertiesID props)
++{
++    if (addr == NULL) {
++        SDL_InvalidParamError("address");
++        return NULL;
++    } else if (((NET_Status) SDL_GetAtomicInt(&addr->status)) != NET_SUCCESS) {
++        SDL_SetError("Address is not resolved");
++        return NULL;
++    }
++
++    NET_StreamSocket *sock = (NET_StreamSocket *) SDL_calloc(1, sizeof (NET_StreamSocket));
++    if (!sock) {
++        return NULL;
++    }
++
++    sock->socktype = SOCKETTYPE_STREAM;
++    sock->addr = addr;
++    sock->port = port;
++
++    sock->handle = (Socket) DOS64_Result(dos64_socket(DOS64_SOCKET_STREAM));
++    if (sock->handle < 0) {
++        SetLastSocketError("Failed to create socket");
++        SDL_free(sock);
++        return NULL;
++    }
++
++    if (MakeSocketNonblocking(sock->handle) < 0) {
++        CloseSocketHandle(sock->handle);
++        SDL_free(sock);
++        SDL_SetError("Failed to make new socket non-blocking");
++        return NULL;
++    }
++
++    if ((DOS64_Result(dos64_connect(sock->handle, DOS64_HostAddress(addr), port)) < 0) && !WouldBlock(dos64_error)) {
++        SetSocketError("Connection failed at startup", dos64_error);
++        CloseSocketHandle(sock->handle);
++        SDL_free(sock);
++        return NULL;
++    }
++
++    NET_RefAddress(addr);
++    return sock;
++}
++#else
+ NET_StreamSocket *NET_CreateClient(NET_Address *addr, Uint16 port, SDL_PropertiesID props)
+ {
+     if (addr == NULL) {
+@@ -1495,6 +1764,7 @@ NET_StreamSocket *NET_CreateClient(NET_Address *addr, Uint16 port, SDL_Propertie
+     NET_RefAddress(addr);
+     return sock;
+ }
++#endif
+ 
+ static NET_Status CheckClientConnection(NET_StreamSocket *sock, int timeoutms)
+ {
+@@ -1534,6 +1804,126 @@ struct NET_Server
+     Socket handle_pool[4];
+ };
+ 
++#ifdef SDL_PLATFORM_DOS64
++// Whether a socket may be bound to `addr`: DOS64 binds a port on every network card, so that an address is taken only
++//  when that is the same, as the only card's is, and never widened to more than was asked for.
++static bool DOS64_CanBind(const NET_Address *addr)
++{
++    if (!addr || (DOS64_HostAddress(addr) == 0)) {
++        return true;
++    }
++
++    int cards = 0;
++    bool found = false;
++    for (unsigned int index = 0; ; index++) {
++        dos64_net_interface info;
++        SDL_zero(info);
++        info.size = sizeof (info);
++        if (dos64_net_interface_info(index, &info) < 0) {
++            break;
++        } else if (info.address) {
++            cards++;
++            found |= (info.address == DOS64_HostAddress(addr));
++        }
++    }
++
++    return found && (cards == 1);
++}
++
++NET_Server *NET_CreateServer(NET_Address *addr, Uint16 port, SDL_PropertiesID props)
++{
++    if (addr && (((NET_Status) SDL_GetAtomicInt(&addr->status)) != NET_SUCCESS)) {
++        SDL_SetError("Address is not resolved");
++        return NULL;
++    } else if (!DOS64_CanBind(addr)) {
++        SDL_SetError("Failed to bind listen socket: DOS64 listens on every interface");
++        return NULL;
++    }
++
++    NET_Server *server = (NET_Server *) SDL_calloc(1, sizeof (NET_Server));
++    if (!server) {
++        return NULL;
++    }
++
++    server->socktype = SOCKETTYPE_SERVER;
++    server->addr = addr;
++    server->port = port;
++    server->handles = server->handle_pool;
++    server->handles[0] = (Socket) DOS64_Result(dos64_socket(DOS64_SOCKET_STREAM));
++    if (server->handles[0] < 0) {
++        SetLastSocketError("Failed to create listen socket");
++        SDL_free(server);
++        return NULL;
++    }
++    server->num_handles = 1;
++
++    // DOS64 listens again on a port that only TIME-WAIT holds, whatever NET_PROP_SERVER_REUSEADDR_BOOLEAN says.
++    const char *failure = NULL;
++    if (MakeSocketNonblocking(server->handles[0]) < 0) {
++        failure = "Failed to make new listen socket non-blocking";
++    } else if (DOS64_Result(dos64_bind(server->handles[0], port)) < 0) {
++        failure = "Failed to bind listen socket";
++    } else if (DOS64_Result(dos64_listen(server->handles[0], 16)) < 0) {
++        failure = "Failed to listen on socket";
++    }
++
++    if (failure) {
++        SetSocketError(failure, dos64_error);
++        CloseSocketHandle(server->handles[0]);
++        SDL_free(server);
++        return NULL;
++    }
++
++    NET_RefAddress(addr);
++    return server;
++}
++
++bool NET_AcceptClient(NET_Server *server, NET_StreamSocket **client_stream)
++{
++    if (!client_stream) {
++        return SDL_InvalidParamError("client_stream");
++    }
++
++    *client_stream = NULL;
++
++    if (!server) {
++        return SDL_InvalidParamError("server");
++    }
++
++    dos64_net_peer from;
++    const Socket handle = (Socket) DOS64_Result(dos64_accept(server->handles[0], &from));
++    if (handle < 0) {
++        return WouldBlock(dos64_error) ? true : SetSocketErrorBool("Failed to accept new connection", dos64_error);
++    }
++
++    if (MakeSocketNonblocking(handle) < 0) {
++        CloseSocketHandle(handle);
++        return SDL_SetError("Failed to make incoming socket non-blocking");
++    }
++
++    NET_Address *fromaddr = DOS64_CreateAddress(from.address);
++    if (!fromaddr) {
++        CloseSocketHandle(handle);
++        return false;
++    }
++
++    NET_StreamSocket *sock = (NET_StreamSocket *) SDL_calloc(1, sizeof (NET_StreamSocket));
++    if (!sock) {
++        NET_UnrefAddress(fromaddr);
++        CloseSocketHandle(handle);
++        return false;
++    }
++
++    sock->socktype = SOCKETTYPE_STREAM;
++    sock->addr = fromaddr;
++    sock->port = from.port;
++    sock->handle = handle;
++    sock->status = NET_SUCCESS;  // connected
++
++    *client_stream = sock;
++    return true;  // we got one!
++}
++#else
+ NET_Server *NET_CreateServer(NET_Address *addr, Uint16 port, SDL_PropertiesID props)
+ {
+     if (addr && (((NET_Status) SDL_GetAtomicInt(&addr->status)) != NET_SUCCESS)) {
+@@ -1698,6 +2088,7 @@ bool NET_AcceptClient(NET_Server *server, NET_StreamSocket **client_stream)
+ 
+     return true;  // nothing new.
+ }
++#endif
+ 
+ void NET_DestroyServer(NET_Server *server)
+ {
+@@ -1745,7 +2136,12 @@ static bool PumpStreamSocket(NET_StreamSocket *sock)
+             return true;  // streams are reliable, so instead of packet loss, we introduce lag.
+         }
+ 
++#ifdef SDL_PLATFORM_DOS64
++        const int bw = (int) DOS64_Result(dos64_send(sock->handle, sock->pending_output_buffer,
++                                                     (size_t) sock->pending_output_len));
++#else
+         const int bw = (int) write(sock->handle, sock->pending_output_buffer, sock->pending_output_len);
++#endif
+         if (bw < 0) {
+             const int err = LastSocketError();
+             return WouldBlock(err) ? true : SetSocketErrorBool("Failed to write to socket", err);
+@@ -1775,7 +2171,11 @@ bool NET_WriteToStreamSocket(NET_StreamSocket *sock, const void *buf, int buflen
+     if (sock->pending_output_len == 0) {  // nothing queued? See if we can just send this without queueing.
+         // don't ever try to send directly if simulating packet loss; we'll always queue and mess with it then.
+         if (sock->percent_loss == 0) {
++#ifdef SDL_PLATFORM_DOS64
++            const int bw = (int) DOS64_Result(dos64_send(sock->handle, buf, (size_t) buflen));
++#else
+             const int bw = (int) write(sock->handle, buf, buflen);
++#endif
+             if (bw < 0) {
+                 const int err = LastSocketError();
+                 if (!WouldBlock(err)) {
+@@ -1832,11 +2232,19 @@ int NET_WaitUntilStreamSocketDrained(NET_StreamSocket *sock, int timeoutms)
+     if (timeoutms != 0) {
+         const Uint64 endtime = (timeoutms > 0) ? (SDL_GetTicks() + timeoutms) : 0;
+         while (NET_GetStreamSocketPendingWrites(sock) > 0) {
++#ifdef SDL_PLATFORM_DOS64
++            dos64_net_poll pfd;
++            pfd.socket = sock->handle;
++            pfd.events = DOS64_POLL_WRITE;
++            pfd.revents = 0;
++            const int rc = DOS64_Wait(&pfd, 1, timeoutms);
++#else
+             struct pollfd pfd;
+             SDL_zero(pfd);
+             pfd.fd = sock->handle;
+             pfd.events = POLLOUT;
+             const int rc = poll(&pfd, 1, timeoutms);
++#endif
+             if (rc == SOCKET_ERROR) {
+                 return SetLastSocketError("Socket poll failed");
+             } else if (rc == 0) {
+@@ -1873,7 +2281,11 @@ int NET_ReadFromStreamSocket(NET_StreamSocket *sock, void *buf, int buflen)
+         return 0;  // nothing to do.
+     }
+ 
++#ifdef SDL_PLATFORM_DOS64
++    const int br = (int) DOS64_Result(dos64_receive(sock->handle, buf, (size_t) buflen));
++#else
+     const int br = (int) read(sock->handle, buf, buflen);
++#endif
+     if (br == 0) {
+         SDL_SetError("End of stream");
+         return -1;
+@@ -1941,6 +2353,7 @@ struct NET_DatagramSocket
+     bool allow_broadcast;
+ };
+ 
++#ifndef SDL_PLATFORM_DOS64
+ static NET_Address *FindBroadcastAddress(struct addrinfo *ainfo, Uint32 *interface_index)
+ {
+     NET_Address *retval = NULL;
+@@ -1987,7 +2400,59 @@ static NET_Address *FindBroadcastAddress(struct addrinfo *ainfo, Uint32 *interfa
+ 
+     return retval;
+ }
++#endif
+ 
++#ifdef SDL_PLATFORM_DOS64
++NET_DatagramSocket *NET_CreateDatagramSocket(NET_Address *addr, Uint16 port, SDL_PropertiesID props)
++{
++    if (addr && (((NET_Status) SDL_GetAtomicInt(&addr->status)) != NET_SUCCESS)) {
++        SDL_SetError("Address is not resolved");
++        return NULL;
++    } else if (!DOS64_CanBind(addr)) {
++        SDL_SetError("Failed to bind socket: DOS64 binds every interface");
++        return NULL;
++    }
++
++    NET_DatagramSocket *sock = (NET_DatagramSocket *) SDL_calloc(1, sizeof (NET_DatagramSocket));
++    if (!sock) {
++        return NULL;
++    }
++
++    sock->socktype = SOCKETTYPE_DATAGRAM;
++    sock->addr = addr;
++    sock->port = port;
++    sock->allow_broadcast = SDL_GetBooleanProperty(props, NET_PROP_DATAGRAM_SOCKET_ALLOW_BROADCAST_BOOLEAN, false);
++    sock->handles = sock->handle_pool;
++
++    NET_DatagramSocketHandle *handle = &sock->handles[0];
++    handle->handle = (Socket) DOS64_Result(dos64_socket(DOS64_SOCKET_DATAGRAM));
++    if (handle->handle < 0) {
++        SetLastSocketError("Failed to create socket");
++        SDL_free(sock);
++        return NULL;
++    }
++    sock->num_handles = 1;
++
++    const char *failure = NULL;
++    if (MakeSocketNonblocking(handle->handle) < 0) {
++        failure = "Failed to make new socket non-blocking";
++    } else if (DOS64_Result(dos64_set_socket_option(handle->handle, DOS64_SOCKET_BROADCAST, sock->allow_broadcast)) < 0) {
++        failure = "Failed to allow broadcasts";
++    } else if (DOS64_Result(dos64_bind(handle->handle, port)) < 0) {
++        failure = "Failed to bind socket";
++    }
++
++    if (failure) {
++        SetSocketError(failure, dos64_error);
++        CloseSocketHandle(handle->handle);
++        SDL_free(sock);
++        return NULL;
++    }
++
++    NET_RefAddress(addr);
++    return sock;
++}
++#else
+ NET_DatagramSocket *NET_CreateDatagramSocket(NET_Address *addr, Uint16 port, SDL_PropertiesID props)
+ {
+     if (addr && (((NET_Status) SDL_GetAtomicInt(&addr->status)) != NET_SUCCESS)) {
+@@ -2132,7 +2597,48 @@ failed:
+     SDL_free(sock);
+     return NULL;
+ }
++#endif
++
++#ifdef SDL_PLATFORM_DOS64
++static NET_Status DOS64_SendTo(NET_DatagramSocket *sock, const NET_Address *addr, Uint16 port, const void *buf,
++                               int buflen)
++{
++    if (DOS64_Result(dos64_send_to(sock->handles[0].handle, buf, (size_t) buflen, DOS64_HostAddress(addr), port)) < 0) {
++        if (WouldBlock(dos64_error)) {
++            return NET_WAITING;
++        }
++        SetSocketError("Failed to send from socket", dos64_error);
++        return NET_FAILURE;
++    }
++    return NET_SUCCESS;
++}
+ 
++static NET_Status SendOneDatagram(NET_DatagramSocket *sock, NET_Address *addr, Uint16 port, const void *buf, int buflen)
++{
++    if (addr) {  // unicast to a specific address.
++        return DOS64_SendTo(sock, addr, port, buf, buflen);
++    }
++
++    // broadcast this packet: on the network of the address the socket was bound to, or else on every card's.
++    SDL_assert(sock->allow_broadcast);  // we should have checked this in NET_SendDatagram!
++
++    NET_Status retval = NET_FAILURE;
++    if (InterfacesReady()) {
++        SDL_LockRWLockForReading(interface_rwlock);
++        for (int i = 0; i < num_interfaces; i++) {
++            const bool wanted = !sock->addr || !DOS64_HostAddress(sock->addr) ||
++                                (NET_CompareAddresses(sock->addr, interfaces[i].address) == 0);
++            if (wanted && interfaces[i].broadcast &&
++                (DOS64_SendTo(sock, interfaces[i].broadcast, port, buf, buflen) == NET_SUCCESS)) {
++                retval = NET_SUCCESS;  // it went to at least one interface's broadcast address, we'll call it success.
++            }
++        }
++        SDL_UnlockRWLock(interface_rwlock);
++    }
++
++    return retval;
++}
++#else
+ static NET_Status SendOneDatagram(NET_DatagramSocket *sock, NET_Address *addr, Uint16 port, const void *buf, int buflen)
+ {
+     if (addr) {  // unicast to a specific address.
+@@ -2224,6 +2730,7 @@ static NET_Status SendOneDatagram(NET_DatagramSocket *sock, NET_Address *addr, U
+ 
+     return retval;
+ }
++#endif
+ 
+ // see if any pending data can finally be sent, etc
+ static bool PumpDatagramSocket(NET_DatagramSocket *sock)
+@@ -2330,11 +2837,17 @@ bool NET_ReceiveDatagram(NET_DatagramSocket *sock, NET_Datagram **dgram)
+     }
+ 
+     for (int i = 0; i < sock->num_handles; i++) {
++#ifdef SDL_PLATFORM_DOS64
++        dos64_net_peer from;
++        const int br = (int) DOS64_Result(dos64_receive_from(sock->handles[i].handle, sock->recv_buffer,
++                                                             sizeof (sock->recv_buffer), &from));
++#else
+         AddressStorage from;
+         SockLen fromlen = sizeof (from);
+         // WinSock's recvfrom wants a `char *` buffer instead of `void *`. The cast here is harmless on BSD Sockets.
+         const int br = (int) recvfrom(sock->handles[i].handle, (char *) sock->recv_buffer, sizeof (sock->recv_buffer), 0, (struct sockaddr *) &from, &fromlen);
+-        if (br == SOCKET_ERROR) {
++#endif
++        if (br < 0) {
+             const int err = LastSocketError();
+             if (WouldBlock(err)) {
+                 continue;
+@@ -2347,10 +2860,16 @@ bool NET_ReceiveDatagram(NET_DatagramSocket *sock, NET_Datagram **dgram)
+ 
+         char hostbuf[128];
+         char portbuf[16];
++#ifdef SDL_PLATFORM_DOS64
++        SDL_snprintf(hostbuf, sizeof (hostbuf), "%u.%u.%u.%u", from.address >> 24, (from.address >> 16) & 255,
++                     (from.address >> 8) & 255, from.address & 255);
++        SDL_snprintf(portbuf, sizeof (portbuf), "%u", (unsigned int) from.port);
++#else
+         const int rc = getnameinfo((struct sockaddr *) &from, fromlen, hostbuf, sizeof (hostbuf), portbuf, sizeof (portbuf), NI_NUMERICHOST | NI_NUMERICSERV);
+         if (rc != 0) {
+             return SetGetAddrInfoErrorBool("Failed to determine incoming packet's address", rc);
+         }
++#endif
+ 
+         // Cache the last X addresses we saw; if we see it again, refcount it and reuse it.
+         NET_Address *fromaddr = NULL;
+@@ -2380,7 +2899,11 @@ bool NET_ReceiveDatagram(NET_DatagramSocket *sock, NET_Datagram **dgram)
+ 
+         const bool create_fromaddr = (!fromaddr) ? true : false;
+         if (create_fromaddr) {
++#ifdef SDL_PLATFORM_DOS64
++            fromaddr = DOS64_CreateAddress(from.address);
++#else
+             fromaddr = CreateSDLNetAddrFromSockAddr((struct sockaddr *) &from, fromlen);
++#endif
+             if (!fromaddr) {
+                 return false;  // already set the error string.
+             }
+@@ -2464,6 +2987,202 @@ typedef union NET_GenericSocket
+ } NET_GenericSocket;
+ 
+ 
++#ifdef SDL_PLATFORM_DOS64
++int NET_WaitUntilInputAvailable(void **vsockets, int numsockets, int timeoutms)
++{
++    NET_GenericSocket **sockets = (NET_GenericSocket **) vsockets;
++    if (!sockets) {
++        SDL_InvalidParamError("sockets");
++        return -1;
++    } else if (numsockets < 0) {
++        SDL_InvalidParamError("numsockets");
++        return -1;
++    } else if (numsockets == 0) {
++        return 0;
++    }
++
++    dos64_net_poll stack_pfds[64];
++    dos64_net_poll *pfds = stack_pfds;
++    dos64_net_poll *malloced_pfds = NULL;
++
++    int numhandles = 0;
++    for (int i = 0; i < numsockets; i++) {
++        const NET_GenericSocket *sock = sockets[i];
++        if (!sock) {
++            SDL_InvalidParamError("sockets");
++            return -1;
++        }
++        switch (sock->socktype) {
++            case SOCKETTYPE_STREAM:
++                numhandles++;
++                break;
++            case SOCKETTYPE_DATAGRAM:
++                numhandles += sock->dgram.num_handles;
++                break;
++            case SOCKETTYPE_SERVER:
++                numhandles += sock->server.num_handles;
++                break;
++        }
++    }
++
++    if (numhandles > ((int) SDL_arraysize(stack_pfds))) {  // allocate if there's a _ton_ of these.
++        malloced_pfds = (dos64_net_poll *) SDL_malloc(numhandles * sizeof (*pfds));
++        if (!malloced_pfds) {
++            return -1;
++        }
++        pfds = malloced_pfds;
++    }
++
++    int retval = 0;
++    const Uint64 endtime = (timeoutms > 0) ? (SDL_GetTicks() + timeoutms) : 0;
++
++    while (true) {
++        dos64_net_poll *pfd = &pfds[0];
++        SDL_memset(pfds, '\0', sizeof (*pfds) * numhandles);
++
++        for (int i = 0; i < numsockets; i++) {
++            const NET_GenericSocket *sock = sockets[i];
++
++            switch (sock->socktype) {
++                case SOCKETTYPE_STREAM:
++                    pfd->socket = sock->stream.handle;
++                    if (sock->stream.status == NET_WAITING) {
++                        pfd->events = DOS64_POLL_WRITE;  // marked as writable when connection is complete.
++                    } else if (sock->stream.pending_output_len > 0) {
++                        pfd->events = DOS64_POLL_READ|DOS64_POLL_WRITE;  // poll for input or when we can write more of the pending buffer.
++                    } else {
++                        pfd->events = DOS64_POLL_READ;  // poll for input or when we can write more of the pending buffer.
++                    }
++                    pfd++;
++                    break;
++
++                case SOCKETTYPE_DATAGRAM:
++                    for (int j = 0; j < sock->dgram.num_handles; j++) {
++                        pfd->socket = sock->dgram.handles[j].handle;
++                        if (sock->dgram.pending_output_len > 0) {
++                            pfd->events = DOS64_POLL_READ|DOS64_POLL_WRITE;  // poll for input or when we can write more of the pending buffer.
++                        } else {
++                            pfd->events = DOS64_POLL_READ;  // poll for input or when we can write more of the pending buffer.
++                        }
++                        pfd++;
++                    }
++                    break;
++
++                case SOCKETTYPE_SERVER:
++                    for (int j = 0; j < sock->server.num_handles; j++) {
++                        pfd->socket = sock->server.handles[j];
++                        pfd->events = DOS64_POLL_READ;  // poll for new connections.
++                        pfd++;
++                    }
++                    break;
++            }
++        }
++
++        const int rc = DOS64_Wait(pfds, numhandles, timeoutms);
++
++        if (rc == SOCKET_ERROR) {
++            SDL_free(malloced_pfds);
++            return SetLastSocketError("Socket poll failed");
++        }
++
++        // !!! FIXME: skip this loop if rc == 0.
++        pfd = &pfds[0];
++        for (int i = 0; i < numsockets; i++) {
++            NET_GenericSocket *sock = sockets[i];
++            bool count_it = false;
++
++            switch (sock->socktype) {
++                case SOCKETTYPE_STREAM: {
++                    SDL_assert(pfd->socket == sock->stream.handle);
++                    // A peer that ended its side of a connection is no failure while it can be read or written.
++                    const bool writable = (pfd->revents & DOS64_POLL_WRITE) ? true : false;
++                    const bool readable = (pfd->revents & DOS64_POLL_READ) ? true : false;
++                    const bool failed = (pfd->revents & DOS64_POLL_ERROR) ||
++                                        ((pfd->revents & DOS64_POLL_HANGUP) && !writable && !readable);
++
++                    if (readable || failed) {
++                        count_it = true;
++                    }
++
++                    if (sock->stream.status == NET_WAITING) {
++                        if (failed) {
++                            // DOS64 tells why a connection failed to the next receive.
++                            char byte;
++                            const int64_t why = dos64_receive(pfd->socket, &byte, 1);
++                            const int err = (why < 0) ? (int) -why : DOS64_E_CONNECTION_REFUSED;
++                            sock->stream.status = (NET_Status) SetSocketError("Socket failed to connect", err);
++                        } else if (writable) {
++                            sock->stream.status = NET_SUCCESS;
++                            count_it = true;
++                        }
++                    } else if (writable) {
++                        PumpStreamSocket(&sock->stream);
++                    }
++
++                    pfd++;
++                }
++                break;
++
++                case SOCKETTYPE_DATAGRAM: {
++                    bool pump_socket = false;
++                    for (int j = 0; j < sock->dgram.num_handles; j++) {
++                        SDL_assert(pfd->socket == sock->dgram.handles[j].handle);
++                        const bool failed = ((pfd->revents & (DOS64_POLL_ERROR|DOS64_POLL_HANGUP)) != 0);
++                        const bool writable = (pfd->revents & DOS64_POLL_WRITE) ? true : false;
++                        const bool readable = (pfd->revents & DOS64_POLL_READ) ? true : false;
++
++                        if (readable || failed) {
++                            count_it = true;
++                        }
++
++                        if (writable) {
++                            pump_socket = true;
++                        }
++                        pfd++;
++                    }
++
++                    if (pump_socket) {
++                        PumpDatagramSocket(&sock->dgram);
++                    }
++                }
++                break;
++
++                case SOCKETTYPE_SERVER: {
++                    for (int j = 0; j < sock->server.num_handles; j++) {
++                        SDL_assert(pfd->socket == sock->server.handles[j]);
++                        const bool failed = ((pfd->revents & (DOS64_POLL_ERROR|DOS64_POLL_HANGUP)) != 0);
++                        const bool readable = (pfd->revents & DOS64_POLL_READ) ? true : false;
++                        if (readable || failed) {
++                            count_it = true;
++                        }
++                        pfd++;
++                    }
++                }
++                break;
++            }
++
++            if (count_it) {
++                retval++;
++            }
++        }
++
++        if ((retval > 0) || (endtime == 0)) {
++            break;  // something has input available, or we are doing a no-block poll.
++        } else if (timeoutms > 0) {   // We must have woken up for a pending write, etc. Figure out remaining wait time.
++            const Uint64 now = SDL_GetTicks();
++            if (now < endtime) {
++                timeoutms = (int) (endtime - now);
++            } else {
++                break;  // time has expired, break out.
++            }
++        } // else timeout is meant to be infinite, but we woke up for a write, etc, so go back to an infinite poll.
++    }
++
++    SDL_free(malloced_pfds);
++
++    return retval;
++}
++#else
+ int NET_WaitUntilInputAvailable(void **vsockets, int numsockets, int timeoutms)
+ {
+     NET_GenericSocket **sockets = (NET_GenericSocket **) vsockets;
+@@ -2655,3 +3374,4 @@ int NET_WaitUntilInputAvailable(void **vsockets, int numsockets, int timeoutms)
+ 
+     return retval;
+ }
++#endif

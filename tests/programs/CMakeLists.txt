@@ -379,6 +379,10 @@ if(DOS64_BUILD_SDK)
                           LIBRARIES SDL2 SDL2_NET)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sdl2nettest/SDL2NET.EXE" DESTINATION TESTS/SDL2NET.EXE
                      DEPENDS sdk-program-sdl2nettest)
+    dos64_add_sdk_program(sdl3nettest "${PROJECT_SOURCE_DIR}/tests/sdk/sdl3nettest" SDL3NET.EXE
+                          LIBRARIES SDL3 SDL3_NET)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sdl3nettest/SDL3NET.EXE" DESTINATION TESTS/SDL3NET.EXE
+                     DEPENDS sdk-program-sdl3nettest)
     dos64_add_sdk_program(sdl3ttftest "${PROJECT_SOURCE_DIR}/tests/sdk/sdl3ttftest" SDL3TTF.EXE
                           LIBRARIES SDL3 SDL3_TTF)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sdl3ttftest/SDL3TTF.EXE" DESTINATION TESTS/SDL3TTF.EXE

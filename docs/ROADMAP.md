@@ -3791,7 +3791,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
   - [x] SDL_ttf for SDL2, the package `SDL2_TTF` (D577)
   - [x] SDL_ttf for SDL3, the package `SDL3_TTF` (D578)
   - [x] SDL_net for SDL2, the package `SDL2_NET` (D579)
-  - [ ] SDL_net for SDL3
+  - [x] SDL_net for SDL3, the package `SDL3_NET` (D581)
   - [ ] PhysicsFS
 - [ ] Dear ImGui (MIT) with a backend on DOS64's graphics modes, keyboard and mouse, and one on SDL's
 - [ ] TinyGL (Fabrice Bellard's, zlib-style license) or PortableGL (MIT): a software OpenGL subset for 3D programs
