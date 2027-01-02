@@ -210,6 +210,36 @@ TEST(FatFormat, FloppyDmf)
     EXPECT_TRUE(fsck_fat_clean(f.image));
 }
 
+/** A FAT of more sectors than the volume needs, as XDF's 3.68M diskettes have: 22, where 11 would do. */
+TEST(FatFormat, FatOfMoreSectorsThanNeeded)
+{
+    fs_fat_format_options options{};
+
+    options.type              = 12;
+    options.cluster_size      = 1024;
+    options.root_entries      = 224;
+    options.fat_sectors       = 22;
+    options.sectors_per_track = 46;
+    options.heads             = 2;
+    options.media             = 0xF9;
+
+    Formatted f(7360 * 512, options);
+
+    ASSERT_EQ(f.status, FS_OK);
+    ASSERT_NE(f.volume, nullptr);
+    EXPECT_STREQ(f.info.type, "FAT12");
+    EXPECT_EQ(f.word(22), 22u) << "sectors per FAT";
+    EXPECT_EQ(f.info.clusters, (7360u - 1 - 2 * 22 - 14) / 2);
+
+    // Fewer than the volume needs are not taken: it gets what it needs.
+    options.fat_sectors = 3;
+
+    Formatted small(7360 * 512, options);
+
+    ASSERT_EQ(small.status, FS_OK);
+    EXPECT_EQ(small.word(22), 11u);
+}
+
 TEST(FatFormat, MarkBad)
 {
     for(uint64_t bytes : {1474560ull, 64ull << 20, 520ull << 20})

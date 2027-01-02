@@ -41,9 +41,10 @@ extern "C"
         uint32_t    cluster_size;  ///< In bytes, a power of two up to 64 KiB.
         uint32_t    root_entries;  ///< FAT12 and FAT16 root directory entries.
         uint32_t    fats;          ///< Copies of the FAT, usually 2.
-        uint32_t    serial;        ///< 0 makes one from the date and time.
-        const char *label;         ///< UTF-8, or NULL for none.
-        uint64_t    hidden;        ///< Sectors before the volume, such as its partition's start.
+        uint32_t    fat_sectors;  ///< Sectors of each FAT12 or FAT16 FAT, when more than the volume needs; 0 for those.
+        uint32_t    serial;       ///< 0 makes one from the date and time.
+        const char *label;        ///< UTF-8, or NULL for none.
+        uint64_t    hidden;       ///< Sectors before the volume, such as its partition's start.
         uint16_t    sectors_per_track;
         uint16_t    heads;
         uint8_t     media;  ///< Media descriptor byte.

@@ -109,6 +109,7 @@ typedef struct
     uint32_t reserved;
     uint32_t fats;
     uint32_t fat_sectors;
+    uint32_t fat_minimum;  ///< Sectors a FAT has at least, when the options ask for more than the volume needs.
     uint32_t root_entries;
     uint32_t root_sectors;
     uint32_t clusters;
@@ -121,7 +122,7 @@ static uint32_t fit(layout *l)
     uint32_t bits = l->type == 12 ? 12 : l->type == 16 ? 16 : 32;
 
     l->root_sectors = (l->root_entries * 32 + l->bytes_per_sector - 1) / l->bytes_per_sector;
-    l->fat_sectors  = 1;
+    l->fat_sectors  = l->fat_minimum ? l->fat_minimum : 1;
 
     for(;;)
     {
@@ -211,6 +212,7 @@ static bool plan(const fs_device *device, fs_fat_format_options *o, layout *l)
     l->bytes_per_sector = device->sector_size;
     l->total            = device->sectors;
     l->fats             = o->fats ? o->fats : 2;
+    l->fat_minimum      = o->type == 32 ? 0 : o->fat_sectors;
 
     if(l->bytes_per_sector < 512 || l->bytes_per_sector > 4096 || (l->bytes_per_sector & (l->bytes_per_sector - 1)))
         return false;
