@@ -520,7 +520,10 @@ static int connect_from(net_stack *s, uint32_t address, uint16_t port, uint16_t 
     uint32_t next_hop;
     int      slot = net_route(s, address, &next_hop);
 
-    if(slot < 0 || (local_port && !net_tcp_port_free(s, local_port, address, port))) return -1;
+    // A connection has two ends: neither a group nor everyone is one.
+    if(slot < 0 || net_is_multicast(address) || address == NET_IPV4_BROADCAST ||
+       (local_port && !net_tcp_port_free(s, local_port, address, port)))
+        return -1;
 
     net_tcp_conn *c = new_connection(s);
 

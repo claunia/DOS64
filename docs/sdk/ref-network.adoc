@@ -629,18 +629,60 @@ int64_t dos64_set_socket_option(int64_t socket, int option,
 ----
 
 Description::
-The `dos64_set_socket_option` function sets a socket's `option` to `value`: `DOS64_SOCKET_NONBLOCKING` 1, so that its
-calls never wait; `DOS64_SOCKET_TIMEOUT`, the milliseconds a call waits at most, 0 for as long as it takes; or
-`DOS64_SOCKET_BROADCAST` 1, so that a datagram socket may send to broadcast addresses.
+The `dos64_set_socket_option` function sets a socket's `option` to `value`:
+
+[cols="3,5"]
+|===
+|Option |Value
+
+|`DOS64_SOCKET_NONBLOCKING`
+|1, so that the socket's calls never wait.
+
+|`DOS64_SOCKET_TIMEOUT`
+|The milliseconds a call waits at most, 0 for as long as it takes.
+
+|`DOS64_SOCKET_BROADCAST`
+|1, so that a datagram socket may send to broadcast addresses.
+
+|`DOS64_SOCKET_JOIN_GROUP`
+|A multicast group's address, of 224.0.0.0/4: a datagram socket joins it.
+
+|`DOS64_SOCKET_LEAVE_GROUP`
+|The address of a group the socket joined: it leaves it.
+
+|`DOS64_SOCKET_MULTICAST_TTL`
+|The time to live of what the socket sends to groups: 1, the default, stays in the card's network, a higher one crosses
+routers, and 0 stays in the computer.
+
+|`DOS64_SOCKET_MULTICAST_LOOP`
+|1, the default, so that this computer's members of a group receive what the socket sends to it; 0 so that they do not.
+|===
+
+A socket receives a group's datagrams on the port it is bound to, as `dos64_bind` gave it. The computer joins a group on
+every network card, and sends to it by the card of the default router, or else the first with an address. A socket is in
+`DOS64_SOCKET_MEMBERSHIPS` groups at most, which it leaves as it closes. Every computer is in 224.0.0.1 without joining
+it.
 
 Returns::
 0.
 
 Errors::
-`DOS64_E_INVALID_PARAMETER` for another option.
+`DOS64_E_INVALID_PARAMETER` for another option, an address that is not a group's, a time to live above 255, or leaving a
+group the socket is not in; `DOS64_E_ADDRESS_IN_USE` for joining one it is in; `DOS64_E_TOO_MANY_OPEN` when there is no
+room for another group; and `DOS64_E_INVALID_FUNCTION` for joining or leaving with a stream socket.
+
+Example::
++
+[source,c]
+----
+int64_t s = dos64_socket(DOS64_SOCKET_DATAGRAM);
+
+dos64_bind(s, 5353);
+dos64_set_socket_option(s, DOS64_SOCKET_JOIN_GROUP, 0xE00000FB);  // 224.0.0.251
+----
 
 See Also::
-`dos64_poll`
+`dos64_poll`, `dos64_send_to`
 
 Systems::
 DOS64

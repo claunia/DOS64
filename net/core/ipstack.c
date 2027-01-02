@@ -173,6 +173,7 @@ void ipstack_start(void)
     net_icmp_init(&stack, icmp_event, NULL);
     net_udp_init(&stack);
     net_tcp_init(&stack);
+    net_igmp_init(&stack);
     net_dns_init(&dns);
     netif_set_receiver(receive);
     timer_on_tick(on_tick);

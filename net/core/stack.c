@@ -26,6 +26,17 @@
 
 static const uint8_t broadcast_mac[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
+/** A group's Ethernet address: 01:00:5E and the low 23 bits of its own (RFC 1112, 6.4). */
+static void group_mac(uint8_t mac[6], uint32_t group)
+{
+    mac[0] = 0x01;
+    mac[1] = 0x00;
+    mac[2] = 0x5E;
+    mac[3] = (uint8_t)(group >> 16 & 0x7F);
+    mac[4] = (uint8_t)(group >> 8);
+    mac[5] = (uint8_t)group;
+}
+
 static void arp_free(net_stack *s, net_arp_entry *entry);
 
 static uint64_t now(const net_stack *s) { return s->platform.milliseconds(s->platform.context); }
@@ -108,6 +119,7 @@ void net_interface_remove(net_stack *s, int index)
         if(s->arp[e].slot == slot) arp_free(s, &s->arp[e]);
 
     s->interfaces[slot].used = false;
+    net_igmp_address_changed(s, slot);
 }
 
 uint32_t net_class_netmask(uint32_t address)
@@ -306,6 +318,7 @@ void net_tick(net_stack *s)
     uint64_t t = now(s);
 
     reassembly_tick(s);
+    net_igmp_tick(s);
 
     for(int e = 0; e < NET_ARP_ENTRIES; e++)
     {
@@ -342,6 +355,8 @@ void net_interface_set_ipv4(net_stack *s, int slot, uint32_t address, uint32_t n
 
     // A gratuitous ARP request tells the network, and finds whether another host has the address.
     if(address) arp_send(s, slot, NET_ARP_REQUEST, NULL, address);
+
+    net_igmp_address_changed(s, slot);
 }
 
 /** Whether @p address is this computer: 127.0.0.0/8, or a card's. */
@@ -355,11 +370,35 @@ static bool is_local(const net_stack *s, uint32_t address)
     return false;
 }
 
+int net_multicast_slot(const net_stack *s)
+{
+    int first = -1;
+
+    for(int slot = 0; slot < NET_MAX_INTERFACES; slot++)
+    {
+        const net_interface *i = &s->interfaces[slot];
+
+        if(!i->used || !i->address) continue;
+
+        if(i->router) return slot;
+
+        if(first < 0) first = slot;
+    }
+
+    return first;
+}
+
 uint32_t net_source(const net_stack *s, int slot, uint32_t destination)
 { return slot == NET_LOOPBACK ? destination : s->interfaces[slot].address; }
 
 int net_route(const net_stack *s, uint32_t destination, uint32_t *next_hop)
 {
+    if(net_is_multicast(destination))
+    {
+        *next_hop = destination;
+        return net_multicast_slot(s);
+    }
+
     if(is_local(s, destination))
     {
         *next_hop = destination;
@@ -466,7 +505,7 @@ net_result net_ipv4_send(net_stack *s, int slot, uint32_t source, uint32_t desti
     }
     else if(slot > NET_LOOPBACK || !s->interfaces[slot].used)
         return NET_INVALID;
-    else if(destination != NET_IPV4_BROADCAST)
+    else if(destination != NET_IPV4_BROADCAST && !net_is_multicast(destination))
     {
         const net_interface *i = &s->interfaces[slot];
 
@@ -488,6 +527,17 @@ net_result net_ipv4_send(net_stack *s, int slot, uint32_t source, uint32_t desti
     size_t     piece  = (i->mtu - NET_IPV4_HEADER) / NET_FRAGMENT_BLOCK * NET_FRAGMENT_BLOCK;
     bool       whole  = length + NET_IPV4_HEADER <= i->mtu;
     net_result result = NET_OK;
+    uint8_t    mac[6];
+
+    base_memcpy(mac, broadcast_mac, 6);
+
+    // A group has an Ethernet address of its own, and what goes to it stays in its network unless told otherwise.
+    if(net_is_multicast(destination))
+    {
+        group_mac(mac, destination);
+
+        if(!ttl) ttl = 1;
+    }
 
     i->counters.ipv4_out++;
 
@@ -498,7 +548,7 @@ net_result net_ipv4_send(net_stack *s, int slot, uint32_t source, uint32_t desti
         uint8_t *frame  = s->frame;
         uint8_t *header = frame + NET_ETHER_HEADER;
 
-        ether_header(frame, broadcast_mac, i->mac, NET_TYPE_IPV4);
+        ether_header(frame, mac, i->mac, NET_TYPE_IPV4);
         ipv4_header(header, size, id, whole ? 0x4000 : (uint16_t)((more ? 0x2000 : 0) | at / NET_FRAGMENT_BLOCK),
                     protocol, ttl, source ? source : i->address, destination);
         base_memcpy(header + NET_IPV4_HEADER, (const uint8_t *)payload + at, size);
@@ -507,8 +557,10 @@ net_result net_ipv4_send(net_stack *s, int slot, uint32_t source, uint32_t desti
 
         if(!whole) i->counters.ipv4_fragments_out++;
 
-        net_result sent = is_broadcast(i, destination) ? (send_frame(s, slot, frame, total) ? NET_OK : NET_DROPPED)
-                                                       : arp_output(s, slot, next_hop, frame, total);
+        // Broadcasts and groups need no ARP: their Ethernet address is known.
+        bool       direct = is_broadcast(i, destination) || net_is_multicast(destination);
+        net_result sent   = direct ? (send_frame(s, slot, frame, total) ? NET_OK : NET_DROPPED)
+                                   : arp_output(s, slot, next_hop, frame, total);
 
         if(sent != NET_OK && result == NET_OK) result = sent;
 
@@ -516,6 +568,29 @@ net_result net_ipv4_send(net_stack *s, int slot, uint32_t source, uint32_t desti
     }
 
     return result;
+}
+
+net_result net_igmp_output(net_stack *s, int slot, uint32_t destination, const void *payload, size_t length)
+{
+    net_interface *i      = &s->interfaces[slot];
+    uint8_t       *frame  = s->frame;
+    uint8_t       *header = frame + NET_ETHER_HEADER;
+    uint8_t        mac[6];
+
+    group_mac(mac, destination);
+    ether_header(frame, mac, i->mac, NET_TYPE_IPV4);
+    ipv4_header(header, length + 4, s->next_id++, 0x4000, NET_PROTOCOL_IGMP, 1, i->address, destination);
+
+    // Router Alert (RFC 2113), which routers look for (RFC 2236, 2): the header is 24 bytes long.
+    header[0] = 0x46;
+    header[1] = 0xC0;
+    net_put32(header + NET_IPV4_HEADER, 0x94040000);
+    net_put16(header + 10, 0);
+    net_put16(header + 10, net_checksum(header, NET_IPV4_HEADER + 4));
+    base_memcpy(header + NET_IPV4_HEADER + 4, payload, length);
+    i->counters.ipv4_out++;
+
+    return send_frame(s, slot, frame, NET_ETHER_HEADER + NET_IPV4_HEADER + 4 + length) ? NET_OK : NET_DROPPED;
 }
 
 bool net_set_protocol(net_stack *s, uint8_t protocol, net_protocol_handler handler, void *context)
@@ -681,8 +756,25 @@ static void ipv4_input(net_stack *s, int slot, const uint8_t *header, size_t len
         return;
     }
 
+    uint32_t source = net_get32(header + 12);
+
+    // No group sends; and what this card sent to a group, and a network such as Wi-Fi gives back, was looped already.
+    if(net_is_multicast(source))
+    {
+        i->counters.ipv4_bad++;
+        return;
+    }
+
+    if(net_is_multicast(destination))
+    {
+        if(!net_multicast_member(s, destination) || (slot != NET_LOOPBACK && i->address && source == i->address))
+        {
+            i->counters.ipv4_not_ours++;
+            return;
+        }
+    }
     // An interface without an address takes what comes, as DHCP's offers do.
-    if(slot != NET_LOOPBACK && i->address && destination != i->address && !is_broadcast(i, destination))
+    else if(slot != NET_LOOPBACK && i->address && destination != i->address && !is_broadcast(i, destination))
     {
         i->counters.ipv4_not_ours++;
         return;
@@ -718,7 +810,8 @@ static void ipv4_input(net_stack *s, int slot, const uint8_t *header, size_t len
         .length        = length,
     };
 
-    packet.broadcast = is_broadcast(i, packet.destination);
+    // Nothing is answered that was sent to everyone, or to a group (RFC 1122, 3.2.2).
+    packet.broadcast = is_broadcast(i, packet.destination) || net_is_multicast(packet.destination);
 
     for(unsigned p = 0; p < sizeof(s->protocols) / sizeof(s->protocols[0]); p++)
         if(s->protocols[p].handler && s->protocols[p].protocol == packet.protocol)

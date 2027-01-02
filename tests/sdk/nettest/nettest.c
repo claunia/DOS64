@@ -19,16 +19,17 @@
 /**
  * @file nettest.c
  * @brief Checks the network system calls: NETTEST HTTP host, DNS server name, ECHO port, PORT, LOOPBACK address,
- * PACKET address.
+ * MULTICAST, PACKET address.
  *
  * HTTP connects to the host's port 80, sends a GET for / and shows the status line and the bytes that came. DNS
  * sends an A query for the name to the server over a UDP socket and shows the addresses in the answer. ECHO listens
  * on the port and sends back what each connection sends until it ends, for three connections, polling with a
  * timeout between them. PORT binds two stream sockets to port 0 and listens on each, and each must have a port of its
  * own. LOOPBACK talks to itself at the address, one of this computer's or localhost: a stream and datagrams each way,
- * and a connection to a port nobody listens on, which is refused. PACKET opens a packet channel on the first card and
- * asks with ARP, as 10.0.2.16, for the address's card: the host's through the wire, or DOS64's own, whose stack answers
- * inside the computer. Each says "NETTEST: passed" or why it failed.
+ * and a connection to a port nobody listens on, which is refused. MULTICAST joins 239.1.2.3 on port 7200, sends to it,
+ * and receives its own datagram and that of tests/lemu/m15-network/multicast-peer.py, then leaves. PACKET opens a
+ * packet channel on the first card and asks with ARP, as 10.0.2.16, for the address's card: the host's through the
+ * wire, or DOS64's own, whose stack answers inside the computer. Each says "NETTEST: passed" or why it failed.
  */
 
 #include <dos64.h>
@@ -311,6 +312,54 @@ static int loopback(const char *name)
     return 0;
 }
 
+static int multicast(void)
+{
+    const uint32_t group = 0xEF010203;  // 239.1.2.3
+    int64_t        s     = dos64_socket(DOS64_SOCKET_DATAGRAM), r;
+
+    if(s < 0) return fail("socket", s);
+
+    dos64_set_socket_option(s, DOS64_SOCKET_TIMEOUT, 10000);
+
+    if((r = dos64_bind(s, 7200)) < 0) return fail("bind", r);
+
+    if((r = dos64_set_socket_option(s, DOS64_SOCKET_JOIN_GROUP, group)) < 0) return fail("joining", r);
+
+    if(dos64_set_socket_option(s, DOS64_SOCKET_JOIN_GROUP, group) != -DOS64_E_ADDRESS_IN_USE)
+        return fail("joining twice", 0);
+
+    if((r = dos64_send_to(s, "hello", 5, group, 7200)) != 5) return fail("send_to", r);
+
+    bool own = false, peer = false;
+
+    while(!own || !peer)
+    {
+        char           got[16];
+        dos64_net_peer from;
+
+        if((r = dos64_receive_from(s, got, sizeof(got), &from)) != 5) return fail("receive_from", r);
+
+        printf("NETTEST: \"%.5s\" from %u.%u.%u.%u\n", got, from.address >> 24, from.address >> 16 & 255,
+               from.address >> 8 & 255, from.address & 255);
+
+        if(!memcmp(got, "hello", 5)) own = true;
+
+        if(!memcmp(got, "world", 5)) peer = true;
+    }
+
+    // Time for the reports the peer's query asks for.
+    dos64_sleep(2000);
+
+    if((r = dos64_set_socket_option(s, DOS64_SOCKET_LEAVE_GROUP, group)) < 0) return fail("leaving", r);
+
+    if(dos64_set_socket_option(s, DOS64_SOCKET_LEAVE_GROUP, group) != -DOS64_E_INVALID_PARAMETER)
+        return fail("leaving twice", 0);
+
+    dos64_close_socket(s);
+    puts("NETTEST: passed");
+    return 0;
+}
+
 static int packet(const char *name)
 {
     uint32_t address;
@@ -389,9 +438,11 @@ int main(int argc, char **argv)
 
     if(argc == 3 && !strcmp(argv[1], "LOOPBACK")) return loopback(argv[2]);
 
+    if(argc == 2 && !strcmp(argv[1], "MULTICAST")) return multicast();
+
     if(argc == 3 && !strcmp(argv[1], "PACKET")) return packet(argv[2]);
 
     puts("Usage: NETTEST HTTP host | NETTEST DNS server name | NETTEST ECHO port | NETTEST PORT | "
-         "NETTEST LOOPBACK address | NETTEST PACKET address");
+         "NETTEST LOOPBACK address | NETTEST MULTICAST | NETTEST PACKET address");
     return 1;
 }

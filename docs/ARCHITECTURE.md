@@ -16288,3 +16288,15 @@ itself, so that a program reaches a server on the same computer, with a card or 
 - **Cards take nothing of 127.0.0.0/8** (RFC 1122, 3.2.1.3), not even one that has no address yet.
 - **Not a network interface to programs:** `dos64_net_interface_info()`, IPCONFIG and DHCP do not list it.
 - **`localhost` is answered by the resolver** (RFC 6761).
+
+### D583: A multicast group is the computer's, joined on every card
+
+Datagram sockets join and leave IPv4 groups with `dos64_set_socket_option()`, and the stack tells the network of them
+with IGMPv2 (RFC 2236).
+
+- **On every card,** with no choice of one: a program names a group, not an interface. What is sent to a group goes by
+  the card of the default router, else the first with an address.
+- **Loopback is on by default,** as BSD's sockets have it.
+- **Cards pass every group,** and the stack takes those joined, so that no driver keeps a filter of its own.
+- **224.0.0.1 needs no join** (RFC 1112), which is what SDL_net's sockets ask of other systems.
+- **An IGMPv1 querier is answered in its version,** and told of no leaving.

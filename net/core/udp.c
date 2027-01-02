@@ -150,22 +150,14 @@ void net_udp_icmp_error(net_stack *s, const net_icmp_error *error)
     if(i >= 0 && s->udp_ports[i].error) s->udp_ports[i].error(s, s->udp_ports[i].context, error);
 }
 
-net_result net_udp_send(net_stack *s, int slot, uint32_t source, uint16_t source_port, uint32_t destination,
-                        uint16_t destination_port, const void *data, size_t length)
+/**
+ * Builds a datagram from @p source, whose address the checksum covers, in the stack's scratch space, or when it is
+ * larger than that in its large one, to go in fragments.
+ */
+static uint8_t *build(net_stack *s, uint32_t source, uint16_t source_port, uint32_t destination,
+                      uint16_t destination_port, const void *data, size_t length)
 {
-    if(length + NET_UDP_HEADER > NET_IPV4_MAX - NET_IPV4_HEADER) return NET_TOO_BIG;
-
-    // A datagram larger than the MTU is built aside, and goes in fragments.
     uint8_t *d = length + NET_UDP_HEADER > sizeof(s->scratch) ? s->large : s->scratch;
-
-    // The checksum covers the source address that will be used: the interface's when none is given.
-    if(source == 0)
-    {
-        uint32_t next_hop;
-        int      out = slot >= 0 ? slot : net_route(s, destination, &next_hop);
-
-        if(out >= 0) source = net_source(s, out, destination);
-    }
 
     net_put16(d, source_port);
     net_put16(d + 2, destination_port);
@@ -176,5 +168,50 @@ net_result net_udp_send(net_stack *s, int slot, uint32_t source, uint16_t source
     uint16_t sum = udp_checksum(source, destination, d, length + NET_UDP_HEADER);
 
     net_put16(d + 6, sum ? sum : 0xFFFF);  // A computed 0 is sent as all ones.
+    return d;
+}
+
+net_result net_udp_send(net_stack *s, int slot, uint32_t source, uint16_t source_port, uint32_t destination,
+                        uint16_t destination_port, const void *data, size_t length)
+{
+    if(length + NET_UDP_HEADER > NET_IPV4_MAX - NET_IPV4_HEADER) return NET_TOO_BIG;
+
+    // The checksum covers the source address that will be used: the interface's when none is given.
+    if(source == 0)
+    {
+        uint32_t next_hop;
+        int      out = slot >= 0 ? slot : net_route(s, destination, &next_hop);
+
+        if(out >= 0) source = net_source(s, out, destination);
+    }
+
+    uint8_t *d = build(s, source, source_port, destination, destination_port, data, length);
+
     return net_ipv4_send(s, slot, source, destination, NET_PROTOCOL_UDP, 0, d, length + NET_UDP_HEADER);
+}
+
+net_result net_udp_send_group(net_stack *s, uint16_t source_port, uint32_t group, uint16_t destination_port,
+                              const void *data, size_t length, uint8_t ttl, bool loop)
+{
+    if(!net_is_multicast(group)) return NET_INVALID;
+
+    if(length + NET_UDP_HEADER > NET_IPV4_MAX - NET_IPV4_HEADER) return NET_TOO_BIG;
+
+    int      slot   = net_multicast_slot(s);
+    uint32_t source = slot >= 0 ? s->interfaces[slot].address : NET_IPV4_LOOPBACK;
+    uint8_t *d      = build(s, source, source_port, group, destination_port, data, length);
+
+    // Without a card, what loops is all there is.
+    if(slot < 0 && !loop) return NET_NO_ROUTE;
+
+    net_result result = NET_OK;
+
+    if(loop && net_multicast_member(s, group))
+        result =
+            net_ipv4_send(s, NET_LOOPBACK, source, group, NET_PROTOCOL_UDP, ttl ? ttl : 1, d, length + NET_UDP_HEADER);
+
+    if(slot >= 0 && ttl)
+        result = net_ipv4_send(s, slot, source, group, NET_PROTOCOL_UDP, ttl, d, length + NET_UDP_HEADER);
+
+    return result;
 }

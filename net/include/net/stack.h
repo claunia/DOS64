@@ -38,16 +38,17 @@ extern "C"
 {
 #endif
 
-#define NET_MAX_INTERFACES 8
+#define NET_MAX_INTERFACES   8
 /** The slot of the loopback interface, which no card has: after the cards', so that the loops over those miss it. */
-#define NET_LOOPBACK       NET_MAX_INTERFACES
-#define NET_LOOPBACK_QUEUE 1048576  ///< Bytes of packets that may wait on it; those past them are dropped.
-#define NET_ARP_ENTRIES    32
-#define NET_ARP_TRIES      3     ///< Requests before an address is given up.
-#define NET_ARP_RETRY_MS   1000  ///< Between them.
-#define NET_ARP_LIFE_MS    600000
-#define NET_ARP_HELD       8    ///< Frames that wait for ARP, for any address.
-#define NET_TICK_MS        100  ///< How often net_tick() wants to be called.
+#define NET_LOOPBACK         NET_MAX_INTERFACES
+#define NET_LOOPBACK_QUEUE   1048576  ///< Bytes of packets that may wait on it; those past them are dropped.
+#define NET_MULTICAST_GROUPS 32       ///< Groups joined at a time.
+#define NET_ARP_ENTRIES      32
+#define NET_ARP_TRIES        3     ///< Requests before an address is given up.
+#define NET_ARP_RETRY_MS     1000  ///< Between them.
+#define NET_ARP_LIFE_MS      600000
+#define NET_ARP_HELD         8    ///< Frames that wait for ARP, for any address.
+#define NET_TICK_MS          100  ///< How often net_tick() wants to be called.
 
     typedef struct net_stack net_stack;
 
@@ -137,7 +138,7 @@ extern "C"
         size_t         header_length;
         const uint8_t *payload;
         size_t         length;
-        bool           broadcast;  ///< Sent to a broadcast address.
+        bool           broadcast;  ///< Sent to a broadcast address, or to a group.
     } net_ipv4_packet;
 
 #define NET_IPV4_MAX       65535  ///< An IPv4 datagram, with its header (RFC 791).
@@ -162,6 +163,14 @@ extern "C"
         uint8_t  have[NET_IPV4_MAX / NET_FRAGMENT_BLOCK / 8 + 1];  ///< A bit for each block that has come.
         uint8_t  data[NET_IPV4_MAX];
     } net_reassembly;
+
+    /** A multicast group the computer is in, on every card. */
+    typedef struct
+    {
+        uint32_t address;
+        uint16_t members;                        ///< How many joined it: 0 for a free place.
+        uint64_t report_at[NET_MAX_INTERFACES];  ///< When its IGMP report is due on each card, or 0.
+    } net_group;
 
     /** An IPv4 packet that waits on the loopback interface; the memory is the platform's. */
     typedef struct net_looped
@@ -358,6 +367,8 @@ extern "C"
         net_looped   *loop_first;                          ///< What waits on the loopback interface, oldest first.
         net_looped   *loop_last;
         size_t        loop_bytes;
+        net_group     groups[NET_MULTICAST_GROUPS];
+        uint64_t      igmp_v1_until[NET_MAX_INTERFACES];  ///< An IGMPv1 querier is on that card until then.
         net_arp_entry arp[NET_ARP_ENTRIES];
         net_arp_held  arp_held[NET_ARP_HELD];
         uint32_t      arp_order;
@@ -445,6 +456,35 @@ extern "C"
      */
     void net_loopback_run(net_stack *stack);
 
+    /** The card multicast goes out by: the first with a router, else the first with an address, or -1. */
+    int net_multicast_slot(const net_stack *stack);
+
+    /** Sends a packet of IGMP to @p destination, a group, by the card in @p slot: with TTL 1 and Router Alert. */
+    net_result net_igmp_output(net_stack *stack, int slot, uint32_t destination, const void *payload, size_t length);
+
+    /// Multicast groups and IGMPv2 (RFC 2236).
+
+    /** Starts handling IGMP. */
+    void net_igmp_init(net_stack *stack);
+
+    /**
+     * Joins @p group on every card, once more if the computer is in it already: false unless it is a group's address
+     * and there is room for it.
+     */
+    bool net_multicast_join(net_stack *stack, uint32_t group);
+
+    /** Leaves a group joined, once: the computer is out of it when every join has left. */
+    void net_multicast_leave(net_stack *stack, uint32_t group);
+
+    /** Whether the computer takes what is sent to @p group. */
+    bool net_multicast_member(const net_stack *stack, uint32_t group);
+
+    /** Reports the groups on a card whose address changed. */
+    void net_igmp_address_changed(net_stack *stack, int slot);
+
+    /** Sends the reports that are due; net_tick() calls it. */
+    void net_igmp_tick(net_stack *stack);
+
     /// ICMP (RFC 792).
 
     /** Answers echo requests from now on, and hands echo replies and errors to @p handler, which may be NULL. */
@@ -482,6 +522,13 @@ extern "C"
     /** Sends a datagram, as net_ipv4_send() sends packets. */
     net_result net_udp_send(net_stack *stack, int slot, uint32_t source, uint16_t source_port, uint32_t destination,
                             uint16_t destination_port, const void *data, size_t length);
+
+    /**
+     * Sends a datagram to a multicast group, with a time to live of @p ttl, 0 for one that stays in the computer. With
+     * @p loop, sockets of this computer's that joined the group receive it too.
+     */
+    net_result net_udp_send_group(net_stack *stack, uint16_t source_port, uint32_t group, uint16_t destination_port,
+                                  const void *data, size_t length, uint8_t ttl, bool loop);
 
     /// TCP (RFC 793, RFC 1122, RFC 5681, RFC 6298). Connections are named by their index; errors are negative.
 

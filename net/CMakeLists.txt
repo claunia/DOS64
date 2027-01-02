@@ -20,7 +20,7 @@
 
 # core: the kernel's side, and the protocols' logic, unit tested on the host; include: the protocols' headers.
 target_include_directories(kernel PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_sources(kernel PRIVATE core/addr.c core/checksum.c core/dhcp.c core/dns.c core/icmp.c core/ipstack.c
+target_sources(kernel PRIVATE core/addr.c core/checksum.c core/dhcp.c core/dns.c core/icmp.c core/igmp.c core/ipstack.c
                               core/netcfg.c core/netctl.c core/netif.c core/packet.c core/printers.c core/redirect.c
                               core/sockets.c
                               core/stack.c

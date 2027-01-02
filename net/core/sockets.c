@@ -58,6 +58,9 @@ typedef struct
     uint16_t remote_port;
     bool     nonblocking, broadcast;
     uint32_t timeout;
+    uint32_t groups[DOS64_SOCKET_MEMBERSHIPS];  ///< The multicast groups joined, 0 for a free place.
+    uint8_t  group_ttl;
+    bool     group_loop;
     uint8_t *queue;
     uint32_t head, length;
     int64_t  error;  ///< A connected UDP socket's: what an ICMP error about its peer said, told once, or 0.
@@ -264,6 +267,9 @@ static void close_socket(ksocket *k)
     else if(k->type == DOS64_SOCKET_DATAGRAM && k->port)
         net_udp_unbind(s, k->port);
 
+    for(int i = 0; i < DOS64_SOCKET_MEMBERSHIPS; i++)
+        if(k->groups[i]) net_multicast_leave(s, k->groups[i]);
+
     kfree(k->queue);
     base_memset(k, 0, sizeof(*k));
 }
@@ -280,6 +286,9 @@ static int64_t new_socket(uint8_t type)
             k->owner = owner_id();
             k->type  = type;
             k->tcp   = -1;
+
+            k->group_ttl  = 1;
+            k->group_loop = true;
 
             if(type == DOS64_SOCKET_DATAGRAM && (k->queue = kmalloc(UDP_QUEUE)) == NULL)
             {
@@ -488,7 +497,12 @@ static int64_t send_datagram(ksocket *k, const void *buffer, uint64_t length, ui
 
     if((r = user_read(datagram, buffer, length)) < 0) return r;
 
-    switch(net_udp_send(ipstack_stack(), -1, 0, k->port, address, port, datagram, length))
+    net_stack *s    = ipstack_stack();
+    net_result sent = net_is_multicast(address)
+                          ? net_udp_send_group(s, k->port, address, port, datagram, length, k->group_ttl, k->group_loop)
+                          : net_udp_send(s, -1, 0, k->port, address, port, datagram, length);
+
+    switch(sent)
     {
         case NET_NO_ROUTE:
             return SYSCALL_ERROR(DOS64_E_HOST_UNREACHABLE);
@@ -729,6 +743,38 @@ static int64_t sys_close(syscall_frame *frame)
     return 0;
 }
 
+/** Joins or leaves a multicast group for a datagram socket. */
+static int64_t set_group(ksocket *k, uint32_t group, bool join)
+{
+    if(k->type != DOS64_SOCKET_DATAGRAM) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+
+    if(!net_is_multicast(group)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    int at = -1, free = -1;
+
+    for(int i = 0; i < DOS64_SOCKET_MEMBERSHIPS; i++)
+        if(k->groups[i] == group)
+            at = i;
+        else if(!k->groups[i] && free < 0)
+            free = i;
+
+    if(!join)
+    {
+        if(at < 0) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+        net_multicast_leave(ipstack_stack(), group);
+        k->groups[at] = 0;
+        return 0;
+    }
+
+    if(at >= 0) return SYSCALL_ERROR(DOS64_E_ADDRESS_IN_USE);
+
+    if(free < 0 || !net_multicast_join(ipstack_stack(), group)) return SYSCALL_ERROR(DOS64_E_TOO_MANY_OPEN);
+
+    k->groups[free] = group;
+    return 0;
+}
+
 static int64_t sys_set_option(syscall_frame *frame)
 {
     ksocket *k     = get((int64_t)SYSCALL_ARG0(frame));
@@ -746,6 +792,18 @@ static int64_t sys_set_option(syscall_frame *frame)
             return 0;
         case DOS64_SOCKET_BROADCAST:
             k->broadcast = value != 0;
+            return 0;
+        case DOS64_SOCKET_JOIN_GROUP:
+            return set_group(k, value, true);
+        case DOS64_SOCKET_LEAVE_GROUP:
+            return set_group(k, value, false);
+        case DOS64_SOCKET_MULTICAST_TTL:
+            if(value > 255) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+            k->group_ttl = (uint8_t)value;
+            return 0;
+        case DOS64_SOCKET_MULTICAST_LOOP:
+            k->group_loop = value != 0;
             return 0;
         default:
             return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);

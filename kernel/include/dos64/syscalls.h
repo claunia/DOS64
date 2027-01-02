@@ -1911,6 +1911,16 @@ extern "C"
 #define DOS64_SOCKET_NONBLOCKING 1  ///< 1: calls never wait.
 #define DOS64_SOCKET_TIMEOUT     2  ///< Milliseconds a call waits at most, 0 for as long as it takes (the default).
 #define DOS64_SOCKET_BROADCAST   3  ///< 1: a datagram socket may send to broadcast addresses.
+/**
+ * An address of 224.0.0.0/4: a datagram socket joins the multicast group, on every card, and receives what is sent to it
+ * on the port it is bound to, until it leaves or is closed. DOS64_SOCKET_MEMBERSHIPS at most per socket;
+ * DOS64_E_ADDRESS_IN_USE when it is in it already.
+ */
+#define DOS64_SOCKET_JOIN_GROUP     4
+#define DOS64_SOCKET_LEAVE_GROUP    5  ///< The address of a group the socket joined: it leaves it.
+#define DOS64_SOCKET_MULTICAST_TTL  6  ///< What the socket sends to groups crosses routers while it is above 1 (1).
+#define DOS64_SOCKET_MULTICAST_LOOP 7  ///< 1, the default: this computer's members receive what the socket sends.
+#define DOS64_SOCKET_MEMBERSHIPS    8
 
 /// Events of dos64_net_poll.
 #define DOS64_POLL_READ   0x01  ///< Data, a connection to accept, or the end of the stream.

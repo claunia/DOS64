@@ -44,16 +44,22 @@ extern "C"
 
 #define NET_IPV4_HEADER    20
 #define NET_PROTOCOL_ICMP  1
+#define NET_PROTOCOL_IGMP  2
 #define NET_PROTOCOL_TCP   6
 #define NET_PROTOCOL_UDP   17
 #define NET_IPV4_BROADCAST 0xFFFFFFFFu
 #define NET_IPV4_LOOPBACK  0x7F000001u  ///< 127.0.0.1, this computer.
+
+#define NET_ALL_HOSTS 0xE0000001u  ///< 224.0.0.1: every host of a network is in it.
 
 #define NET_ICMP_ECHO_REPLY    0
 #define NET_ICMP_UNREACHABLE   3
 #define NET_ICMP_ECHO_REQUEST  8
 #define NET_ICMP_TIME_EXCEEDED 11
 #define NET_ICMP_HEADER        8
+
+    /** Whether @p address is a multicast group's, 224.0.0.0/4 (RFC 1112). */
+    static inline int net_is_multicast(uint32_t address) { return address >> 28 == 0xE; }
 
     static inline uint16_t net_get16(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
 

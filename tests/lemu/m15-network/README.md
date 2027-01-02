@@ -52,6 +52,7 @@ lost when the keyboard buffer fills.
    stack. On E1000 and RTL8139 the log says `promiscuous on`, then `off`, and PING still works afterwards.
    `C:\TESTS\NETTEST LOOPBACK` with `127.0.0.1`, `localhost` and `10.0.2.15` says `NETTEST: passed`: DOS64 talks to
    itself over TCP and UDP. With no card's driver loaded, the first two and `PING 127.0.0.1` work too.
+   `tests/lemu/m15-network/multicast.sh` runs by itself `NETTEST MULTICAST` with every emulated card: each says `ok`.
 10. `C:\TESTS\PKTTEST` runs in the VDM: it finds the packet driver on INT 60h, shows its card address, and the
     answers of `52:55:0A:00:02:02` and of DOS64's card, then `PKTTEST: passed`.
     `C:\TESTS\NE2KTEST` does the same on the VDM's NE2000 card, which `NE2KTEST.VDM` turns on: `NE2KTEST: passed`.
