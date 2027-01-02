@@ -3676,6 +3676,20 @@ Wanted someday, not scheduled in any milestone.
       space instead of drawing it at the top left
 - [ ] Sapphire: when the scale is 0, render at the resolution with no scaling (today 0 is Automatic, which chooses
       the scale from the display's size and its EDID, so this changes what 0 means or adds a separate choice)
+- [ ] Boot on BIOS-only machines, through OpenDuet (the DUET firmware of OpenCorePkg's `Legacy/`, BSD-2-Clause-Patent
+      but for its APSL-2.0 boot sectors `boot0` and `boot1f32`): a BIOS boot sector loads `boot`, which starts a small
+      UEFI environment that runs DOS64's loader unchanged. Found so far: OpenCorePkg goes in `third_party/` as a
+      submodule, with a patch applied at build time that makes BDS load `\EFI\BOOT\BOOTX64.EFI` in place of
+      `\EFI\OC\OpenCore.efi` (`Legacy/BootPlatform/BdsDxe/BdsEntry.c`); it builds with EDK2's tools, so the build is an
+      optional CMake target whose outputs (`boot0`, `boot1f32` and `boot`) `mkimage` reads, none compiled into it, as
+      the APSL is not GPL-compatible; `boot1f32` reads FAT32 only, so the 8 MiB ESP grows to 33 MiB or more; the
+      loader scans the EBDA and `E0000h`-`FFFFFh` for the ACPI RSDP when the firmware gives none. To find out first, in
+      a prototype under SeaBIOS (QEMU q35): whether the loader reaches the kernel, the memory map with more than 4 GiB,
+      the framebuffer with and without VBE, and `SetVirtualAddressMap`. Then: the decision (D-number) that records it
+      and the firmware line of ARCHITECTURE.md (UEFI only today), `mkimage`'s MBR code, active flag and ESP size, the
+      ISO's and the USB images' BIOS boot entries, a SeaBIOS scenario in `tests/lemu/`, TESTING.md, and the User's
+      Guide where it describes booting. If the prototype fails on memory or video, a BIOS stage of DOS64's own (E820,
+      VBE and INT 13h filling the same `BootInfo`) is the alternative
 
 ## SDK libraries
 
