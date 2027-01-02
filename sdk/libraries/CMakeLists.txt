@@ -742,6 +742,30 @@ dos64_add_sdk_library(SDL3 "${DESTINATION}"
                                  -DSDL_CAMERA=OFF -DSDL_SYSTEM_ICONV=OFF
                       DOCS ${docs_sdl3})
 
+set(docs_sdl2_image
+    README.txt CHANGES.txt)
+list(TRANSFORM docs_sdl2_image PREPEND "${PROJECT_SOURCE_DIR}/third_party/sdl2_image/")
+
+# SDL_image, which loads pictures into SDL 2's surfaces, on the SDK's libpng, libjpeg-turbo, libwebp and libavif rather
+# than the copy of stb_image it comes with, with its viewers, SHOWIMAGE.EXE and SHOWANIM.EXE. The SDK has no libtiff nor
+# libjxl, so it loads neither TIFF nor JPEG XL. Its install rules without a component are the viewers'.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/sdl2_image")
+set(DIRECTORIES CMakeLists.txt LICENSE.txt cmake include src examples SDL2_image.pc.in SDL2_imageConfig.cmake.in)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/sdl2_image/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/sdl2_image/source")
+file(GLOB patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+dos64_add_sdk_library(SDL2_IMAGE "${DESTINATION}"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/sdl2_image/LICENSE.txt"
+                      LIBRARIES SDL2 LIBPNG LIBJPEG LIBWEBP LIBAVIF
+                      INSTALL_COMPONENTS devel DEVEL Unspecified
+                      CMAKE_ARGS -DSDL2IMAGE_DEPS_SHARED=OFF -DSDL2IMAGE_BACKEND_STB=OFF -DSDL2IMAGE_AVIF=ON
+                                 -DSDL2IMAGE_WEBP=ON -DSDL2IMAGE_TIF=OFF -DSDL2IMAGE_JXL=OFF -DSDL2IMAGE_SAMPLES=ON
+                                 -DSDL2IMAGE_SAMPLES_INSTALL=ON
+                      DOCS ${docs_sdl2_image})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

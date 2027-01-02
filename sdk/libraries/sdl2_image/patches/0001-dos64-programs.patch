@@ -1,0 +1,62 @@
+SDL_image's viewers on DOS64
+
+showimage and showanim expand wildcards, which COMMAND.COM leaves to programs, with dos64_expand_arguments().
+
+--- a/examples/showanim.c
++++ b/examples/showanim.c
+@@ -22,6 +22,10 @@
+ #include "SDL.h"
+ #include "SDL_image.h"
+ 
++#ifdef __DOS64__
++#include <dos64.h>
++#endif
++
+ 
+ /* Draw a Gimpish background pattern to show transparency in the image */
+ static void draw_background(SDL_Renderer *renderer, int w, int h)
+@@ -60,6 +64,15 @@
+     int current_frame, delay;
+     SDL_Event event;
+ 
++#ifdef __DOS64__
++    /* COMMAND.COM leaves wildcards to programs. */
++    argc = dos64_expand_arguments(argc, argv, "-", &argv);
++    if (argc < 0) {
++        SDL_Log("Out of memory\n");
++        return(2);
++    }
++#endif
++
+     /* Check command line usage */
+     if ( ! argv[1] ) {
+         SDL_Log("Usage: %s [-fullscreen] <image_file> ...\n", argv[0]);
+--- a/examples/showimage.c
++++ b/examples/showimage.c
+@@ -22,6 +22,10 @@
+ #include "SDL.h"
+ #include "SDL_image.h"
+ 
++#ifdef __DOS64__
++#include <dos64.h>
++#endif
++
+ 
+ /* Draw a Gimpish background pattern to show transparency in the image */
+ static void draw_background(SDL_Renderer *renderer, int w, int h)
+@@ -60,6 +64,15 @@
+     SDL_Event event;
+     const char *saveFile = NULL;
+ 
++#ifdef __DOS64__
++    /* COMMAND.COM leaves wildcards to programs. */
++    argc = dos64_expand_arguments(argc, argv, "-", &argv);
++    if (argc < 0) {
++        SDL_Log("Out of memory\n");
++        return(2);
++    }
++#endif
++
+     /* Check command line usage */
+     if ( ! argv[1] ) {
+         SDL_Log("Usage: %s [-fullscreen] [-save file.png] <image_file> ...\n", argv[0]);

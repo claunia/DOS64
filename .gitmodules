@@ -196,3 +196,7 @@
 	path = third_party/sdl3
 	url = https://github.com/libsdl-org/SDL.git
 	shallow = true
+[submodule "third_party/sdl2_image"]
+	path = third_party/sdl2_image
+	url = https://github.com/libsdl-org/SDL_image.git
+	shallow = true

@@ -4,7 +4,7 @@ Each of the SDK's optional libraries (`sdk/libraries`, D533) is a package of its
 the SDK. `run.sh` checks by itself the packages and SETUP with the first of them, LIBBZ2, and that programs use
 ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE, PCRE2, EXPAT, CJSON, INIH, PDCURSES,
 LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDAV1D, LIBDE265, LIBHEIF, LIBSQLITE, LIBXML2, MINIZIP, FREETYPE, HARFBUZZ,
-LIBOGG, LIBVORBIS, LIBFLAC, LIBOPUS, OPUSFILE, DR_LIBS, LIBXMP, SPEEXDSP, FLUIDSYNTH, LIBMT32EMU, SDL2 and SDL3, and
+LIBOGG, LIBVORBIS, LIBFLAC, LIBOPUS, OPUSFILE, DR_LIBS, LIBXMP, SPEEXDSP, FLUIDSYNTH, LIBMT32EMU, SDL2, SDL3 and SDL2_IMAGE, and
 SQLite's shell, the SQLITE package, and that SETUP installs each one's documentation in `\DEV\DOCS`:
 
     tests/lemu/sdk-libraries/run.sh
@@ -51,6 +51,8 @@ What it expects:
    `\TESTS\MT32TEST` says `mt32test: ok`: libmt32emu, with stand-in ROMs, plays a sine wave timbre sent to it.
    `\TESTS\SDL2TEST` says `sdl2test: ok`: SDL 2's threads, synchronization, timers, files and pictures on the screen work, and it plays and records on the
    sound card, and reads a gamepad the test stands in for.
+   `\TESTS\SDL2IMG` says `sdl2imagetest: ok`: SDL_image loads its own test pictures in every format it has, and
+   writes PNG and JPEG; `SHOWIMAGE` and `SHOWANIM` show the files of their wildcards.
    `\TESTS\SDL3TEST` says `sdl3test: ok`: SDL 3's threads, synchronization, timers, calendar, files and pictures
    on the screen work, and it plays and
    records on the sound card.

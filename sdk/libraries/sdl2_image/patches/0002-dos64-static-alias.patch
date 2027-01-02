@@ -1,0 +1,18 @@
+SDL_image for static builds
+
+Defines SDL2_image::SDL2_image when only the static library is installed, as on DOS64, which has no shared ones.
+
+--- a/SDL2_imageConfig.cmake.in
++++ b/SDL2_imageConfig.cmake.in
+@@ -91,6 +91,11 @@
+     include("${CMAKE_CURRENT_LIST_DIR}/SDL2_image-static-targets.cmake")
+ endif()
+ 
++# Create SDL2_image::SDL2_image alias for static-only builds, as SDL2's own configuration does for SDL2::SDL2
++if(TARGET SDL2_image::SDL2_image-static AND NOT TARGET SDL2_image::SDL2_image)
++    add_library(SDL2_image::SDL2_image ALIAS SDL2_image::SDL2_image-static)
++endif()
++
+ if(NOT SDL2IMAGE_VENDORED)
+     set(CMAKE_MODULE_PATH "${_sdl_cmake_module_path}")
+     unset(_sdl_cmake_module_path)

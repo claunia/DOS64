@@ -781,3 +781,20 @@ a program that works long without waiting, looking for events or updating its wi
 Joysticks, gamepads and Xbox controllers are the ones DOS64 knows, plugged in and out while the program runs. Xbox
 controllers are gamepads at once; any other is one once SDL has a mapping for it, such as one added with
 `SDL_AddGamepadMapping`. There is no rumble, no lights, no sensors and no haptics.
+
+=== SDL_image 2
+
+[horizontal.entry,labelwidth=18]
+Package:: SDL2_IMAGE, which needs SDL2, LIBPNG, LIBJPEG, LIBWEBP and LIBAVIF
+Version:: 2.8.12
+Licence:: Zlib
+Headers:: `<SDL2/SDL_image.h>`.
+Linking:: In CMake, `find_package(SDL2_image CONFIG)` and its `SDL2_image::SDL2_image` target, beside `SDL2::SDL2`, in a
+target whose `LINKER_LANGUAGE` is `CXX`. With Clang, link with `clang++`: `-lSDL2_image -lSDL2 -lavif -ldav1d -laom
+-lwebpdemux -lwebp -lsharpyuv -lpng -ljpeg -lz -lm`.
+Programs:: `SHOWIMAGE` shows pictures, one after another, and `SHOWANIM` plays animated GIF and WebP pictures: both take
+file names and wildcards, and `-fullscreen`. Space goes to the next picture, the arrows to the next and the one before,
+and Esc ends.
+Manual:: In `\DEV\DOCS\SDL2_IMAGE`, and the comments in the header.
+On DOS64:: It loads AVIF, BMP, CUR, GIF, ICO, JPEG, LBM, PCX, PNG, PNM, QOI, SVG, TGA, WebP, XCF, XPM and XV, and saves
+PNG and JPEG. It loads no TIFF nor JPEG XL.

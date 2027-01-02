@@ -16170,3 +16170,14 @@ its own, as programs are written for one or the other, and the VDM keeps SDL2's 
   stream has no room for is written while it waits.
 - **Joysticks are read as SDL2's are** (D571), Xbox controllers mapped by the driver. SDL3's drivers report no
   capabilities, so there is no rumble to claim.
+
+### D573: SDL_image for SDL2 is in the SDK, on the SDK's picture libraries
+
+`SDL2_IMAGE` is SDL_image 2.8.12, by its own CMake build.
+
+- **PNG, JPEG, WebP and AVIF are read by the SDK's libpng, libjpeg-turbo, libwebp and libavif,** not by the copy of
+  stb_image SDL_image comes with, so that one copy of each format's code is maintained.
+- **No TIFF nor JPEG XL:** the SDK has no libtiff nor libjxl.
+- **Its viewers, `SHOWIMAGE` and `SHOWANIM`, are in the package** (D559), patched to expand their wildcards.
+- **`SDL2_image::SDL2_image` is defined for the static library,** by a patch of its CMake configuration, as SDL2's own
+  defines `SDL2::SDL2`: upstream defines it only for a shared one, which DOS64 has none of.
