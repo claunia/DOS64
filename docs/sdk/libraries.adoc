@@ -761,3 +761,9 @@ On DOS64:: Threads are cooperative: a thread runs until it waits, so a program t
 `SDL_Delay`, or the others stop. Priorities do nothing. `SDL_GetPrefPath` makes its directory under the program's own,
 as DOS64 has no directory per user, and `SDL_GetUserFolder` fails. SDL starts no processes, shows no dialogs or tray
 icons and opens no URLs. DOS64 has no shared libraries, so `SDL_LoadObject` fails.
++
+The video driver is `dos64`. DOS64 has no windows on the screen: one window at a time, the last shown or raised, takes
+the whole display, scaled with its shape kept. The display keeps the resolution it started with, and every display mode
+is a size that is scaled onto it. The software renderer draws, and there is no OpenGL, Vulkan or SDL GPU. `SDL_Quit`,
+or the end of the program, gives back the text screen. A renderer's vertical synchronization is paced at the display's
+rate; `SDL_UpdateWindowSurface` does not wait.

@@ -48,7 +48,15 @@
  
  #cmakedefine SDL_TIMER_PRIVATE 1
  
-@@ -505,6 +508,7 @@
+@@ -401,6 +404,7 @@
+ #cmakedefine SDL_VIDEO_DRIVER_ANDROID 1
+ #cmakedefine SDL_VIDEO_DRIVER_COCOA 1
+ #cmakedefine SDL_VIDEO_DRIVER_DUMMY 1
++#cmakedefine SDL_VIDEO_DRIVER_DOS64 1
+ #cmakedefine SDL_VIDEO_DRIVER_EMSCRIPTEN 1
+ #cmakedefine SDL_VIDEO_DRIVER_HAIKU 1
+ #cmakedefine SDL_VIDEO_DRIVER_KMSDRM 1
+@@ -505,6 +509,7 @@
  #cmakedefine SDL_POWER_VITA 1
  #cmakedefine SDL_POWER_PSP 1
  #cmakedefine SDL_POWER_N3DS 1
@@ -56,7 +64,7 @@
  
  #cmakedefine SDL_POWER_PRIVATE 1
  
-@@ -521,6 +525,7 @@
+@@ -521,6 +526,7 @@
  #cmakedefine SDL_FILESYSTEM_PSP 1
  #cmakedefine SDL_FILESYSTEM_PS2 1
  #cmakedefine SDL_FILESYSTEM_N3DS 1
@@ -64,7 +72,7 @@
  
  #cmakedefine SDL_FILESYSTEM_PRIVATE 1
  
-@@ -533,6 +538,7 @@
+@@ -533,6 +539,7 @@
  #cmakedefine SDL_FSOPS_POSIX 1
  #cmakedefine SDL_FSOPS_WINDOWS 1
  #cmakedefine SDL_FSOPS_DUMMY 1
@@ -296,3 +304,25 @@
  #elif defined(SDL_THREAD_PS2)
  #include "ps2/SDL_systhread_c.h"
  #elif defined(SDL_THREAD_PSP)
+--- a/src/video/SDL_sysvideo.h
++++ b/src/video/SDL_sysvideo.h
+@@ -534,6 +534,7 @@
+ // Not all of these are available in a given build. Use #ifdefs, etc.
+ extern VideoBootStrap PRIVATE_bootstrap;
+ extern VideoBootStrap COCOA_bootstrap;
++extern VideoBootStrap DOS64_bootstrap;
+ extern VideoBootStrap X11_bootstrap;
+ extern VideoBootStrap WINDOWS_bootstrap;
+ extern VideoBootStrap HAIKU_bootstrap;
+--- a/src/video/SDL_video.c
++++ b/src/video/SDL_video.c
+@@ -86,6 +86,9 @@
+ 
+ // Available video drivers
+ static VideoBootStrap *bootstrap[] = {
++#ifdef SDL_VIDEO_DRIVER_DOS64
++    &DOS64_bootstrap,
++#endif
+ #ifdef SDL_VIDEO_DRIVER_PRIVATE
+     &PRIVATE_bootstrap,
+ #endif

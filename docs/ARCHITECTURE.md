@@ -16160,3 +16160,5 @@ its own, as programs are written for one or the other, and the VDM keeps SDL2's 
 - **The user's locale** is the `LANG` variable's, or the language of the `COUNTRY=` directive's country.
 - **Processes, dialogs, tray icons and URLs are SDL's dummies.** SDL3's processes are pipes to a program that runs
   beside, and DOS64's EXEC waits for the program it starts.
+- **The video driver draws on the display itself,** as SDL2's does (D571). A window's position and size are whatever
+  it asks, and SDL's own timing paces a renderer's vertical synchronization.

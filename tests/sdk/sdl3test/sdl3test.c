@@ -18,7 +18,7 @@
  */
 /**
  * @file sdl3test.c
- * @brief SDL 3 on DOS64: its threads, synchronization, clock and calendar, files and information about the machine.
+ * @brief SDL 3 on DOS64: its threads, synchronization, clock and calendar, files, information about the machine and video.
  */
 #include <stdio.h>
 #include <string.h>
@@ -272,11 +272,103 @@ static int machine(void)
     return 0;
 }
 
+/** The screen's pixel @p x across and @p y down a picture of 320 by 200 scaled onto it, as red, green and blue. */
+static Uint32 shown(const dos64_video_map *screen, int x, int y)
+{
+    const int width  = screen->width * 200 <= screen->height * 320 ? screen->width : 320 * screen->height / 200;
+    const int height = screen->width * 200 <= screen->height * 320 ? 200 * screen->width / 320 : screen->height;
+    const int left = (screen->width - width) / 2 + (int)((x + 0.5) * width / 320);
+    const int top  = (screen->height - height) / 2 + (int)((y + 0.5) * height / 200);
+
+    const Uint32 pixel =
+        *(const Uint32 *)((const Uint8 *)screen->address + (size_t)top * screen->pitch + (size_t)left * 4);
+
+    return (pixel >> screen->red_shift & 0xFF) << 16 | (pixel >> screen->green_shift & 0xFF) << 8 |
+           (pixel >> screen->blue_shift & 0xFF);
+}
+
+/** A window on the screen, drawn on through its surface and through a renderer. */
+static int pictures(void)
+{
+    dos64_video_mode       before, now;
+    dos64_video_map        screen;
+    const SDL_DisplayMode *desktop;
+    SDL_Rect               left = {0, 0, 160, 200};
+    SDL_Event              event;
+    int                    focused = 0, modes = 0, w = 0, h = 0;
+
+    CHECK(dos64_video_get_mode(&before) >= 0);
+    CHECK(SDL_Init(SDL_INIT_VIDEO));
+    CHECK(strcmp(SDL_GetCurrentVideoDriver(), "dos64") == 0);
+    desktop = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
+    CHECK(desktop && desktop->w >= 640 && desktop->h >= 480);
+
+    SDL_free(SDL_GetFullscreenDisplayModes(SDL_GetPrimaryDisplay(), &modes));
+    CHECK(modes > 1);
+
+    SDL_Window *window = SDL_CreateWindow("sdl3test", 320, 200, 0);
+
+    CHECK(window);
+
+    while(SDL_PollEvent(&event))
+        if(event.type == SDL_EVENT_WINDOW_FOCUS_GAINED) focused = 1;
+
+    CHECK(focused && SDL_GetKeyboardFocus() == window);
+
+    SDL_Surface *surface = SDL_GetWindowSurface(window);
+
+    CHECK(surface && surface->w == 320 && surface->h == 200);
+    CHECK(SDL_FillSurfaceRect(surface, NULL, SDL_MapSurfaceRGB(surface, 0, 200, 0)));
+    CHECK(SDL_FillSurfaceRect(surface, &left, SDL_MapSurfaceRGB(surface, 200, 0, 0)));
+    CHECK(SDL_UpdateWindowSurface(window));
+
+    CHECK(dos64_video_get_mode(&now) >= 0 && now.number == DOS64_VIDEO_NATIVE);
+    CHECK(dos64_video_map_screen(&screen) >= 0);
+    CHECK(shown(&screen, 1, 1) == 0xC80000 && shown(&screen, 318, 198) == 0x00C800);
+
+    // A window's new size is its picture's.
+    CHECK(SDL_SetWindowSize(window, 160, 100) && SDL_GetWindowSize(window, &w, &h) && w == 160 && h == 100);
+    CHECK(SDL_SetWindowSize(window, 320, 200));
+
+    // Full screen at the desktop's size, and back.
+    CHECK(SDL_SetWindowFullscreen(window, true));
+    CHECK(SDL_GetWindowSize(window, &w, &h) && w == desktop->w && h == desktop->h);
+    CHECK(SDL_SetWindowFullscreen(window, false));
+    CHECK(SDL_GetWindowSize(window, &w, &h) && w == 320 && h == 200);
+
+    SDL_DestroyWindowSurface(window);
+
+    SDL_Renderer *renderer = SDL_CreateRenderer(window, NULL);
+
+    CHECK(renderer && SDL_SetRenderVSync(renderer, 1));
+    CHECK(SDL_SetRenderDrawColor(renderer, 0, 0, 200, 255) && SDL_RenderClear(renderer));
+
+    const SDL_FRect half = {0, 0, 160, 200};
+
+    CHECK(SDL_SetRenderDrawColor(renderer, 200, 200, 0, 255) && SDL_RenderFillRect(renderer, &half));
+    CHECK(SDL_RenderPresent(renderer));
+    CHECK(dos64_video_map_screen(&screen) >= 0);
+    CHECK(shown(&screen, 1, 100) == 0xC8C800 && shown(&screen, 318, 100) == 0x0000C8);
+
+    // Frames are paced at the display's rate, 60 a second here.
+    const Uint64 start = SDL_GetTicks();
+
+    for(int i = 0; i < 12; i++) SDL_RenderPresent(renderer);
+
+    CHECK(SDL_GetTicks() - start >= 150);
+
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(window);
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    CHECK(dos64_video_get_mode(&now) >= 0 && now.number == before.number);
+    return 0;
+}
+
 int main(void)
 {
     CHECK(SDL_Init(0));
 
-    const int result = threads() || timers() || calendar() || files() || machine();
+    const int result = threads() || timers() || calendar() || files() || machine() || pictures();
 
     SDL_Quit();
 

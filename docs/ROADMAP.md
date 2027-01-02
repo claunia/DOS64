@@ -3777,7 +3777,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
 - [ ] SDL3 in the SDK, ported as SDL2 is (D571), with a sample program and `find_package(SDL3)`
   - [x] The package `SDL3`: threads, synchronization, timers, the calendar, files, the locale, battery status and SDL's
         software parts, with CMake and pkg-config files (D572)
-  - [ ] Video on DOS64's native graphics modes
+  - [x] Video on DOS64's native graphics modes
   - [ ] Keyboard and mouse
   - [ ] Audio, played and recorded
   - [ ] Joysticks and gamepads
