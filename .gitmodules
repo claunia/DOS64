@@ -248,3 +248,7 @@
 	path = third_party/chipmunk2d
 	url = https://github.com/slembcke/Chipmunk2D.git
 	shallow = true
+[submodule "third_party/libssh2"]
+	path = third_party/libssh2
+	url = https://github.com/libssh2/libssh2.git
+	shallow = true

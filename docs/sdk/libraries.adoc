@@ -1068,3 +1068,25 @@ On DOS64::
 * `cpHastySpace` solves on up to two threads, which DOS64 runs one at a time on one processor: it makes a step no
 faster.
 * The functions that take Clang's blocks, whose names end in `_b`, are not there.
+
+=== libssh2
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBSSH2
+Version:: 1.11.1
+Licence:: BSD, three clauses
+Headers:: `<libssh2.h>`, `<libssh2_sftp.h>` and `<libssh2_publickey.h>`.
+Linking:: In CMake, `find_package(Libssh2 CONFIG)` and its `Libssh2::libssh2` target. With Clang, `-lssh2
+-lmbedcrypto -leverest -lp256m -lz`.
+Programs:: None.
+Manual:: In `\DEV\DOCS\LIBSSH2`: upstream's notes, and in `MAN3` a manual page for each function.
+On DOS64::
+* The client side of SSH only: sessions, channels, port forwarding, SFTP and SCP.
+* The socket given to `libssh2_session_handshake()` is one of `libdos64`'s, from `dos64_socket()` and connected with
+`dos64_connect()`. The library makes it non-blocking while the session lives and leaves it blocking. A wait inside the
+library lets the program's other threads run.
+* mbedTLS does the cryptography: RSA and ECDSA keys, but no Ed25519 ones. Write private keys in PEM format, as
+`ssh-keygen -m PEM` does. A public key file, or its data, need not be given with a private key.
+* What an SCP transfer says of a file is a `libssh2_struct_stat` with `st_size`, `st_mode`, `st_mtime` and `st_atime`.
+Use `libssh2_scp_recv2()`: `libssh2_scp_recv()` is not there.
+* There is no SSH agent.

@@ -1,0 +1,713 @@
+libssh2 on DOS64
+
+A socket is one of libdos64's: the library sends, receives and waits with dos64_send(), dos64_receive() and
+dos64_poll(), a wait taking turns with the program's other threads. There is no <sys/stat.h>, so libssh2_struct_stat,
+what an SCP transfer says of a file, is a structure of its own and the deprecated libssh2_scp_recv() is not there.
+The SDK's mbedTLS reads no files, so the library reads a private key's file itself. The version is the release's, as
+upstream's packaging stamps it.
+CMake links the SDK's mbedTLS and zlib by their targets, and the package files name the libraries without paths.
+
+Faults of upstream's mbedTLS code are fixed too. A login with an RSA private key and no public key file could not
+work: the public key was written over itself and without the zero byte before a number whose highest bit is set, and
+the function returned a value that was never set. The message of a key that could not be parsed pointed at a buffer on
+the stack.
+
+One thing the mbedTLS code lacked is added: the public key of an ECDSA private key, so a login needs no public key
+file, as it does not with RSA.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 6b51ac6..fc18021 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -390,7 +390,15 @@ endif()
+ 
+ if(CRYPTO_BACKEND STREQUAL "mbedTLS" OR NOT CRYPTO_BACKEND)
+ 
+-  find_package(MbedTLS ${_specific_crypto_requirement})
++  if(CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++    # The SDK's mbedTLS and zlib are linked by their targets, whose paths are those of wherever the SDK is.
++    find_package(MbedTLS CONFIG REQUIRED)
++    find_package(ZLIB REQUIRED)
++    set(MBEDTLS_FOUND TRUE)
++    set(MBEDTLS_LIBRARIES MbedTLS::mbedcrypto)
++  else()
++    find_package(MbedTLS ${_specific_crypto_requirement})
++  endif()
+ 
+   if(MBEDTLS_FOUND)
+     set(CRYPTO_BACKEND "mbedTLS")
+diff --git a/cmake/libssh2-config.cmake.in b/cmake/libssh2-config.cmake.in
+index edc86d7..a2c47bb 100644
+--- a/cmake/libssh2-config.cmake.in
++++ b/cmake/libssh2-config.cmake.in
+@@ -2,6 +2,10 @@
+ # SPDX-License-Identifier: BSD-3-Clause
+ 
+ include(CMakeFindDependencyMacro)
++if(CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++  find_dependency(MbedTLS CONFIG)
++  find_dependency(ZLIB)
++else()
+ list(PREPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_LIST_DIR})
+ 
+ if("@CRYPTO_BACKEND@" STREQUAL "OpenSSL")
+@@ -17,6 +21,7 @@ endif()
+ if(@ZLIB_FOUND@)
+   find_dependency(ZLIB)
+ endif()
++endif()
+ 
+ include("${CMAKE_CURRENT_LIST_DIR}/@PROJECT_NAME@-targets.cmake")
+ 
+diff --git a/include/libssh2.h b/include/libssh2.h
+index 8b16dd2..507f7a5 100644
+--- a/include/libssh2.h
++++ b/include/libssh2.h
+@@ -48,7 +48,7 @@
+    to make the BANNER define (used by src/session.c) be a valid SSH
+    banner. Release versions have no appended strings and may of course not
+    have dashes either. */
+-#define LIBSSH2_VERSION                             "1.11.1_DEV"
++#define LIBSSH2_VERSION                             "1.11.1"
+ 
+ /* The numeric version number is also available "in parts" by using these
+    defines: */
+@@ -82,7 +82,7 @@
+  *
+  * "Mon Feb 12 11:35:33 UTC 2007"
+  */
+-#define LIBSSH2_TIMESTAMP "DEV"
++#define LIBSSH2_TIMESTAMP "Wed Oct 16 07:03:00 UTC 2024"
+ 
+ #ifndef RC_INVOKED
+ 
+@@ -97,8 +97,15 @@ extern "C" {
+ 
+ #include <stddef.h>
+ #include <string.h>
++#ifdef __DOS64__
++/* DOS64 has no <sys/types.h> or <sys/stat.h>: a socket is one of libdos64's. */
++#include <dos64.h>
++#include <llvm-libc-types/ssize_t.h>
++#include <time.h>
++#else
+ #include <sys/stat.h>
+ #include <sys/types.h>
++#endif
+ 
+ /* Allow alternate API prefix from CFLAGS or calling app */
+ #ifndef LIBSSH2_API
+@@ -144,6 +151,10 @@ typedef long long libssh2_int64_t;
+ typedef SOCKET libssh2_socket_t;
+ #define LIBSSH2_INVALID_SOCKET INVALID_SOCKET
+ #define LIBSSH2_SOCKET_CLOSE(s) closesocket(s)
++#elif defined(__DOS64__)
++typedef int libssh2_socket_t;
++#define LIBSSH2_INVALID_SOCKET -1
++#define LIBSSH2_SOCKET_CLOSE(s) dos64_close_socket(s)
+ #else /* !_WIN32 */
+ typedef int libssh2_socket_t;
+ #define LIBSSH2_INVALID_SOCKET -1
+@@ -231,6 +242,18 @@ typedef off_t libssh2_struct_stat_size;
+ #  endif
+ #endif
+ 
++#ifdef __DOS64__
++/* What an SCP transfer says of a file. */
++typedef struct libssh2_dos64_stat {
++    long long st_size;
++    time_t st_mtime;
++    time_t st_atime;
++    unsigned int st_mode; /* LIBSSH2_SFTP_S_* of <libssh2_sftp.h> */
++} libssh2_struct_stat;
++typedef long long libssh2_struct_stat_size;
++#  define LIBSSH2_STRUCT_STAT_SIZE_FORMAT      "%lld"
++#endif
++
+ #ifndef LIBSSH2_STRUCT_STAT_SIZE_FORMAT
+ #  ifdef __VMS
+ /* We have to roll our own format here because %z is a C99-ism we don't
+@@ -1047,11 +1070,13 @@ LIBSSH2_API int libssh2_channel_wait_closed(LIBSSH2_CHANNEL *channel);
+ LIBSSH2_API int libssh2_channel_free(LIBSSH2_CHANNEL *channel);
+ 
+ #ifndef LIBSSH2_NO_DEPRECATED
++#ifndef __DOS64__ /* no struct stat: libssh2_scp_recv2() is there */
+ LIBSSH2_DEPRECATED(1.7.0, "Use libssh2_scp_recv2()")
+ LIBSSH2_API LIBSSH2_CHANNEL *libssh2_scp_recv(LIBSSH2_SESSION *session,
+                                               const char *path,
+                                               struct stat *sb);
+ #endif
++#endif
+ /* Use libssh2_scp_recv2() for large (> 2GB) file support on windows */
+ LIBSSH2_API LIBSSH2_CHANNEL *libssh2_scp_recv2(LIBSSH2_SESSION *session,
+                                                const char *path,
+diff --git a/include/libssh2_sftp.h b/include/libssh2_sftp.h
+index ab7b0af..403deae 100644
+--- a/include/libssh2_sftp.h
++++ b/include/libssh2_sftp.h
+@@ -42,7 +42,7 @@
+ 
+ #include "libssh2.h"
+ 
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(__DOS64__)
+ #include <unistd.h>
+ #endif
+ 
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 512c64e..b673aa2 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -63,7 +63,11 @@ if(ENABLE_ZLIB_COMPRESSION)
+   find_package(ZLIB REQUIRED)
+ 
+   list(APPEND libssh2_INCLUDE_DIRS ${ZLIB_INCLUDE_DIRS})
+-  list(APPEND LIBSSH2_LIBS ${ZLIB_LIBRARIES})
++  if(CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++    list(APPEND LIBSSH2_LIBS ZLIB::ZLIB)
++  else()
++    list(APPEND LIBSSH2_LIBS ${ZLIB_LIBRARIES})
++  endif()
+   list(APPEND LIBSSH2_PC_REQUIRES_PRIVATE "zlib")
+   if(ZLIB_FOUND)
+     list(APPEND _libssh2_definitions "LIBSSH2_HAVE_ZLIB")
+@@ -192,6 +196,11 @@ export(PACKAGE ${PROJECT_NAME})  # register it
+ 
+ # Generate libssh2-config.cmake into build tree and install it with dependencies
+ configure_file("${PROJECT_SOURCE_DIR}/cmake/libssh2-config.cmake.in" "${PROJECT_NAME}-config.cmake" @ONLY)
++if(CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++  # Only mbedTLS and zlib, which the SDK has its own packages of.
++  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}-config.cmake"
++    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}")
++else()
+ install(
+   FILES
+     "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}-config.cmake"
+@@ -199,6 +208,7 @@ install(
+     "${PROJECT_SOURCE_DIR}/cmake/FindMbedTLS.cmake"
+     "${PROJECT_SOURCE_DIR}/cmake/FindWolfSSL.cmake"
+   DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}")
++endif()
+ 
+ # Calculate variables for pkg-config
+ set(LIBSSH2_PC_LIBS_PRIVATE "")
+@@ -291,6 +301,12 @@ if(_ldflags)
+   string(STRIP "${LIBSSH2_PC_LIBS_PRIVATE}" LIBSSH2_PC_LIBS_PRIVATE)
+ endif()
+ 
++# The SDK's libraries are found beside libssh2's own.
++if(CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++  set(LIBSSH2_PC_LIBS_PRIVATE "-lmbedcrypto -leverest -lp256m -lz")
++  set(LIBSSH2_PC_REQUIRES_PRIVATE "")
++endif()
++
+ # Merge pkg-config private fields into public ones when static-only
+ if(BUILD_SHARED_LIBS)
+   set(LIBSSH2_PC_REQUIRES "")
+diff --git a/src/libssh2_priv.h b/src/libssh2_priv.h
+index 9b8866d..bf44935 100644
+--- a/src/libssh2_priv.h
++++ b/src/libssh2_priv.h
+@@ -67,7 +67,7 @@
+    While arguable the best would to change libssh2.h to use other names, that
+    would break backwards compatibility.
+ */
+-#ifdef HAVE_POLL
++#if defined(HAVE_POLL) && !defined(__DOS64__)
+ # include <poll.h>
+ #elif defined(HAVE_SELECT) && defined(HAVE_SYS_SELECT_H)
+ # include <sys/select.h>
+@@ -132,6 +132,28 @@
+ #define LIBSSH2_PRINTF(fmt, arg)
+ #endif
+ 
++#ifdef __DOS64__
++/* DOS64 waits on its sockets with dos64_poll(), which _libssh2_dos64_poll() in misc.c gives in the shape the code
++   here works with: the events' bits are those of LIBSSH2_POLLFD_*. */
++#include <errno.h>
++/* BSD's short names of types, which the ChaCha20 and Poly1305 code uses. */
++typedef unsigned char u_char;
++typedef unsigned int u_int;
++struct pollfd {
++    libssh2_socket_t fd;
++    short events;
++    short revents;
++};
++#define POLLIN  0x0001
++#define POLLPRI 0x0002
++#define POLLOUT 0x0004
++#define POLLERR 0x0008
++#define POLLHUP 0x0010
++#define HAVE_POLL
++int _libssh2_dos64_poll(struct pollfd *fds, unsigned int count,
++                        int milliseconds);
++#endif
++
+ /* Use local implementation when not available */
+ #if !defined(HAVE_SNPRINTF)
+ #undef snprintf
+@@ -141,7 +163,7 @@ int _libssh2_snprintf(char *cp, size_t cp_max_len, const char *fmt, ...)
+     LIBSSH2_PRINTF(3, 4);
+ #endif
+ 
+-#if !defined(HAVE_GETTIMEOFDAY)
++#if !defined(HAVE_GETTIMEOFDAY) && !defined(__DOS64__)
+ #define HAVE_GETTIMEOFDAY
+ #undef gettimeofday
+ #define gettimeofday _libssh2_gettimeofday
+@@ -170,7 +192,7 @@ int _libssh2_gettimeofday(struct timeval *tp, void *tzp);
+ #endif
+ 
+ /* 3DS doesn't seem to have iovec */
+-#if defined(_WIN32) || defined(_3DS)
++#if defined(_WIN32) || defined(_3DS) || defined(__DOS64__)
+ 
+ struct iovec {
+     size_t iov_len;
+diff --git a/src/mbedtls.c b/src/mbedtls.c
+index a66e36c..6453795 100644
+--- a/src/mbedtls.c
++++ b/src/mbedtls.c
+@@ -57,6 +57,70 @@
+ static mbedtls_entropy_context  _libssh2_mbedtls_entropy;
+ static mbedtls_ctr_drbg_context _libssh2_mbedtls_ctr_drbg;
+ 
++#ifdef __DOS64__
++#include <stdio.h>
++#include <mbedtls/platform_util.h>
++
++/* The SDK's mbedTLS reads no files, so its two functions the code here calls for that are done with ISO C's. This is
++   mbedtls_pk_load_file(): a PEM file comes as a string, its end counted in its length, as the parsers take it. */
++static int
++dos64_pk_load_file(const char *path, unsigned char **buf, size_t *n)
++{
++    enum { KEY_FILE_MAX = 65536 };
++    unsigned char *data;
++    size_t length = 0;
++    FILE *file;
++    int ret = MBEDTLS_ERR_PK_FILE_IO_ERROR;
++
++    data = (unsigned char *)mbedtls_calloc(1, KEY_FILE_MAX + 1);
++    if(!data)
++        return MBEDTLS_ERR_PK_ALLOC_FAILED;
++
++    file = fopen(path, "rb");
++    if(file) {
++        length = fread(data, 1, KEY_FILE_MAX, file);
++        if(!ferror(file) && feof(file))
++            ret = 0;
++        fclose(file);
++    }
++    if(ret) {
++        mbedtls_platform_zeroize(data, KEY_FILE_MAX + 1);
++        mbedtls_free(data);
++        return ret;
++    }
++
++    if(strstr((const char *)data, "-----BEGIN "))
++        length++;
++    *buf = data;
++    *n = length;
++    return 0;
++}
++#define mbedtls_pk_load_file dos64_pk_load_file
++
++static int
++dos64_pk_parse_keyfile(mbedtls_pk_context *pk, const char *path,
++                       const char *passphrase,
++                       int (*f_rng)(void *, unsigned char *, size_t),
++                       void *p_rng)
++{
++    unsigned char *data;
++    size_t length;
++    int ret = dos64_pk_load_file(path, &data, &length);
++
++    if(ret)
++        return ret;
++
++    ret = mbedtls_pk_parse_key(pk, data, length,
++                               (const unsigned char *)passphrase,
++                               passphrase ? strlen(passphrase) : 0,
++                               f_rng, p_rng);
++    mbedtls_platform_zeroize(data, length);
++    mbedtls_free(data);
++    return ret;
++}
++#define mbedtls_pk_parse_keyfile dos64_pk_parse_keyfile
++#endif
++
+ /*******************************************************************/
+ /*
+  * mbedTLS backend: Generic functions
+@@ -705,8 +769,10 @@ gen_publickey_from_rsa(LIBSSH2_SESSION *session,
+     unsigned char *key;
+     unsigned char *p;
+ 
+-    e_bytes = (uint32_t)mbedtls_mpi_size(&rsa->MBEDTLS_PRIVATE(E));
+-    n_bytes = (uint32_t)mbedtls_mpi_size(&rsa->MBEDTLS_PRIVATE(N));
++    /* SSH's numbers are signed: one whose highest bit is set takes a zero byte before it, which this size leaves
++       room for and mbedtls_mpi_write_binary() fills. */
++    e_bytes = (uint32_t)(mbedtls_mpi_bitlen(&rsa->MBEDTLS_PRIVATE(E)) / 8 + 1);
++    n_bytes = (uint32_t)(mbedtls_mpi_bitlen(&rsa->MBEDTLS_PRIVATE(N)) / 8 + 1);
+ 
+     /* Key form is "ssh-rsa" + e + n. */
+     len = 4 + 7 + 4 + e_bytes + 4 + n_bytes;
+@@ -727,15 +793,94 @@ gen_publickey_from_rsa(LIBSSH2_SESSION *session,
+     _libssh2_htonu32(p, e_bytes);
+     p += 4;
+     mbedtls_mpi_write_binary(&rsa->MBEDTLS_PRIVATE(E), p, e_bytes);
++    p += e_bytes;
+ 
+     _libssh2_htonu32(p, n_bytes);
+     p += 4;
+     mbedtls_mpi_write_binary(&rsa->MBEDTLS_PRIVATE(N), p, n_bytes);
++    p += n_bytes;
+ 
+     *keylen = (size_t)(p - key);
+     return key;
+ }
+ 
++#if LIBSSH2_ECDSA
++/* The public key of an ECDSA private key, as SSH writes it (RFC 5656): the method's name, the curve's and the point.
++   mbedTLS's parser has already worked the point out when the file did not hold it. */
++static int
++pub_key_from_ecdsa(LIBSSH2_SESSION *session,
++                   unsigned char **method,
++                   size_t *method_len,
++                   unsigned char **pubkeydata,
++                   size_t *pubkeydata_len,
++                   mbedtls_pk_context *pkey)
++{
++    mbedtls_ecp_keypair *pair = mbedtls_pk_ec(*pkey);
++    unsigned char point[MBEDTLS_ECP_MAX_PT_LEN];
++    unsigned char *mth = NULL, *key = NULL, *p;
++    const char *name, *curve;
++    size_t point_len = 0, name_len, curve_len, key_len;
++    mbedtls_ecp_group group;
++    mbedtls_ecp_point q;
++    int ret;
++
++    switch(mbedtls_ecp_keypair_get_group_id(pair)) {
++    case MBEDTLS_ECP_DP_SECP256R1:
++        name = "ecdsa-sha2-nistp256";
++        break;
++    case MBEDTLS_ECP_DP_SECP384R1:
++        name = "ecdsa-sha2-nistp384";
++        break;
++    case MBEDTLS_ECP_DP_SECP521R1:
++        name = "ecdsa-sha2-nistp521";
++        break;
++    default:
++        return _libssh2_error(session, LIBSSH2_ERROR_FILE,
++                              "Unsupported curve");
++    }
++    curve = name + strlen("ecdsa-sha2-");
++    name_len = strlen(name);
++    curve_len = strlen(curve);
++
++    mbedtls_ecp_group_init(&group);
++    mbedtls_ecp_point_init(&q);
++    ret = mbedtls_ecp_export(pair, &group, NULL, &q);
++    if(!ret)
++        ret = mbedtls_ecp_point_write_binary(&group, &q,
++                                             MBEDTLS_ECP_PF_UNCOMPRESSED,
++                                             &point_len, point,
++                                             sizeof(point));
++    mbedtls_ecp_point_free(&q);
++    mbedtls_ecp_group_free(&group);
++    if(ret)
++        return _libssh2_error(session, LIBSSH2_ERROR_FILE,
++                              "Unable to get the public key");
++
++    key_len = 4 + name_len + 4 + curve_len + 4 + point_len;
++    mth = LIBSSH2_ALLOC(session, name_len);
++    key = LIBSSH2_ALLOC(session, key_len);
++    if(!mth || !key) {
++        if(mth)
++            LIBSSH2_FREE(session, mth);
++        if(key)
++            LIBSSH2_FREE(session, key);
++        return _libssh2_error(session, LIBSSH2_ERROR_ALLOC,
++                              "Unable to allocate memory for the public key");
++    }
++    memcpy(mth, name, name_len);
++    p = key;
++    _libssh2_store_str(&p, name, name_len);
++    _libssh2_store_str(&p, curve, curve_len);
++    _libssh2_store_str(&p, (const char *)point, point_len);
++
++    *method = mth;
++    *method_len = name_len;
++    *pubkeydata = key;
++    *pubkeydata_len = key_len;
++    return 0;
++}
++#endif
++
+ static int
+ _libssh2_mbedtls_pub_priv_key(LIBSSH2_SESSION *session,
+                               unsigned char **method,
+@@ -746,9 +891,15 @@ _libssh2_mbedtls_pub_priv_key(LIBSSH2_SESSION *session,
+ {
+     unsigned char *key = NULL, *mth = NULL;
+     size_t keylen = 0, mthlen = 0;
+-    int ret;
++    int ret = 0; /* it is set only when something fails */
+     mbedtls_rsa_context *rsa;
+ 
++#if LIBSSH2_ECDSA
++    if(mbedtls_pk_can_do(pkey, MBEDTLS_PK_ECKEY))
++        return pub_key_from_ecdsa(session, method, method_len, pubkeydata,
++                                  pubkeydata_len, pkey);
++#endif
++
+     if(mbedtls_pk_get_type(pkey) != MBEDTLS_PK_RSA) {
+         mbedtls_pk_free(pkey);
+         return _libssh2_error(session, LIBSSH2_ERROR_FILE,
+@@ -812,7 +963,9 @@ _libssh2_mbedtls_pub_priv_keyfile(LIBSSH2_SESSION *session,
+     if(ret) {
+         mbedtls_strerror(ret, (char *)buf, sizeof(buf));
+         mbedtls_pk_free(&pkey);
+-        return _libssh2_error(session, LIBSSH2_ERROR_FILE, buf);
++        /* The message is on the stack: the session keeps a copy. */
++        return _libssh2_error_flags(session, LIBSSH2_ERROR_FILE, buf,
++                                    LIBSSH2_ERR_FLAG_DUP);
+     }
+ 
+     ret = _libssh2_mbedtls_pub_priv_key(session, method, method_len,
+@@ -870,7 +1023,9 @@ _libssh2_mbedtls_pub_priv_keyfilememory(LIBSSH2_SESSION *session,
+     if(ret) {
+         mbedtls_strerror(ret, (char *)buf, sizeof(buf));
+         mbedtls_pk_free(&pkey);
+-        return _libssh2_error(session, LIBSSH2_ERROR_FILE, buf);
++        /* The message is on the stack: the session keeps a copy. */
++        return _libssh2_error_flags(session, LIBSSH2_ERROR_FILE, buf,
++                                    LIBSSH2_ERR_FLAG_DUP);
+     }
+ 
+     ret = _libssh2_mbedtls_pub_priv_key(session, method, method_len,
+@@ -1277,7 +1432,7 @@ cleanup:
+ }
+ 
+ /* Force-expose internal mbedTLS function */
+-#if MBEDTLS_VERSION_NUMBER >= 0x03060000
++#if MBEDTLS_VERSION_NUMBER >= 0x03060000 && !defined(__DOS64__)
+ int mbedtls_pk_load_file(const char *path, unsigned char **buf, size_t *n);
+ #endif
+ 
+diff --git a/src/misc.c b/src/misc.c
+index 6c28327..3c1583b 100644
+--- a/src/misc.c
++++ b/src/misc.c
+@@ -125,6 +125,73 @@ int _libssh2_error(LIBSSH2_SESSION* session, int errcode, const char *errmsg)
+     return _libssh2_error_flags(session, errcode, errmsg, 0);
+ }
+ 
++#ifdef __DOS64__
++#include <threads.h>
++
++/* A failed libdos64 socket call as the negative errno value the transport takes. */
++static ssize_t
++dos64_socket_result(int64_t result)
++{
++    if(result >= 0)
++        return (ssize_t)result;
++    if(result == -DOS64_E_WOULD_BLOCK || result == -DOS64_E_INTERRUPTED)
++        return -EAGAIN;
++    return -EIO;
++}
++
++/*
++ * dos64_poll(), in turns with the program's other threads: DOS64's threads take turns, and a wait in DOS64 stops all
++ * of them, so it waits a little at a time.
++ */
++int _libssh2_dos64_poll(struct pollfd *fds, unsigned int count,
++                        int milliseconds)
++{
++    dos64_net_poll sockets[256];
++    int64_t end = dos64_microseconds() + (int64_t)milliseconds * 1000;
++    int64_t result;
++    unsigned int i;
++    int ready = 0;
++
++    if(count > 256) {
++        errno = EINVAL;
++        return -1;
++    }
++    for(i = 0; i < count; i++) {
++        sockets[i].socket = fds[i].fd;
++        sockets[i].events = (uint16_t)
++            (((fds[i].events & (POLLIN | POLLPRI)) ? DOS64_POLL_READ : 0) |
++             ((fds[i].events & POLLOUT) ? DOS64_POLL_WRITE : 0));
++        sockets[i].revents = 0;
++        fds[i].revents = 0;
++    }
++
++    for(;;) {
++        result = dos64_poll(sockets, count, milliseconds ? 1 : 0);
++        if(result ||
++           (milliseconds >= 0 && dos64_microseconds() >= end))
++            break;
++        thrd_yield();
++    }
++    if(result < 0) {
++        errno = EIO;
++        return -1;
++    }
++
++    for(i = 0; i < count; i++) {
++        unsigned int events = sockets[i].revents;
++
++        fds[i].revents = (short)
++            (((events & DOS64_POLL_READ) ? POLLIN : 0) |
++             ((events & DOS64_POLL_WRITE) ? POLLOUT : 0) |
++             ((events & DOS64_POLL_ERROR) ? POLLERR : 0) |
++             ((events & DOS64_POLL_HANGUP) ? POLLHUP : 0));
++        if(fds[i].revents)
++            ready++;
++    }
++    return ready;
++}
++#endif
++
+ #ifdef _WIN32
+ int _libssh2_wsa2errno(void)
+ {
+@@ -159,6 +226,11 @@ _libssh2_recv(libssh2_socket_t sock, void *buffer, size_t length,
+ 
+     (void)abstract;
+ 
++#ifdef __DOS64__
++    (void)flags;
++    rc = dos64_socket_result(dos64_receive(sock, buffer, length));
++    return rc;
++#else
+     rc = recv(sock, buffer, length, flags);
+     if(rc < 0) {
+         int err;
+@@ -184,6 +256,7 @@ _libssh2_recv(libssh2_socket_t sock, void *buffer, size_t length,
+             return -err;
+     }
+     return rc;
++#endif
+ }
+ 
+ /* _libssh2_send
+@@ -198,6 +271,11 @@ _libssh2_send(libssh2_socket_t sock, const void *buffer, size_t length,
+ 
+     (void)abstract;
+ 
++#ifdef __DOS64__
++    (void)flags;
++    rc = dos64_socket_result(dos64_send(sock, buffer, length));
++    return rc;
++#else
+     rc = send(sock, buffer, length, flags);
+     if(rc < 0) {
+         int err;
+@@ -218,6 +296,7 @@ _libssh2_send(libssh2_socket_t sock, const void *buffer, size_t length,
+         return -err;
+     }
+     return rc;
++#endif
+ }
+ 
+ /* libssh2_ntohu32
+diff --git a/src/scp.c b/src/scp.c
+index 8a8e7d9..f05cd6a 100644
+--- a/src/scp.c
++++ b/src/scp.c
+@@ -793,6 +793,7 @@ scp_recv_error:
+ }
+ 
+ #ifndef LIBSSH2_NO_DEPRECATED
++#ifndef __DOS64__ /* no struct stat: libssh2_scp_recv2() is there */
+ /*
+  * libssh2_scp_recv
+  *
+@@ -831,6 +832,8 @@ libssh2_scp_recv(LIBSSH2_SESSION *session, const char *path, struct stat *sb)
+ }
+ #endif
+ 
++#endif
++
+ /*
+  * libssh2_scp_recv2
+  *
+diff --git a/src/session.c b/src/session.c
+index 2d77b05..a5d450c 100644
+--- a/src/session.c
++++ b/src/session.c
+@@ -53,7 +53,9 @@
+ 
+ #include <errno.h>
+ #include <stdlib.h>
++#ifndef __DOS64__
+ #include <fcntl.h>
++#endif
+ 
+ #include "transport.h"
+ #include "session.h"
+@@ -292,7 +294,10 @@ static int
+ session_nonblock(libssh2_socket_t sockfd,   /* operate on this */
+                  int nonblock /* TRUE or FALSE */ )
+ {
+-#ifdef HAVE_O_NONBLOCK
++#ifdef __DOS64__
++    return dos64_set_socket_option(sockfd, DOS64_SOCKET_NONBLOCKING,
++                                   nonblock ? 1 : 0) < 0 ? -1 : 0;
++#elif defined(HAVE_O_NONBLOCK)
+     /* most recent unix versions */
+     int flags;
+ 
+@@ -334,7 +339,11 @@ session_nonblock(libssh2_socket_t sockfd,   /* operate on this */
+ static int
+ get_socket_nonblocking(libssh2_socket_t sockfd)
+ {                               /* operate on this */
+-#ifdef HAVE_O_NONBLOCK
++#ifdef __DOS64__
++    /* DOS64 does not tell: a socket is taken to wait, its default. */
++    (void)sockfd;
++    return 0;
++#elif defined(HAVE_O_NONBLOCK)
+     /* most recent unix versions */
+     int flags = fcntl(sockfd, F_GETFL, 0);
+ 
+@@ -656,7 +665,12 @@ int _libssh2_wait_socket(LIBSSH2_SESSION *session, time_t start_time)
+         if(dir & LIBSSH2_SESSION_BLOCK_OUTBOUND)
+             sockets[0].events |= POLLOUT;
+ 
++#ifdef __DOS64__
++        rc = _libssh2_dos64_poll(sockets, 1,
++                                 has_timeout ? (int)ms_to_next : -1);
++#else
+         rc = poll(sockets, 1, has_timeout ? (int)ms_to_next : -1);
++#endif
+     }
+ #else
+     {
+@@ -1805,6 +1819,16 @@ libssh2_poll(LIBSSH2_POLLFD * fds, unsigned int nfds, long timeout)
+         }
+ #ifdef HAVE_POLL
+ 
++#ifdef __DOS64__
++        {
++            int64_t begin = dos64_microseconds();
++
++            sysret = _libssh2_dos64_poll(sockets, nfds,
++                                         (int)timeout_remaining);
++            timeout_remaining -=
++                (long)((dos64_microseconds() - begin) / 1000);
++        }
++#else
+         {
+             struct timeval tv_begin, tv_end;
+ 
+@@ -1814,6 +1838,7 @@ libssh2_poll(LIBSSH2_POLLFD * fds, unsigned int nfds, long timeout)
+             timeout_remaining -= (tv_end.tv_sec - tv_begin.tv_sec) * 1000;
+             timeout_remaining -= (tv_end.tv_usec - tv_begin.tv_usec) / 1000;
+         }
++#endif
+ 
+         if(sysret > 0) {
+             for(i = 0; i < nfds; i++) {

@@ -16384,3 +16384,14 @@ package, `Chipmunk::chipmunk`. Upstream's `-ffast-math` is left out: with it a s
 there are no infinities, which Chipmunk uses. Clang's blocks are left out, as DOS64 has no runtime for them. `cpHastySpace`, written
 with POSIX and Windows threads, has DOS64's on C11's beside them. Its demos, which draw with OpenGL, are not built, and
 upstream has no tests: DOS64's program tests the library.
+
+### D593: libssh2 on DOS64's sockets, on the SDK's mbedTLS
+
+The package `LIBSSH2` is libssh2 1.11.1, the client side of SSH with SFTP and SCP, on the SDK's mbedTLS and zlib-ng.
+Its DOS64 sections send, receive and wait with `libdos64`'s sockets, a wait taking turns with the program's other
+threads, and read private keys with ISO C, as the SDK's mbedTLS has no file functions. DOS64 has no `<sys/stat.h>`, so
+`libssh2_struct_stat` is a structure of its own and the deprecated `libssh2_scp_recv()` is left out. DOS64 does not
+tell whether a socket waits, so the library takes it to wait and leaves it so. There is no SSH agent.
+
+Upstream's mbedTLS code is fixed where the test found it wrong: a login with an RSA private key and no public key file
+could not work, and a message about a key pointed at a dead buffer. It gains the public key of an ECDSA private key.

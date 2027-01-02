@@ -3817,6 +3817,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
 - [x] libcurl (curl license) on mbedTLS through `libdos64tls`'s certificates (D151, D152) and DOS64's sockets and
       resolver (M15), with nghttp2 (MIT) for HTTP/2: HTTP, HTTPS, FTP and the rest for every program; `CURL.EXE` as an
       additional program. ClamAV's `FRESHCLAM` task then links it from the sysroot
-- [ ] libssh2 (BSD-3-Clause) on mbedTLS, which rsync's SSH transport needs, for SSH and SFTP in any program
+- [x] libssh2 (BSD-3-Clause) on mbedTLS, which rsync's SSH transport needs, for SSH and SFTP in any program, the
+      package `LIBSSH2` (D593)
 - [ ] GoogleTest (BSD-3-Clause, already a submodule for the host's tests) built for DOS64, and Unity (MIT) for C:
       programs' own unit tests run on DOS64

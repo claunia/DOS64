@@ -422,6 +422,10 @@ libcurl::
 libcurl, which transfers files and talks to servers by URL: HTTP, HTTPS, FTP and more, for programs, in `\DEV`. It
 needs nghttp2 and Brotli.
 
+libssh2::
+libssh2, with which a program logs into servers over SSH, runs commands there and copies files with SFTP and SCP, in
+`\DEV`.
+
 SDL_ttf 3::
 SDL_ttf, which draws text with TrueType and other fonts for SDL 3, and `SHOWFONT`, which shows a font's text, in
 `\DEV`. It needs SDL 3, FreeType and HarfBuzz.

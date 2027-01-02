@@ -277,6 +277,10 @@ HEIC and AVIF ones, with `HEIF-ENC.EXE`, `HEIF-DEC.EXE` and its other programs. 
 |`\DEV`
 |libcurl, the SDK's library for transfers by URL.
 
+|LIBSSH2
+|`\DEV`
+|libssh2, the SDK's library for SSH, SFTP and SCP.
+
 |SQLITE
 |`\APPS\BIN`
 |SQLite's shell, `SQLITE3`, which creates, queries and changes SQL databases in files. It is a program of its own, not

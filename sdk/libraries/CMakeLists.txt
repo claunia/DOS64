@@ -1051,6 +1051,23 @@ dos64_add_sdk_library(CHIPMUNK2D "${CMAKE_CURRENT_SOURCE_DIR}/chipmunk2d"
                       CMAKE_ARGS "-DCHIPMUNK_SOURCE=${DESTINATION}"
                       DOCS ${docs_chipmunk2d})
 
+# libssh2, the SSH protocol's client side (sessions, channels, SFTP and SCP), from a copy of its sources with DOS64's
+# patch, which calls libdos64's sockets, on the SDK's mbedTLS and zlib-ng.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/libssh2")
+set(DIRECTORIES cmake docs include src CMakeLists.txt COPYING README NEWS RELEASE-NOTES libssh2.pc.in)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/libssh2/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/libssh2/source")
+file(GLOB patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+# Its documentation, a manual page a function and upstream's notes, installs where the SDK's libraries keep theirs.
+dos64_add_sdk_library(LIBSSH2 "${DESTINATION}"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/libssh2/COPYING"
+                      CMAKE_ARGS -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DBUILD_EXAMPLES=OFF
+                                 -DBUILD_TESTING=OFF -DCRYPTO_BACKEND=mbedTLS -DENABLE_ZLIB_COMPRESSION=ON
+                                 -DCMAKE_INSTALL_DOCDIR=share/docs/LIBSSH2 -DCMAKE_INSTALL_MANDIR=share/docs/LIBSSH2)
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

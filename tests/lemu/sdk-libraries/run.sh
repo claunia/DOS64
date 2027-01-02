@@ -61,7 +61,7 @@ libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cj
     sdl3 sdl2_image sdl3_image
     sdl2_mixer sdl3_mixer sdl2_ttf sdl3_ttf
     sdl2_net sdl3_net physfs tinygl box2d
-    libnghttp2 libcurl chipmunk2d)
+    libnghttp2 libcurl chipmunk2d libssh2)
 selected=()
 
 for argument in "$@"; do
@@ -242,6 +242,8 @@ want libnghttp2 && cmake+=('find_package(nghttp2 CONFIG REQUIRED)' 'add_executab
     'target_link_libraries(ng nghttp2::nghttp2_static)')
 want libcurl && cmake+=('find_package(CURL CONFIG REQUIRED)' 'add_executable(ct curltest.c)'
     'target_link_libraries(ct CURL::libcurl)')
+want libssh2 && cmake+=('find_package(Libssh2 CONFIG REQUIRED)' 'add_executable(sh ssh2test.c)'
+    'target_link_libraries(sh Libssh2::libssh2)')
 want chipmunk2d && cmake+=('find_package(Chipmunk CONFIG REQUIRED)' 'add_executable(cm chipmunktest.c)'
     'target_link_libraries(cm Chipmunk::chipmunk)')
 want fluidsynth && cmake+=('find_package(FluidSynth CONFIG REQUIRED)' 'add_executable(fs fluidsynthtest.c)'
@@ -523,6 +525,17 @@ if want libcurl; then
     curl_args="10.0.2.2 $curl_http $curl_https $curl_ftp C:\\BZ\\CA.PEM $curl_fingerprint 10.0.2.15 7001"
 fi
 
+# libssh2's test logs into an OpenSSH server on the host, with the client keys the server's script makes.
+if want libssh2; then
+    rm -f "$state/$name-ssh"
+    "$root/tests/lemu/sdk-libraries/ssh-peer.sh" "$state/$name-ssh" "$state/$name-sshd" &
+    peer_started "$state/$name-ssh"
+    read -r ssh_port ssh_fingerprint ssh_user ssh_directory <"$state/$name-ssh" || exit 1
+    ssh_args="10.0.2.2 $ssh_port $ssh_user $ssh_fingerprint PLAIN.KEY PLAIN.PUB WIDE.KEY LOCKED.KEY \"dos64 passphrase\" $ssh_directory"
+    # QEMU's network is there without a forwarded port.
+    [ -n "$forwards" ] || nic=(-nic user,model=virtio-net-pci)
+fi
+
 [ -z "$forwards" ] || nic=(-nic "user,model=virtio-net-pci$forwards")
 want sdl2_net && host+=("C:\\TESTS\\SDL2NET $net_args > AUX") &&
     clang+=('CLANG -o SN.EXE SDL2NETTEST.C -lSDL2_net -lSDL2 -lm >& AUX' "SN $net_args > AUX") &&
@@ -534,6 +547,9 @@ want sdl3_net && host+=("C:\\TESTS\\SDL3NET $net_args > AUX" 'C:\DEV\BIN\GET-LOC
 want libcurl && host+=("C:\\TESTS\\CURLTEST $curl_args > AUX") &&
     clang+=('CALL CLANG -o CT.EXE CURLTEST.C -lcurl -lnghttp2 -ldos64tls -lmbedtls -lmbedx509 -lmbedcrypto -lzstd -lbrotlidec -lbrotlicommon -lz >& AUX'
         "CT $curl_args > AUX") && built+=("B\\CT $curl_args > AUX")
+want libssh2 && host+=("C:\\TESTS\\SSH2TEST $ssh_args > AUX") &&
+    clang+=('CALL CLANG -o SS.EXE SSH2TEST.C -lssh2 -lmbedcrypto -leverest -lp256m -lz >& AUX'
+        "SS $ssh_args > AUX") && built+=("B\\SH $ssh_args > AUX")
 # CURL.EXE, the CURL package's program, against the same servers.
 if want libcurl; then
     web="http://10.0.2.2:$curl_http"
@@ -823,7 +839,7 @@ mcopy -o -i "$boot@@1M" "$state/$name-autoexec.bat" ::/AUTOEXEC.BAT
 printf 'TZ=Europe/Madrid\r\n' >"$state/$name-config.sys"
 want physfs && printf 'IFS=C:\\DOS64\\CDFS.IFS\r\n' >>"$state/$name-config.sys"
 want fluidsynth || want sdl2 || want sdl3 || want sdl2_mixer || want sdl3_mixer && printf 'DEVICE=C:\\DOS64\\HDA.SYS\r\n' >>"$state/$name-config.sys"
-want sdl2_net || want sdl3_net || want libcurl && printf 'DEVICE=C:\\DOS64\\VIRTIO.SYS\r\n' >>"$state/$name-config.sys"
+want sdl2_net || want sdl3_net || want libcurl || want libssh2 && printf 'DEVICE=C:\\DOS64\\VIRTIO.SYS\r\n' >>"$state/$name-config.sys"
 mcopy -o -i "$boot@@1M" "$state/$name-config.sys" ::/CONFIG.SYS
 mcopy -o -i "$boot@@1M" "$state/$name-cmake.txt" ::/BZ/CMakeLists.txt
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/bz2test/bz2test.c" ::/BZ/bz2test.c
@@ -877,6 +893,11 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/curltest/curltest.c" ::/BZ/curltest.c
 want libcurl && mcopy -o -i "$boot@@1M" "$state/$name-certs/testca.pem" ::/BZ/CA.PEM
 want libcurl && mcopy -o -i "$boot@@1M" "$state/$name-certs/big.bin" ::/BZ/BIG.REF
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/chipmunktest/chipmunktest.c" ::/BZ/chipmunktest.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/ssh2test/ssh2test.c" ::/BZ/ssh2test.c
+want libssh2 && mcopy -o -i "$boot@@1M" "$state/$name-sshd/plain" ::/BZ/PLAIN.KEY
+want libssh2 && mcopy -o -i "$boot@@1M" "$state/$name-sshd/plain.pub" ::/BZ/PLAIN.PUB
+want libssh2 && mcopy -o -i "$boot@@1M" "$state/$name-sshd/locked" ::/BZ/LOCKED.KEY
+want libssh2 && mcopy -o -i "$boot@@1M" "$state/$name-sshd/wide" ::/BZ/WIDE.KEY
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl3test/sdl3test.c" ::/BZ/sdl3test.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl2imagetest/sdl2imagetest.c" ::/BZ/sdl2imagetest.c
 if want sdl2_image; then
@@ -1275,6 +1296,7 @@ want box2d && check "Box2D's own unit tests" LIB-HOST LIB-LIST '^All Box2D tests
 want chipmunk2d && check "and Chipmunk2D's" LIB-HOST LIB-LIST '^chipmunktest: ok'
 want libnghttp2 && check "and nghttp2's" LIB-HOST LIB-LIST '^nghttp2test: ok'
 want libcurl && check "and libcurl's" LIB-HOST LIB-LIST '^curltest: ok'
+want libssh2 && check "and libssh2's" LIB-HOST LIB-LIST '^ssh2test: ok'
 want libcurl && check "curl says what it is" LIB-HOST LIB-LIST '^curl 8\.24\.0 .*pc-dos64'
 want libcurl && check "with HTTP/2" LIB-HOST LIB-LIST '^Features:.*HTTP2'
 want libcurl && check "curl downloads" LIB-HOST LIB-LIST '^curl downloads to a file'
@@ -1367,6 +1389,7 @@ want tinygl && check "and TinyGL's" LIB-LIST LIB-CLANG '^ *TINYGL '
 want box2d && check "and Box2D's" LIB-LIST LIB-CLANG '^ *BOX2D '
 want chipmunk2d && check "and Chipmunk2D's" LIB-LIST LIB-CLANG '^ *CHIPMUNK2D '
 want libnghttp2 && check "and nghttp2's" LIB-LIST LIB-CLANG '^ *LIBNGHTTP2 '
+want libssh2 && check "and libssh2's" LIB-LIST LIB-CLANG '^ *LIBSSH2 '
 want libcurl && check "and libcurl's" LIB-LIST LIB-CLANG '^ *LIBCURL '
 want speexdsp && check "and SpeexDSP's" LIB-LIST LIB-CLANG '^ *SPEEXDSP '
 want fluidsynth && check "and FluidSynth's" LIB-LIST LIB-CLANG '^ *FLUIDSYNTH '
@@ -1424,6 +1447,7 @@ want box2d && check "and Box2D" LIB-CLANG LIB-CMAKE '^box2dtest: ok'
 want chipmunk2d && check "and Chipmunk2D's" LIB-CLANG LIB-CMAKE '^chipmunktest: ok'
 want libnghttp2 && check "and nghttp2" LIB-CLANG LIB-CMAKE '^nghttp2test: ok'
 want libcurl && check "and libcurl's" LIB-CLANG LIB-CMAKE '^curltest: ok'
+want libssh2 && check "and libssh2's" LIB-CLANG LIB-CMAKE '^ssh2test: ok'
 want speexdsp && check "and SpeexDSP" LIB-CLANG LIB-CMAKE '^spxtest: ok'
 want fluidsynth && check "and FluidSynth" LIB-CLANG LIB-CMAKE '^fluidsynthtest: ok'
 want libmt32emu && check "and libmt32emu" LIB-CLANG LIB-CMAKE '^mt32test: ok'
@@ -1477,6 +1501,7 @@ want box2d && check "and Box2D" LIB-CMAKE LIB-TAR '^box2dtest: ok'
 want chipmunk2d && check "and Chipmunk2D's" LIB-CMAKE LIB-TAR '^chipmunktest: ok'
 want libnghttp2 && check "and nghttp2" LIB-CMAKE LIB-TAR '^nghttp2test: ok'
 want libcurl && check "and libcurl's" LIB-CMAKE LIB-TAR '^curltest: ok'
+want libssh2 && check "and libssh2's" LIB-CMAKE LIB-TAR '^ssh2test: ok'
 want speexdsp && check "and SpeexDSP" LIB-CMAKE LIB-TAR '^spxtest: ok'
 want fluidsynth && check "and FluidSynth" LIB-CMAKE LIB-TAR '^fluidsynthtest: ok'
 want libmt32emu && check "and libmt32emu" LIB-CMAKE LIB-TAR '^mt32test: ok'
