@@ -732,7 +732,8 @@ as DOS64 has no directory per user. DOS64 has no shared libraries, so `SDL_LoadO
 The video driver is `dos64`. DOS64 has no windows on the screen: one window at a time, the last shown or raised, takes
 the whole display, scaled with its shape kept. The display keeps the resolution it started with, and every display mode
 is a size that is scaled onto it. The software renderer draws, and there is no OpenGL or Vulkan. `SDL_Quit`, or the end
-of the program, gives back the text screen.
+of the program, gives back the text screen. A renderer made with `SDL_RENDERER_PRESENTVSYNC` is paced at the
+display's rate; `SDL_UpdateWindowSurface` does not wait.
 +
 The keyboard gives scan codes, text in UTF-8 and key codes, which follow the keyboard layout once a key has been pressed
 alone: until then they are the US keyboard's. Alt+F4 closes the window and Ctrl+Break asks the program to end. The mouse

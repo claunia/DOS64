@@ -254,6 +254,21 @@
  /* this one is static in SDL_power.c */
  /* SDL_bool SDL_GetPowerInfo_Hardwired(SDL_PowerState *, int *, int *);*/
  
+--- a/src/render/SDL_render.c
++++ b/src/render/SDL_render.c
+@@ -1057,7 +1057,11 @@
+     if (flags & SDL_RENDERER_PRESENTVSYNC) {
+         renderer->wanted_vsync = SDL_TRUE;
+ 
+-        if (!(renderer->info.flags & SDL_RENDERER_PRESENTVSYNC)) {
++        if (!(renderer->info.flags & SDL_RENDERER_PRESENTVSYNC)
++#ifdef __DOS64__ /* The software renderer has no display to wait for: SDL paces its frames. */
++            || (renderer->info.flags & SDL_RENDERER_SOFTWARE)
++#endif
++        ) {
+             renderer->simulate_vsync = SDL_TRUE;
+             renderer->info.flags |= SDL_RENDERER_PRESENTVSYNC;
+         }
 --- a/src/SDL.c
 +++ b/src/SDL.c
 @@ -24,6 +24,8 @@

@@ -16144,3 +16144,5 @@ SDL include it and names DOS64 where upstream's files name each platform.
 - **Audio streams do not wait:** SDL's audio thread sleeps while one has no room, so that the program runs.
 - **Joysticks are DOS64's,** and the driver maps Xbox controllers itself, as DOS64 gives their buttons in an order of
   its own.
+- **The software renderer's vertical synchronization is SDL's own pacing,** as it has no display to wait for, and the
+  program's other threads run meanwhile.

@@ -248,13 +248,20 @@ static int pictures(void)
     window = SDL_CreateWindow("sdl2test", 0, 0, 320, 200, 0);
     CHECK(window);
 
-    SDL_Renderer *renderer = SDL_CreateRenderer(window, -1, 0);
+    SDL_Renderer *renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_PRESENTVSYNC);
 
     CHECK(renderer);
     CHECK(SDL_SetRenderDrawColor(renderer, 0, 0, 200, 255) == 0 && SDL_RenderClear(renderer) == 0);
     CHECK(SDL_SetRenderDrawColor(renderer, 200, 200, 0, 255) == 0 && SDL_RenderFillRect(renderer, &left) == 0);
     SDL_RenderPresent(renderer);
     CHECK(shown(&screen, 1, 100) == 0xC8C800 && shown(&screen, 318, 100) == 0x0000C8);
+
+    // Frames are paced at the display's rate, 60 a second here.
+    const Uint64 start = SDL_GetTicks64();
+
+    for(int i = 0; i < 12; i++) SDL_RenderPresent(renderer);
+
+    CHECK(SDL_GetTicks64() - start >= 150);
 
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
