@@ -756,7 +756,8 @@ Version:: 3.4.22
 Licence:: Zlib
 Headers:: `<SDL3/SDL.h>`, and the others in `\DEV\INCLUDE\SDL3`.
 Linking:: `-lSDL3 -lm`; in CMake, `find_package(SDL3 CONFIG)` and its `SDL3::SDL3` target; or pkg-config's `sdl3`.
-Manual:: In `\DEV\DOCS\SDL3`, and the comments in each header.
+Manual:: In `\DEV\DOCS\SDL3`, and the comments in each header. A sample program is in `\DEV\DOCS\SDL3\SAMPLE`: a
+square moved by the keyboard, the mouse and a gamepad, with a beep.
 On DOS64:: Threads are cooperative: a thread runs until it waits, so a program that works long without waiting calls
 `SDL_Delay`, or the others stop. Priorities do nothing. `SDL_GetPrefPath` makes its directory under the program's own,
 as DOS64 has no directory per user, and `SDL_GetUserFolder` fails. SDL starts no processes, shows no dialogs or tray

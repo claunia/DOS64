@@ -721,6 +721,8 @@ dos64_add_sdk_library(SDL2 "${DESTINATION}"
 set(docs_sdl3
     README.md WhatsNew.txt CREDITS.md docs)
 list(TRANSFORM docs_sdl3 PREPEND "${PROJECT_SOURCE_DIR}/third_party/sdl3/")
+# And DOS64's sample of it.
+list(APPEND docs_sdl3 "${CMAKE_CURRENT_SOURCE_DIR}/sdl3/sample")
 
 # SDL 3, ported as SDL 2 is: its own CMake build with DOS64's patches, which has it include the platform block of
 # sdl3/dos64, where DOS64's backends are.

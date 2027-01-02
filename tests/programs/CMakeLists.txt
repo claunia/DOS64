@@ -362,6 +362,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(sdl3test "${PROJECT_SOURCE_DIR}/tests/sdk/sdl3test" SDL3TEST.EXE LIBRARIES SDL3)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sdl3test/SDL3TEST.EXE" DESTINATION TESTS/SDL3TEST.EXE
                      DEPENDS sdk-program-sdl3test)
+    dos64_add_sdk_program(sdl3demo "${PROJECT_SOURCE_DIR}/sdk/libraries/sdl3/sample" SDL3DEMO.EXE LIBRARIES SDL3)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sdl3demo/SDL3DEMO.EXE" DESTINATION TESTS/SDL3DEMO.EXE
+                     DEPENDS sdk-program-sdl3demo)
     dos64_add_sdk_program(mztest "${PROJECT_SOURCE_DIR}/tests/sdk/mztest" MZTEST.EXE LIBRARIES MINIZIP)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mztest/MZTEST.EXE" DESTINATION TESTS/MZTEST.EXE
                      DEPENDS sdk-program-mztest)
