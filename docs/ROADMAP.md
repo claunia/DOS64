@@ -3763,12 +3763,18 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
       its `fluidsynth` program: General MIDI from a sound font for programs, played through a DOS64 audio driver (D570)
 - [x] Munt's libmt32emu (LGPL-2.1-or-later), already a submodule for the VDM, as a static library like the rest
       (D532): the MT-32's sound for programs
-- [ ] SDL2 and SDL3 in the SDK: both libraries really ported to DOS64, as SDL is to each of its platforms, with a
-      backend of DOS64's own for each subsystem (video on DOS64's graphics modes, audio, keyboard, mouse and joysticks,
-      threads, timers, files) on `libdos64` and ISO C, and no POSIX layer (D109, D111). Both are under the zlib license;
-      SDL2 is the submodule whose headers the VDM declares its calls with (D087), and the VDM keeps its own frontend.
-      Their headers and libraries go in the SDK's sysroot, with CMake package files so that `find_package(SDL2)` and
-      `find_package(SDL3)` work, a sample program for each, and the SDK's documentation
+- [ ] SDL2 in the SDK, really ported to DOS64, as SDL is to each of its platforms, with a backend of DOS64's own for
+      each subsystem (video on DOS64's graphics modes, audio, keyboard, mouse and joysticks, threads, timers, files) on
+      `libdos64` and ISO C, and no POSIX layer (D109, D111). It is under the zlib license, and it is the submodule whose
+      headers the VDM declares its calls with (D087); the VDM keeps its own frontend. Its headers and library go in the
+      SDK's sysroot, with CMake package files so that `find_package(SDL2)` works (D571)
+  - [x] The package `SDL2`: threads, synchronization, timers, files, battery status, and SDL's software parts
+  - [ ] Video on the display itself, with the software renderer
+  - [ ] Keyboard and mouse
+  - [ ] Audio, played and recorded
+  - [ ] Joysticks and gamepads
+  - [ ] A sample program
+- [ ] SDL3 in the SDK, ported as SDL2 is (D571), with a sample program and `find_package(SDL3)`
 - [ ] After SDL's task: SDL_image, SDL_mixer, SDL_ttf and SDL_net (zlib) for SDL2 and SDL3, on the libraries
       above; and PhysicsFS (zlib), the archives-as-directories games read their data through
 - [ ] Dear ImGui (MIT) with a backend on DOS64's graphics modes, keyboard and mouse, and one on SDL's

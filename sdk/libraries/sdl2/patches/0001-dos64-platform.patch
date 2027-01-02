@@ -1,0 +1,219 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -2803,6 +2803,10 @@
+     ps2_drivers
+   )
+ 
++elseif(CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++  # DOS64's backends are not in this tree: SDL_DOS64_DIR has them, and what builds them.
++  include("${SDL_DOS64_DIR}/dos64.cmake")
++
+ elseif(OS2)
+   list(APPEND EXTRA_CFLAGS "-DOS2EMX_PLAIN_CHAR")
+ 
+@@ -3724,7 +3728,9 @@
+     set(SOPOSTFIX "")
+   endif()
+ 
+-  install(FILES "LICENSE.txt" DESTINATION "${LICENSES_PREFIX}")
++  if(NOT CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++    install(FILES "LICENSE.txt" DESTINATION "${LICENSES_PREFIX}")
++  endif()
+   if(FREEBSD)
+     # FreeBSD uses ${PREFIX}/libdata/pkgconfig
+     install(FILES ${SDL2_BINARY_DIR}/sdl2.pc DESTINATION "libdata/pkgconfig")
+@@ -3732,7 +3738,7 @@
+     install(FILES ${SDL2_BINARY_DIR}/sdl2.pc
+             DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
+   endif()
+-  if(NOT (WINDOWS OR CYGWIN) OR MINGW)
++  if((NOT (WINDOWS OR CYGWIN) OR MINGW) AND NOT CMAKE_SYSTEM_NAME STREQUAL "DOS64")
+     if(SDL_SHARED)
+       set(SOEXT ${CMAKE_SHARED_LIBRARY_SUFFIX}) # ".so", ".dylib", etc.
+       get_target_property(SONAME SDL2 OUTPUT_NAME)
+--- a/include/SDL_config.h.cmake
++++ b/include/SDL_config.h.cmake
+@@ -387,6 +387,7 @@
+ #cmakedefine SDL_THREAD_PTHREAD_RECURSIVE_MUTEX_NP @SDL_THREAD_PTHREAD_RECURSIVE_MUTEX_NP@
+ #cmakedefine SDL_THREAD_WINDOWS @SDL_THREAD_WINDOWS@
+ #cmakedefine SDL_THREAD_OS2 @SDL_THREAD_OS2@
++#cmakedefine SDL_THREAD_DOS64 @SDL_THREAD_DOS64@
+ #cmakedefine SDL_THREAD_VITA @SDL_THREAD_VITA@
+ #cmakedefine SDL_THREAD_PSP @SDL_THREAD_PSP@
+ #cmakedefine SDL_THREAD_PS2 @SDL_THREAD_PS2@
+@@ -398,6 +399,7 @@
+ #cmakedefine SDL_TIMER_UNIX @SDL_TIMER_UNIX@
+ #cmakedefine SDL_TIMER_WINDOWS @SDL_TIMER_WINDOWS@
+ #cmakedefine SDL_TIMER_OS2 @SDL_TIMER_OS2@
++#cmakedefine SDL_TIMER_DOS64 @SDL_TIMER_DOS64@
+ #cmakedefine SDL_TIMER_VITA @SDL_TIMER_VITA@
+ #cmakedefine SDL_TIMER_PSP @SDL_TIMER_PSP@
+ #cmakedefine SDL_TIMER_PS2 @SDL_TIMER_PS2@
+@@ -500,6 +502,7 @@
+ #cmakedefine SDL_POWER_VITA @SDL_POWER_VITA@
+ #cmakedefine SDL_POWER_PSP @SDL_POWER_PSP@
+ #cmakedefine SDL_POWER_N3DS @SDL_POWER_N3DS@
++#cmakedefine SDL_POWER_DOS64 @SDL_POWER_DOS64@
+ 
+ /* Enable system filesystem support */
+ #cmakedefine SDL_FILESYSTEM_ANDROID @SDL_FILESYSTEM_ANDROID@
+@@ -511,6 +514,7 @@
+ #cmakedefine SDL_FILESYSTEM_WINDOWS @SDL_FILESYSTEM_WINDOWS@
+ #cmakedefine SDL_FILESYSTEM_EMSCRIPTEN @SDL_FILESYSTEM_EMSCRIPTEN@
+ #cmakedefine SDL_FILESYSTEM_OS2 @SDL_FILESYSTEM_OS2@
++#cmakedefine SDL_FILESYSTEM_DOS64 @SDL_FILESYSTEM_DOS64@
+ #cmakedefine SDL_FILESYSTEM_VITA @SDL_FILESYSTEM_VITA@
+ #cmakedefine SDL_FILESYSTEM_PSP @SDL_FILESYSTEM_PSP@
+ #cmakedefine SDL_FILESYSTEM_PS2 @SDL_FILESYSTEM_PS2@
+--- a/src/cpuinfo/SDL_cpuinfo.c
++++ b/src/cpuinfo/SDL_cpuinfo.c
+@@ -97,6 +97,9 @@
+ #include <sys/auxv.h>
+ #endif
+ 
++#ifdef __DOS64__
++#include <dos64.h>
++#endif
+ #ifdef __RISCOS__
+ #include <kernel.h>
+ #include <swis.h>
+@@ -1156,6 +1159,16 @@
+             }
+         }
+ #endif
++#ifdef __DOS64__
++        if (SDL_SystemRAM <= 0) {
++            dos64_memory_info memory;
++            SDL_zero(memory);
++            memory.size = sizeof(memory);
++            if (dos64_get_memory_info(&memory) >= 0) {
++                SDL_SystemRAM = (int)(memory.total / (1024 * 1024));
++            }
++        }
++#endif
+ #ifdef __VITA__
+         if (SDL_SystemRAM <= 0) {
+             /* Vita has 512MiB on SoC, that's split into 256MiB(+109MiB in extended memory mode) for app
+--- a/src/dynapi/SDL_dynapi.h
++++ b/src/dynapi/SDL_dynapi.h
+@@ -55,6 +55,8 @@
+ #define SDL_DYNAMIC_API 0
+ #elif defined(__PS2__)
+ #define SDL_DYNAMIC_API 0
++#elif defined(__DOS64__) /* DOS64 loads no libraries at run time. */
++#define SDL_DYNAMIC_API 0
+ #elif defined(__PSP__) && __PSP__
+ #define SDL_DYNAMIC_API 0
+ #elif defined(__riscos__) && __riscos__ /* probably not useful on RISC OS, since dlopen() can't be used when using static linking. */
+--- a/src/file/SDL_rwops.c
++++ b/src/file/SDL_rwops.c
+@@ -37,8 +37,12 @@
+ #ifdef HAVE_STDIO_H
+ #include <stdio.h>
+ #include <errno.h>
++#ifdef __DOS64__
++#include <dos64/stdio.h>
++#else
+ #include <sys/stat.h>
+ #endif
++#endif
+ #ifdef HAVE_LIMITS_H
+ #include <limits.h>
+ #endif
+@@ -316,7 +320,11 @@
+ #ifdef HAVE_FOPEN64
+ #define fopen fopen64
+ #endif
+-#ifdef HAVE_FSEEKO64
++#if defined(__DOS64__)
++#define fseek_off_t int64_t
++#define fseek       dos64_fseek64
++#define ftell       dos64_ftell64
++#elif defined(HAVE_FSEEKO64)
+ #define fseek_off_t off64_t
+ #define fseek       fseeko64
+ #define ftell       ftello64
+@@ -537,7 +545,7 @@
+         !((st.st_mode & _S_IFMT) == _S_IFREG || (st.st_mode & _S_IFMT) == _S_IFIFO)) {
+         return SDL_FALSE;
+     }
+-    #elif !defined __EMSCRIPTEN__
++    #elif !defined __EMSCRIPTEN__ && !defined __DOS64__
+     struct stat st;
+     if (fstat(fileno(f), &st) < 0 || !(S_ISREG(st.st_mode) || S_ISFIFO(st.st_mode))) {
+         return SDL_FALSE;
+--- a/src/joystick/SDL_steam_virtual_gamepad.c
++++ b/src/joystick/SDL_steam_virtual_gamepad.c
+@@ -27,7 +27,7 @@
+ 
+ #ifdef __WIN32__
+ #include "../core/windows/SDL_windows.h"
+-#else
++#elif !defined(__DOS64__)
+ #include <sys/types.h>
+ #include <sys/stat.h>
+ #endif
+@@ -60,6 +60,9 @@
+         }
+         SDL_free(wFile);
+     }
++#elif defined(__DOS64__)
++    // The file is Steam's, which does not run on DOS64.
++    (void)file;
+ #else
+     struct stat sb;
+ 
+--- a/src/power/SDL_power.c
++++ b/src/power/SDL_power.c
+@@ -72,6 +72,9 @@
+ #ifdef SDL_POWER_N3DS /* handles N3DS. */
+     SDL_GetPowerInfo_N3DS,
+ #endif
++#ifdef SDL_POWER_DOS64 /* handles DOS64. */
++    SDL_GetPowerInfo_DOS64,
++#endif
+ #ifdef SDL_POWER_WINRT /* handles WinRT */
+     SDL_GetPowerInfo_WinRT,
+ #endif
+--- a/src/power/SDL_syspower.h
++++ b/src/power/SDL_syspower.h
+@@ -43,6 +43,8 @@
+ SDL_bool SDL_GetPowerInfo_WinRT(SDL_PowerState *, int *, int *);
+ SDL_bool SDL_GetPowerInfo_Emscripten(SDL_PowerState *, int *, int *);
+ 
++SDL_bool SDL_GetPowerInfo_DOS64(SDL_PowerState *, int *, int *);
++
+ /* this one is static in SDL_power.c */
+ /* SDL_bool SDL_GetPowerInfo_Hardwired(SDL_PowerState *, int *, int *);*/
+ 
+--- a/src/SDL.c
++++ b/src/SDL.c
+@@ -24,6 +24,8 @@
+ #include "core/windows/SDL_windows.h"
+ #elif defined(__OS2__)
+ #include <stdlib.h> /* _exit() */
++#elif defined(__DOS64__)
++#include <stdlib.h> /* _Exit() */
+ #elif !defined(__WINRT__)
+ #include <unistd.h> /* _exit(), etc. */
+ #endif
+@@ -616,6 +618,8 @@
+     return "QNX Neutrino";
+ #elif defined(__RISCOS__)
+     return "RISC OS";
++#elif defined(__DOS64__)
++    return "DOS64";
+ #elif defined(__SOLARIS__)
+     return "Solaris";
+ #elif defined(__WIN32__)
+--- a/src/thread/SDL_thread_c.h
++++ b/src/thread/SDL_thread_c.h
+@@ -42,6 +42,8 @@
+ #include "n3ds/SDL_systhread_c.h"
+ #elif defined(SDL_THREAD_STDCPP)
+ #include "stdcpp/SDL_systhread_c.h"
++#elif defined(SDL_THREAD_DOS64)
++#include "SDL_systhread_c.h"
+ #elif defined(SDL_THREAD_OS2)
+ #include "os2/SDL_systhread_c.h"
+ #elif defined(SDL_THREAD_NGAGE)

@@ -213,6 +213,10 @@ HEIC and AVIF ones, with `HEIF-ENC.EXE`, `HEIF-DEC.EXE` and its other programs. 
 |`\DEV`
 |libmt32emu, the SDK's emulator of the Roland MT-32 and CM-32L sound modules, without their ROMs.
 
+|SDL2
+|`\DEV`
+|SDL 2, the SDK's library for games and other programs with pictures and sound.
+
 |SQLITE
 |`\APPS\BIN`
 |SQLite's shell, `SQLITE3`, which creates, queries and changes SQL databases in files. It is a program of its own, not

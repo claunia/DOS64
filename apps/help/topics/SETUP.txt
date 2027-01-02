@@ -116,6 +116,7 @@ PKG does, and records so that PKG can upgrade and remove them:
   SPEEXDSP       SpeexDSP, the SDK's library that processes sound, in \DEV.
   FLUIDSYNTH     FluidSynth, which plays MIDI with SoundFonts, in \DEV.
   LIBMT32EMU     libmt32emu, which emulates the Roland MT-32, in \DEV.
+  SDL2           SDL 2, the SDK's library for games, in \DEV.
   SQLITE         SQLite's shell, SQLITE3, in \APPS\BIN, which is added to
                  the PATH in AUTOEXEC.BAT.
   FLAC           FLAC's programs for .flac files, FLAC and METAFLAC, in

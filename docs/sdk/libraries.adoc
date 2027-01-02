@@ -714,3 +714,18 @@ Manual:: In `\DEV\DOCS\LIBMT32EMU`, and the comments in each header.
 On DOS64:: The whole library is there, with its own sample rate converter. The synthesizer needs the control and PCM
 ROMs of an MT-32 or a CM-32L, which Roland owns and the package does not have. It makes samples in memory: a program
 plays them with DOS64's audio calls or writes them to files.
+
+=== SDL 2
+
+[horizontal.entry,labelwidth=18]
+Package:: SDL2
+Version:: 2.32.10
+Licence:: Zlib
+Headers:: `<SDL2/SDL.h>`, and the others in `\DEV\INCLUDE\SDL2`.
+Linking:: `-lSDL2 -lm`; in CMake, `find_package(SDL2 CONFIG)` and its `SDL2::SDL2` target; or pkg-config's `sdl2`.
+`main` is the program's own: `SDL2main` is not needed.
+Manual:: In `\DEV\DOCS\SDL2`, and the comments in each header.
+On DOS64:: Threads are cooperative: a thread runs until it waits, so a program that works long without waiting calls
+`SDL_Delay`, or the others stop. Priorities do nothing. `SDL_GetPrefPath` makes its directory under the program's own,
+as DOS64 has no directory per user. DOS64 has no shared libraries, so `SDL_LoadObject` fails. There is no video,
+keyboard, mouse, audio or joystick driver yet: only SDL's own dummy ones, and the audio driver that writes to a file.

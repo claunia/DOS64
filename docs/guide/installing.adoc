@@ -371,6 +371,8 @@ FluidSynth::
 FluidSynth, which plays MIDI with SoundFonts, for programs, and its `fluidsynth` player, in `\DEV`.
 libmt32emu::
 libmt32emu, which emulates Roland's MT-32 and CM-32L, for programs, in `\DEV`. It comes without their ROMs.
+SDL 2::
+SDL 2, for games and other programs with pictures and sound, in `\DEV`.
 libFLAC::
 libFLAC and libFLAC++, which decode and encode FLAC sound, for programs, in `\DEV`. They need libogg.
 SQLite::

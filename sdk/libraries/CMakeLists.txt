@@ -694,6 +694,28 @@ dos64_add_sdk_library(LIBMT32EMU "${PROJECT_SOURCE_DIR}/third_party/munt/mt32emu
                       INSTALL_COMPONENTS Devel
                       DOCS ${docs_libmt32emu})
 
+set(docs_sdl2
+    README.md README-SDL.txt WhatsNew.txt CREDITS.txt docs)
+list(TRANSFORM docs_sdl2 PREPEND "${PROJECT_SOURCE_DIR}/third_party/sdl2/")
+
+# SDL 2, by its own CMake build with DOS64's patches, which has it include the platform block of sdl2/dos64, where
+# DOS64's backends are. The release is the submodule whose headers the VDM declares its calls with.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/sdl2")
+set(DIRECTORIES CMakeLists.txt LICENSE.txt cmake include src sdl2.m4 sdl2.pc.in sdl2-config.in sdl2-config.cmake.in
+    sdl2-config-version.cmake.in SDL2Config.cmake.in SDL2.spec.in cmake_uninstall.cmake.in)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/sdl2/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/sdl2/source")
+file(GLOB patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+dos64_add_sdk_library(SDL2 "${DESTINATION}"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/sdl2/LICENSE.txt"
+                      CMAKE_ARGS "-DSDL_DOS64_DIR=${CMAKE_CURRENT_SOURCE_DIR}/sdl2/dos64" -DSDL_TEST=OFF
+                                 -DSDL_HIDAPI=OFF -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF -DSDL_VULKAN=OFF
+                                 -DSDL_SYSTEM_ICONV=OFF
+                      DOCS ${docs_sdl2})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

@@ -16123,3 +16123,17 @@ upstream's CMake on a copy of the submodule with the VDM's patch (D172) and then
 - **No SoundFont is in the package**, and the VDM's is not made the default: it is the VDM's own package's.
 - **Left out:** MIDI input, which DOS64 does not have; the network shell server, not ported; libsndfile, so no SF3
   banks and only raw output from the file renderer; LADSPA and the mixer's extra threads.
+
+### D571: SDL2 is in the SDK, with backends of DOS64's
+
+**Decision:** The package `SDL2` has SDL 2.32.10, in `\DEV`, built by SDL's own CMake on a copy of the
+`third_party/sdl2` submodule with DOS64's patch. DOS64's backends are sources of their own in
+`sdk/libraries/sdl2/dos64`, under SDL's zlib license, which a platform block there adds to the build: the patch only has
+SDL include it and names DOS64 where upstream's files name each platform.
+
+- **Threads are C11's**, which DOS64 runs cooperatively: a thread runs until it waits. `SDL_Delay()` sleeps the thread
+  and not the program, and the backends yield where a program's loop passes, so that the other threads run.
+- **A program's main() is its own:** no `SDL2main` wrapper is needed.
+- **SDL_GetPrefPath()** is a directory for the organization and the application under the program's own, as DOS64 has no
+  directory per user.
+- **No run-time loading:** the dynamic API is off and `SDL_LoadObject()` fails, as DOS64 has no shared libraries.
