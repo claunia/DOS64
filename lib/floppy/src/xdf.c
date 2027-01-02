@@ -20,13 +20,15 @@
  * @file xdf.c
  * @brief IBM's eXtended Density Format: where each logical sector of an XDF disk is, and how its tracks are formatted.
  *
- * The tables are those PC-DOS 7's XDF.COM and XDFCOPY 1.7d hold, read from the programs (D226).
+ * The tables are those PC-DOS 7's XDF.COM and XDFCOPY 1.7d hold, read from the programs (D226); the 3.68 MB format's
+ * are those of OS/2 Warp's XDFCOPY 1.4 and XDFLOPPY.FLT, the two that agree with what they format (D596).
  */
 
+#include <floppy/floppy.h>
 #include <floppy/xdf.h>
 
 #define FAT2_STANDARD 8  ///< Logical sectors of the second FAT that an image file fills with the standard sectors.
-#define NONE_SECTORS  5  ///< Logical sectors of cylinder 0 with no sector: clusters 2 to 6.
+#define NONE_STANDARD 4  ///< The standard sector an image file holds in the place of the first with no sector.
 #define NO_SECTOR     0xFF
 #define FAT_COPY      0x40  ///< In a cylinder 0 entry: the second FAT, read from the first.
 #define OTHER_HEAD    0x80
@@ -54,14 +56,14 @@ typedef struct
     /// Cylinder 0's logical sectors, ending with a run whose first is the cylinder's end.
     cylinder0_run cylinder0[8];
     /// Cylinder 0's sector numbers on each head, in the order they pass under it.
-    uint8_t       ids0[2][20];
+    uint8_t       ids0[2][38];
     /// The tracks past cylinder 0, which take them in turn by cylinder * 2 + head.
-    slot_place    groups[8][XDF_BIG_SIZES];
+    slot_place    groups[10][XDF_BIG_SIZES];
 } layout;
 
 static const layout layouts[] = {
     {
-     .public    = {"1.52M 5.25\"", 19, 9, 15, 44, 0x29, 0x3C, 8, 3},
+     .public    = {"1.52M 5.25\"", 19, 9, 15, 44, 0x29, 0x3C, 8, 3, FLOPPY_RATE_500K},
      .track     = {0x03, 0x02, 0x06, 0x86, 0x82, 0x83},
      .cylinder0 = {{0x00, 0x01}, {0x08, 0x81}, {0x0A, 0x42}, {0x11, 0xC1}, {0x13, 0x83}, {0x21, NO_SECTOR}, {38, 0}},
      .ids0      = {{0x01, 0x02, 0x81, 0x88, 0x82, 0x03, 0x83, 0x04, 0x84, 0x05, 0x85, 0x06, 0x86, 0x07, 0x87, 0x08},
@@ -76,7 +78,7 @@ static const layout layouts[] = {
      {{0x1E, 2}, {0x21, 3}, {0x26, 6}}},
      },
     {
-     .public    = {"1.86M 3.5\"", 23, 11, 18, 39, 0x7A, 0x3C, 2, 4},
+     .public    = {"1.86M 3.5\"", 23, 11, 18, 39, 0x7A, 0x3C, 2, 4, FLOPPY_RATE_500K},
      .track     = {0x03, 0x82, 0x04, 0x06, 0x86, 0x84, 0x02, 0x83},
      .cylinder0 = {{0x00, 0x01},
      {0x0B, 0x81},
@@ -91,6 +93,29 @@ static const layout layouts[] = {
      {0x90, 0x87, 0x91, 0x88, 0x92, 0x89, 0x93, 0x8A, 0x81, 0x8B, 0x82, 0x8C, 0x83, 0x8D, 0x84, 0x8E, 0x85,
      0x8F, 0x86}},
      .groups = {{{0x02, 3}, {0x06, 2}, {0x08, 4}, {0x0F, 6}}, {{0x04, 4}, {0x0B, 2}, {0x0D, 3}, {0x11, 6}}},
+     },
+    {
+     // Each head holds a whole logical track, as sectors of 1, 2, 4 and 16 KB. Cylinder 0 has 37 sectors a head: the
+     // root directory ends on head 1's 88h, clusters 2 to 5 have no sector, and the rest goes from 89h to A5h.
+     .public    = {"3.68M 3.5\"", 46, 22, 36, 117, 0x13, 0x3C, 10, 4, FLOPPY_RATE_1M_SHORT},
+     .track     = {0x03, 0x83, 0x04, 0x84, 0x05, 0x85, 0x07, 0x87},
+     .cylinder0 = {{0x00, 0x01}, {0x17, 0x42}, {0x2D, 0x18}, {0x33, 0x81}, {0x3B, NO_SECTOR}, {0x3F, 0x89}, {92, 0}},
+     .ids0      = {{0x02, 0x8C, 0x03, 0x8D, 0x04, 0x8E, 0x05, 0x8F, 0x06, 0x90, 0x07, 0x91, 0x08,
+     0x92, 0x01, 0x93, 0x81, 0x94, 0x82, 0x95, 0x83, 0x96, 0x84, 0x97, 0x85, 0x98,
+     0x86, 0x99, 0x87, 0x9A, 0x88, 0x9B, 0x89, 0x9C, 0x8A, 0x9D, 0x8B},
+     {0x93, 0x81, 0x94, 0x82, 0x95, 0x83, 0x96, 0x84, 0x97, 0x85, 0x98, 0x86, 0x99,
+     0x87, 0x9A, 0x88, 0x9B, 0x89, 0x9C, 0x8A, 0x9D, 0x8B, 0x9E, 0x8C, 0x9F, 0x8D,
+     0xA0, 0x8E, 0xA1, 0x8F, 0xA2, 0x90, 0xA3, 0x91, 0xA4, 0x92, 0xA5}},
+     .groups    = {{{0x00, 3}, {0x06, 4}, {0x11, 5}, {0x26, 7}},
+     {{0x0B, 3}, {0x11, 4}, {0x1C, 5}, {0x31, 7}},
+     {{0x16, 3}, {0x1C, 4}, {0x27, 5}, {0x3C, 7}},
+     {{0x21, 3}, {0x27, 4}, {0x32, 5}, {0x47, 7}},
+     {{0x2C, 3}, {0x32, 4}, {0x3D, 5}, {0x52, 7}},
+     {{0x37, 7}, {0x11, 3}, {0x17, 4}, {0x22, 5}},
+     {{0x42, 7}, {0x1C, 3}, {0x22, 4}, {0x2D, 5}},
+     {{0x4D, 7}, {0x27, 3}, {0x2D, 4}, {0x38, 5}},
+     {{0x58, 7}, {0x32, 3}, {0x38, 4}, {0x43, 5}},
+     {{0x63, 7}, {0x3D, 3}, {0x43, 4}, {0x4E, 5}}},
      },
 };
 
@@ -135,10 +160,10 @@ static void locate0(const layout *l, uint8_t position, bool image, xdf_place *pl
     {
         uint8_t k = (uint8_t)(position - run->first);
 
-        // An image file holds the standard sectors from 4 on there, which are clusters 2 to 6 of the little volume.
-        place->kind = image && k < NONE_SECTORS ? XDF_COPY : XDF_NONE;
+        // An image file holds the standard sectors from 4 on there: the little volume's root directory and clusters.
+        place->kind = image ? XDF_COPY : XDF_NONE;
         place->head = 0;
-        place->id   = (uint8_t)(FAT2_STANDARD - NONE_SECTORS + 1 + k);
+        place->id   = (uint8_t)(NONE_STANDARD + k);
         return;
     }
 

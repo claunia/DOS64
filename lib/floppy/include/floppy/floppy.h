@@ -49,10 +49,12 @@ extern "C"
     } floppy_drive;
 
 /// Data rates, as the controller's configuration control register takes them.
-#define FLOPPY_RATE_500K 0
-#define FLOPPY_RATE_300K 1
-#define FLOPPY_RATE_250K 2
-#define FLOPPY_RATE_1M   3
+#define FLOPPY_RATE_500K     0
+#define FLOPPY_RATE_300K     1
+#define FLOPPY_RATE_250K     2
+#define FLOPPY_RATE_1M       3
+/// 1 Mbit/s recorded with high density's 22-byte GAP2, not extra-high density's 41: what XDF's 3.68M disks are (D596).
+#define FLOPPY_RATE_1M_SHORT 4
 
     /** A format of a whole disk. */
     typedef struct

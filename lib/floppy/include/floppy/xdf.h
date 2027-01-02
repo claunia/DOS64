@@ -20,17 +20,19 @@
  * @file xdf.h
  * @brief IBM's eXtended Density Format: where each logical sector of an XDF disk is, and how its tracks are formatted.
  *
- * An XDF disk holds 1.52 MB on a 5.25" high density disk and 1.86 MB on a 3.5" one, as 19 and 23 logical sectors a
- * track, by recording sectors of 1, 2 and 8 KB, which waste less of a track on gaps than 512-byte ones. Its tracks past
- * cylinder 0 hold a few such sectors, numbered 80h plus their size code, some of a logical track on the other head.
- * Cylinder 0 holds 512-byte sectors from 81h on, and on head 0 eight standard ones, 1 to 8, a little FAT volume that
- * tells other systems what the disk is. Its logical second FAT is read from the first, and five logical sectors of it
- * have no sector at all: XDF's FAT marks their clusters bad.
+ * An XDF disk holds 1.52 MB on a 5.25" high density disk, 1.86 MB on a 3.5" one and 3.68 MB on a 3.5" extra-high
+ * density one, as 19, 23 and 46 logical sectors a track, by recording sectors of 1 to 16 KB, which waste less of a
+ * track on gaps than 512-byte ones. Its tracks past cylinder 0 hold a few such sectors, numbered 80h plus their size
+ * code, some of a logical track on the other head. Cylinder 0 holds 512-byte sectors from 81h on, and on head 0 eight
+ * standard ones, 1 to 8, a little FAT volume that tells other systems what the disk is. Its logical second FAT is read
+ * from the first, and five logical sectors of it, four of a 3.68 MB disk, have no sector at all: XDF's FAT marks their
+ * clusters bad.
  *
- * The layouts are those of XDF.COM and XDFCOPY, PC-DOS 7's: the floppy controller driver reads and writes an XDF disk
- * through them, and XDFCOPY copies one and formats one with them. An image file of an XDF disk holds its logical
- * sectors, but the eight standard sectors in the place of the second FAT, and again those from 4 in that of the five
- * sectors with none, as images of XDF disks have been made.
+ * The layouts are those of XDF.COM and XDFCOPY, PC-DOS 7's, and the 3.68 MB one that of OS/2's XDFCOPY and
+ * XDFLOPPY.FLT (D596): the floppy controller driver reads and writes an XDF disk through them, and XDFCOPY copies one
+ * and formats one with them. An image file of an XDF disk holds its logical sectors, but the eight standard sectors in
+ * the place of the second FAT, and again those from 4 in that of the sectors with none, as images of XDF disks have
+ * been made.
  */
 
 #ifndef DOS64_FLOPPY_XDF_H
@@ -45,23 +47,28 @@ extern "C"
 {
 #endif
 
-#define XDF_CYLINDERS 80
-#define XDF_HEADS     2
-#define XDF_FILL      0x69  ///< What XDFCOPY's FORMAT TRACK fills sectors with.
-#define XDF_BIG_SIZES 4     ///< Most sectors a track past cylinder 0 has on one head.
+#define XDF_CYLINDERS   80
+#define XDF_HEADS       2
+#define XDF_FILL        0x69   ///< What XDFCOPY's FORMAT TRACK fills sectors with.
+#define XDF_BIG_SIZES   4      ///< Most sectors a track past cylinder 0 has on one head.
+#define XDF_MAX_SECTORS 46     ///< Most logical sectors a track.
+#define XDF_MAX_TRACK   37     ///< Most sectors xdf_track_sectors() gives: a head of a 3.68 MB disk's cylinder 0.
+#define XDF_MAX_SLOTS   117    ///< Most sectors xdf_format_track() gives.
+#define XDF_MAX_SECTOR  16384  ///< The biggest sector, in bytes.
 
     /** One of the XDF formats. */
     typedef struct
     {
-        const char *name;              ///< "1.52M 5.25\"" or "1.86M 3.5\"".
-        uint8_t     sectors;           ///< Logical sectors per track: 19 or 23.
-        uint8_t     fat_sectors;       ///< Of each FAT: 9 or 11.
-        uint8_t     drive_sectors;     ///< Sectors per track of the drive's own format, 15 or 18.
+        const char *name;              ///< "1.52M 5.25\"", "1.86M 3.5\"" or "3.68M 3.5\"".
+        uint8_t     sectors;           ///< Logical sectors per track: 19, 23 or 46.
+        uint8_t     fat_sectors;       ///< Of each FAT: 9, 11 or 22.
+        uint8_t     drive_sectors;     ///< Sectors per track of the drive's own format: 15, 18 or 36.
         uint8_t     slots;             ///< 128-byte sectors a track past cylinder 0 is formatted with.
         uint8_t     gap;               ///< GAP3 of their FORMAT TRACK.
         uint8_t     gap_cylinder0;     ///< GAP3 of cylinder 0's FORMAT TRACK.
         uint8_t     groups;            ///< Track layouts past cylinder 0, which go round from track to track.
         uint8_t     sectors_per_head;  ///< Sectors of a track past cylinder 0 on one head.
+        uint8_t     rate;              ///< FLOPPY_RATE_500K, or FLOPPY_RATE_1M_SHORT for the 3.68 MB format.
     } xdf_format;
 
     /** What a logical sector of an XDF disk, or of an image file of one, is. */
@@ -79,7 +86,7 @@ extern "C"
         uint8_t  cylinder;
         uint8_t  head;
         uint8_t  id;         ///< The sector's number: 1 to 8, or from 81h.
-        uint8_t  size_code;  ///< 2 for 512 bytes, 3 for 1 KB, 4 for 2 KB, 6 for 8 KB.
+        uint8_t  size_code;  ///< 2 for 512 bytes, 3 for 1 KB, 4 for 2 KB, 5 for 4 KB, 6 for 8 KB, 7 for 16 KB.
         uint16_t offset;     ///< Of the logical sector's 512 bytes in the sector.
     } xdf_place;
 
@@ -124,8 +131,8 @@ extern "C"
      * Fills @p ids with the ID fields, 4 bytes each (cylinder, head, sector, size code), that FORMAT TRACK writes on
      * track @p cylinder, @p head, in the order they pass under the head, and @p command with the rest. Past cylinder
      * 0 the track is formatted with small 128-byte sectors, some of whose IDs name the big sectors, which writing
-     * them then lays over the small ones after. @p ids holds 4 bytes for each of up to 64 sectors. Returns the number
-     * of sectors.
+     * them then lays over the small ones after. @p ids holds 4 bytes for each of up to XDF_MAX_SLOTS sectors. Returns
+     * the number of sectors.
      */
     size_t xdf_format_track(const xdf_format *format, uint8_t cylinder, uint8_t head, uint8_t *ids,
                             xdf_track_format *command);

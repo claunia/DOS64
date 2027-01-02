@@ -16411,3 +16411,33 @@ The package `UNITY` is Unity 2.7.0, built by upstream's CMake from a copy of the
 library with its fixture and memory extensions, upstream's own options. The patch turns the assertions of `double` on,
 as DOS64 only runs where the processor has it, and lets `UNITY_INCLUDE_EXEC_TIME` time tests with `clock()`. Upstream's
 Ruby scripts, which write a test program's `main()`, are not in the package.
+
+### D596: XDF's 3.68 MB format is OS/2's, 37 sectors a head on cylinder 0, at 1 Mbit/s with the short GAP2
+
+2027-01-02. D226 left 3.5" extra-high density XDF out, as PC-DOS 7's two programs disagreed on its cylinder 0: XDF.COM
+maps logical sectors 3Dh on to head 1's sector 88h, which runs to A6h, and XDFCOPY 1.7d's table 3Fh on to 88h, with the
+root directory's seventh sector on head 0's 9Eh, while the ID tables XDFCOPY formats with hold 37 sectors a head, to 9Dh
+and A5h: neither A6h nor head 0's 9Eh is formatted. No such disk is known. OS/2 Warp's XDFCOPY 1.4 and XDFLOPPY.FLT,
+read the same way, settle it. XDFCOPY 1.4 holds that table and a sector count of 38, and uses neither: it works each
+logical sector's place out, boot sector and FAT from 81h, head 0 up to the drive's sectors a track plus 79h, 9Dh, then
+head 1 from 81h, the root directory after the FAT, as many sectors without any as its format says, 4 from 3Bh, and the
+rest after, and it formats the drive's sectors plus one, 37, a head. That gives the root directory head 0's 98h to 9Dh
+and head 1's 81h to 88h, clusters 2 to 5 no sector, and 3Fh to 5Bh head 1's 89h to A5h, its last: every sector formatted
+is used once, and the BIOS parameter block (7360 sectors, 22 to a FAT, 224 root entries, 46 a track) agrees.
+XDFLOPPY.FLT, through which OS/2's XDFCOPY reads and writes logical sectors, holds its map spelled out, a place for each
+of the 92, and formats 37 a head too: the same as XDFCOPY's for every sector but one, as its hole is 3Ah to 3Dh, over
+the root directory's last sector, and 88h is cluster 5's. `lib/floppy` has XDFCOPY's, which the boot sector's directory
+needs whole; a disk OS/2 wrote reads the same unless its FAT uses cluster 5, which XDF's FATs mark bad. Past cylinder 0
+XDFCOPY and the driver agree: each head holds a whole logical track as sectors of 1, 2, 4 and 16 KB, 83h to 87h,
+formatted as 117 slots of 128 bytes with gap 13h, the sectors' places going round ten layouts by cylinder and head. The
+driver also confirms D226's 5.25" and 3.5" high density tables: the same maps, ID orders, slots and gaps, but for four
+of XDFCOPY's eight 5.25" layouts, which only move where a track's sectors begin.
+
+The format is recorded at 1 Mbit/s, but not as 2.88M disks are: 117 slots with extra-high density's 41-byte GAP2 are
+26,676 bytes, more than a track's 25,000, and with high density's 22-byte one 24,453, where each big sector ends just
+before the next one's slot. So the 82077's perpendicular mode is set with the write gate early and the short gap (01h),
+not 2.88M's 03h, for the format's tracks and every write to them: `FLOPPY_RATE_1M_SHORT`, which the raw floppy IOCTLs
+take as `DOS64_FLOPPY_RATE_1M_SHORT`. `DOS64_IOCTL_FLOPPY_FORMAT_RAW` takes up to 128 IDs, for the 117. The floppy
+controller driver looks for XDF's boot sector at that rate too in a 2.88M drive, and XDFCOPY reads and writes the format
+there, refusing a drive that cannot write a source's format. An image file holds the standard sectors 4 to 7 in the
+place of clusters 2 to 5, as the other formats' images hold 4 to 8: no image of such a disk is known either.
