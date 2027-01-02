@@ -890,3 +890,25 @@ the keys edit its text, until Esc leaves the box.
 Manual:: In `\DEV\DOCS\SDL3_TTF`, and the comments in the header.
 On DOS64:: It draws text with every font format FreeType reads, and HarfBuzz shapes it: kerning, ligatures, combining
 accents and text from right to left. Colour emoji that a font draws in SVG are not drawn. It comes with no fonts.
+
+=== SDL_net 2
+
+[horizontal.entry,labelwidth=18]
+Package:: SDL2_NET, which needs SDL2
+Version:: 2.4.0
+Licence:: Zlib
+Headers:: `<SDL2/SDL_net.h>`.
+Linking:: In CMake, `find_package(SDL2_net CONFIG)` and its `SDL2_net::SDL2_net` target, beside `SDL2::SDL2`. With
+Clang, `-lSDL2_net -lSDL2 -lm`.
+Manual:: In `\DEV\DOCS\SDL2_NET`, and the comments in the header.
+On DOS64:: TCP and UDP over DOS64's sockets, on a computer whose network card has its driver loaded. It differs from
+SDL_net on other systems:
++
+* There is no loopback: a program reaches other computers, not itself at `127.0.0.1`.
+* `SDLNet_ResolveIP` gives an address in dotted form, not a name.
+* A server listens on every network card. `SDLNet_TCP_OpenServer` refuses an address, unless it is that of the only
+  card that has one.
+* For ten seconds after a server closed a connection first, it cannot listen on that port again.
+* UDP sockets receive no multicast.
++
+It comes with no programs.

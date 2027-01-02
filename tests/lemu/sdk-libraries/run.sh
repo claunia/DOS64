@@ -59,7 +59,8 @@ libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cj
     libdav1d libaom libde265 libkvazaar libavif libheif libsqlite libxml2 minizip
     freetype harfbuzz libogg libvorbis libflac libopus opusfile dr_libs libxmp speexdsp fluidsynth libmt32emu sdl2
     sdl3 sdl2_image sdl3_image
-    sdl2_mixer sdl3_mixer sdl2_ttf sdl3_ttf)
+    sdl2_mixer sdl3_mixer sdl2_ttf sdl3_ttf
+    sdl2_net)
 selected=()
 
 for argument in "$@"; do
@@ -250,6 +251,8 @@ want sdl2_mixer && cmake+=('find_package(SDL2 CONFIG REQUIRED)' 'find_package(SD
 want sdl3_mixer && cmake+=('find_package(SDL3 CONFIG REQUIRED)' 'find_package(SDL3_mixer CONFIG REQUIRED)'
     'add_executable(s3m sdl3mixertest.c)' 'target_link_libraries(s3m PRIVATE SDL3_mixer::SDL3_mixer SDL3::SDL3)'
     'set_target_properties(s3m PROPERTIES LINKER_LANGUAGE CXX)')
+want sdl2_net && cmake+=('find_package(SDL2 CONFIG REQUIRED)' 'find_package(SDL2_net CONFIG REQUIRED)'
+    'add_executable(sn sdl2nettest.c)' 'target_link_libraries(sn PRIVATE SDL2_net::SDL2_net SDL2::SDL2)')
 want sdl2_ttf && cmake+=('find_package(SDL2 CONFIG REQUIRED)' 'find_package(SDL2_ttf CONFIG REQUIRED)'
     'add_executable(tf sdl2ttftest.c)' 'target_link_libraries(tf PRIVATE SDL2_ttf::SDL2_ttf SDL2::SDL2)'
     'set_target_properties(tf PROPERTIES LINKER_LANGUAGE CXX)')
@@ -457,6 +460,26 @@ want sdl2_mixer && host+=('C:\TESTS\SDL2MIX C:\BZ\MIX C:\BZ\T.SF2 > AUX'
 want sdl3_mixer && host+=('C:\TESTS\SDL3MIX C:\BZ\MIX C:\BZ\T.SF2 > AUX') &&
     clang+=('CALL CLANG++ -o M3.EXE -x c SDL3MIXERTEST.C -x none -lSDL3_mixer -lSDL3 -lopusfile -lopus -lvorbisfile -lvorbis -lFLAC -logg -lxmp -lfluidsynth -lm >& AUX'
         'M3 C:\BZ\MIX C:\BZ\T.SF2 > AUX') && built+=('B\S3M C:\BZ\MIX C:\BZ\T.SF2 > AUX')
+# SDL_net's test talks to a peer on the host, and listens on port 7000, which QEMU forwards from the host.
+nic=()
+if want sdl2_net; then
+    rm -f "$state/$name-peer"
+    python3 -I "$root/tests/lemu/sdk-libraries/sdl2-net-peer.py" "$state/$name-peer" &
+    peer=$!
+    trap 'kill "$peer" 2>/dev/null' EXIT
+
+    for _ in $(seq 100); do
+        [ -s "$state/$name-peer" ] && break
+        sleep 0.1
+    done
+
+    read -r peer_udp peer_tcp forwarded <"$state/$name-peer" || exit 1
+    nic=(-nic "user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:$forwarded-:7000")
+    net_args="10.0.2.2 $peer_udp $peer_tcp 7000"
+    host+=("C:\\TESTS\\SDL2NET $net_args > AUX")
+    clang+=('CLANG -o SN.EXE SDL2NETTEST.C -lSDL2_net -lSDL2 -lm >& AUX' "SN $net_args > AUX")
+    built+=("B\\SN $net_args > AUX")
+fi
 want sdl2_ttf && host+=('C:\TESTS\SDL2TTF C:\BZ\ARIMO.TTF > AUX') &&
     clang+=('CALL CLANG++ -o TF.EXE -x c SDL2TTFTEST.C -x none -lSDL2_ttf -lSDL2 -lharfbuzz -lfreetype -lpng -lbrotlidec -lbrotlicommon -lz -lm >& AUX'
         'TF C:\BZ\ARIMO.TTF > AUX') && built+=('B\TF C:\BZ\ARIMO.TTF > AUX')
@@ -716,6 +739,7 @@ mcopy -o -i "$boot@@1M" "$state/$name-autoexec.bat" ::/AUTOEXEC.BAT
 # A zone with summer time, which the dates of archives must not depend on.
 printf 'TZ=Europe/Madrid\r\n' >"$state/$name-config.sys"
 want fluidsynth || want sdl2 || want sdl3 || want sdl2_mixer || want sdl3_mixer && printf 'DEVICE=C:\\DOS64\\HDA.SYS\r\n' >>"$state/$name-config.sys"
+want sdl2_net && printf 'DEVICE=C:\\DOS64\\VIRTIO.SYS\r\n' >>"$state/$name-config.sys"
 mcopy -o -i "$boot@@1M" "$state/$name-config.sys" ::/CONFIG.SYS
 mcopy -o -i "$boot@@1M" "$state/$name-cmake.txt" ::/BZ/CMakeLists.txt
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/bz2test/bz2test.c" ::/BZ/bz2test.c
@@ -737,6 +761,7 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/spxtest/spxtest.c" ::/BZ/spxtest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/mt32test/mt32test.c" ::/BZ/mt32test.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/fluidsynthtest/fluidsynthtest.c" ::/BZ/fluidsynthtest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl2test/sdl2test.c" ::/BZ/sdl2test.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl2nettest/sdl2nettest.c" ::/BZ/sdl2nettest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl3test/sdl3test.c" ::/BZ/sdl3test.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl2imagetest/sdl2imagetest.c" ::/BZ/sdl2imagetest.c
 if want sdl2_image; then
@@ -865,7 +890,7 @@ want fluidsynth || want sdl2 || want sdl3 || want sdl2_mixer || want sdl3_mixer 
 # shellcheck disable=SC2086
 timeout "${TIMEOUT:-7200}" "$qemu" -name "dos64-$name" -machine q35 $accel -m 2048 -display none \
     -drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE:-/usr/share/edk2/x64/OVMF_CODE.4m.fd}" \
-    -drive "if=pflash,format=raw,file=$vars" -serial "file:$log" -device ahci,id=ahci "${sound[@]}" \
+    -drive "if=pflash,format=raw,file=$vars" -serial "file:$log" -device ahci,id=ahci "${sound[@]}" "${nic[@]}" \
     -drive "if=none,id=boot,format=raw,file=$boot" -device ide-hd,drive=boot,bus=ahci.0,bootindex=0 \
     -drive "if=none,id=with,format=raw,file=$state/$name-with.img" -device ide-hd,drive=with,bus=ahci.1 \
     -drive "if=none,id=without,format=raw,file=$state/$name-without.img" -device ide-hd,drive=without,bus=ahci.2
@@ -1146,6 +1171,7 @@ want sdl2_mixer && check "PLAYMUS.EXE plays the music of a wildcard" LIB-HOST LI
 want sdl3_mixer && check "and SDL_mixer's for SDL 3" LIB-HOST LIB-LIST '^sdl3mixertest: ok'
 want sdl3_mixer && check "which synthesizes MIDI with Timidity too" LIB-HOST LIB-LIST '^sdl3mixertest: timidity'
 want sdl3_mixer && check "and with FluidSynth too" LIB-HOST LIB-LIST '^sdl3mixertest: fluidsynth'
+want sdl2_net && check "and SDL_net's" LIB-HOST LIB-LIST '^sdl2nettest: ok'
 want sdl2_ttf && check "and SDL_ttf's" LIB-HOST LIB-LIST '^sdl2ttftest: ok'
 want sdl3_ttf && check "and SDL_ttf's for SDL 3" LIB-HOST LIB-LIST '^sdl3ttftest: ok'
 want sdl3_ttf && check "SHOWFONT.EXE draws a font's glyphs" LIB-HOST LIB-LIST '^SHOWFONT drew its glyphs'
@@ -1199,6 +1225,7 @@ want sdl3_image && check "and SDL_image's for SDL 3" LIB-LIST LIB-CLANG '^ *SDL3
 want sdl2_mixer && check "and SDL_mixer's" LIB-LIST LIB-CLANG '^ *SDL2_MIXER '
 want sdl3_mixer && check "and SDL_mixer's for SDL 3" LIB-LIST LIB-CLANG '^ *SDL3_MIXER '
 want sdl2_ttf && check "and SDL_ttf's" LIB-LIST LIB-CLANG '^ *SDL2_TTF '
+want sdl2_net && check "and SDL_net's" LIB-LIST LIB-CLANG '^ *SDL2_NET '
 want sdl3_ttf && check "and SDL_ttf's for SDL 3" LIB-LIST LIB-CLANG '^ *SDL3_TTF '
 want minizip && check "and minizip-ng's" LIB-LIST LIB-CLANG '^ *MINIZIP '
 want libbz2 && check "the package is installed" LIB-LIST LIB-CLANG '^ *LIBBZ2 '
@@ -1247,6 +1274,7 @@ want sdl3_image && check "and SDL_image for SDL 3" LIB-CLANG LIB-CMAKE '^sdl3ima
 want sdl2_mixer && check "and SDL_mixer" LIB-CLANG LIB-CMAKE '^sdl2mixertest: ok'
 want sdl3_mixer && check "and SDL_mixer for SDL 3" LIB-CLANG LIB-CMAKE '^sdl3mixertest: ok'
 want sdl2_ttf && check "and SDL_ttf" LIB-CLANG LIB-CMAKE '^sdl2ttftest: ok'
+want sdl2_net && check "and SDL_net" LIB-CLANG LIB-CMAKE '^sdl2nettest: ok'
 want sdl3_ttf && check "and SDL_ttf for SDL 3" LIB-CLANG LIB-CMAKE '^sdl3ttftest: ok'
 want minizip && check "and minizip-ng" LIB-CLANG LIB-CMAKE '^mztest: ok'
 want libbz2 && check "CMake finds it" LIB-CMAKE LIB-TAR '^bz2test: ok'
@@ -1292,6 +1320,7 @@ want sdl3_image && check "and SDL_image for SDL 3" LIB-CMAKE LIB-TAR '^sdl3image
 want sdl2_mixer && check "and SDL_mixer" LIB-CMAKE LIB-TAR '^sdl2mixertest: ok'
 want sdl3_mixer && check "and SDL_mixer for SDL 3" LIB-CMAKE LIB-TAR '^sdl3mixertest: ok'
 want sdl2_ttf && check "and SDL_ttf" LIB-CMAKE LIB-TAR '^sdl2ttftest: ok'
+want sdl2_net && check "and SDL_net" LIB-CMAKE LIB-TAR '^sdl2nettest: ok'
 want sdl3_ttf && check "and SDL_ttf for SDL 3" LIB-CMAKE LIB-TAR '^sdl3ttftest: ok'
 want minizip && check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-TAR '^mztest: ok'
 want libarchive && check "CMake lists libarchive's archive" LIB-TAR LIB-DEBUG '^SRC/READONLY\.TXT'
@@ -1478,6 +1507,7 @@ want sdl2_mixer && expect "and SDL_mixer" has with DEV/LIB/libSDL2_mixer.a
 want sdl2_mixer && expect "and PLAYMUS.EXE" has with DEV/BIN/PLAYMUS.EXE
 want sdl3_mixer && expect "and SDL_mixer for SDL 3" has with DEV/LIB/libSDL3_mixer.a
 want sdl2_ttf && expect "and SDL_ttf" has with DEV/LIB/libSDL2_ttf.a
+want sdl2_net && expect "and SDL_net" has with DEV/LIB/libSDL2_net.a
 want sdl3_ttf && expect "and SDL_ttf for SDL 3" has with DEV/LIB/libSDL3_ttf.a
 want sdl3_ttf && expect "and SHOWFONT.EXE" has with DEV/BIN/SHOWFONT.EXE
 want minizip && expect "and minizip-ng" has with DEV/LIB/libminizip.a

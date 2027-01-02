@@ -4,7 +4,7 @@ Each of the SDK's optional libraries (`sdk/libraries`, D533) is a package of its
 the SDK. `run.sh` checks by itself the packages and SETUP with the first of them, LIBBZ2, and that programs use
 ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE, PCRE2, EXPAT, CJSON, INIH, PDCURSES,
 LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDAV1D, LIBDE265, LIBHEIF, LIBSQLITE, LIBXML2, MINIZIP, FREETYPE, HARFBUZZ,
-LIBOGG, LIBVORBIS, LIBFLAC, LIBOPUS, OPUSFILE, DR_LIBS, LIBXMP, SPEEXDSP, FLUIDSYNTH, LIBMT32EMU, SDL2, SDL3, SDL2_IMAGE, SDL3_IMAGE, SDL2_MIXER, SDL3_MIXER, SDL2_TTF and SDL3_TTF, and
+LIBOGG, LIBVORBIS, LIBFLAC, LIBOPUS, OPUSFILE, DR_LIBS, LIBXMP, SPEEXDSP, FLUIDSYNTH, LIBMT32EMU, SDL2, SDL3, SDL2_IMAGE, SDL3_IMAGE, SDL2_MIXER, SDL3_MIXER, SDL2_TTF, SDL3_TTF and SDL2_NET, and
 SQLite's shell, the SQLITE package, and that SETUP installs each one's documentation in `\DEV\DOCS`:
 
     tests/lemu/sdk-libraries/run.sh
@@ -62,6 +62,9 @@ What it expects:
    kerned and shaped by HarfBuzz, Hebrew from right to left, and shows it in a window.
    `\TESTS\SDL3TTF` says `sdl3ttftest: ok`: the same for SDL 3, with text objects drawn on a surface and by a renderer;
    `SHOWFONT` saves pictures of a font's glyphs.
+   `\TESTS\SDL2NET` says `sdl2nettest: ok`: SDL_net resolves, sends and receives UDP and TCP, and accepts a connection,
+   with `sdl2-net-peer.py` on the host at the other end. The machine has then a virtio card, its driver loaded by
+   `CONFIG.SYS`.
    `\TESTS\SDL3TEST` says `sdl3test: ok`: SDL 3's threads, synchronization, timers, calendar, files and pictures
    on the screen work, and it plays and
    records on the sound card.

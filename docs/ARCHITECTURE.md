@@ -16238,3 +16238,15 @@ libavif, without TIFF or JPEG XL.
   HarfBuzz links, and DOS64 has none.
 - **A change of kerning clears the font's laid-out text,** by DOS64's patch: upstream keeps it, and with it the old
   kerning.
+
+### D579: SDL_net for SDL2 is in the SDK, on DOS64's sockets
+
+`SDL2_NET` is SDL_net 2.4.0, by its own CMake build, with DOS64's code beside its BSD sockets' and Winsock's (D109).
+
+- **Socket sets are `dos64_poll()`,** for at most DOS64's 64 sockets.
+- **A server's address is not widened:** DOS64 binds a port on every card, so that a server given an address is
+  refused, unless it is that of the only card that has one.
+- **What DOS64 has not stays missing,** and the SDK Reference says so: no loopback, no names for addresses, no
+  multicast, and no `SO_REUSEADDR`, so that a port is busy for ten seconds after its server closed a connection first.
+- **No programs:** upstream's CMake build installs none; `chat`, `chatd` and `showinterfaces` are its examples (D566).
+- **`SDL2_net::SDL2_net` is defined for the static library,** as D573 does for SDL_image.

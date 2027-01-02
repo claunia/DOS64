@@ -396,6 +396,9 @@ libopus, opusfile, libxmp and FluidSynth.
 SDL_ttf 2::
 SDL_ttf, which draws text with TrueType and other fonts for SDL 2, in `\DEV`. It needs SDL 2, FreeType and HarfBuzz.
 
+SDL_net 2::
+SDL_net, the TCP and UDP networking of SDL 2, in `\DEV`. It needs SDL 2.
+
 SDL_ttf 3::
 SDL_ttf, which draws text with TrueType and other fonts for SDL 3, and `SHOWFONT`, which shows a font's text, in
 `\DEV`. It needs SDL 3, FreeType and HarfBuzz.

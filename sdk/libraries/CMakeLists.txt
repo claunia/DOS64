@@ -890,6 +890,27 @@ dos64_add_sdk_library(SDL3_TTF "${DESTINATION}"
                                  -DSDLTTF_SAMPLES_INSTALL=ON
                       DOCS ${docs_sdl3_ttf})
 
+set(docs_sdl2_net
+    README.txt CHANGES.txt)
+list(TRANSFORM docs_sdl2_net PREPEND "${PROJECT_SOURCE_DIR}/third_party/sdl2_net/")
+
+# SDL_net, SDL 2's TCP and UDP networking, on DOS64's sockets. Upstream's build installs no programs: chat, chatd and
+# showinterfaces are its examples.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/sdl2_net")
+set(DIRECTORIES CMakeLists.txt LICENSE.txt cmake include src SDL2_netConfig.cmake.in SDL2_net.pc.in)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/sdl2_net/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/sdl2_net/source")
+file(GLOB patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+dos64_add_sdk_library(SDL2_NET "${DESTINATION}"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/sdl2_net/LICENSE.txt"
+                      LIBRARIES SDL2
+                      INSTALL_COMPONENTS devel
+                      CMAKE_ARGS -DSDL2NET_SAMPLES=OFF
+                      DOCS ${docs_sdl2_net})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)
