@@ -50,7 +50,7 @@ What it expects:
    MIDI file; the `fluidsynth` program plays and renders that file, reads a command file and takes commands.
    `\TESTS\MT32TEST` says `mt32test: ok`: libmt32emu, with stand-in ROMs, plays a sine wave timbre sent to it.
    `\TESTS\SDL2TEST` says `sdl2test: ok`: SDL 2's threads, synchronization, timers, files and pictures on the screen work, and it plays and records on the
-   sound card.
+   sound card, and reads a gamepad the test stands in for.
    `MINIZIP` archives a directory and a wildcard's files, with AES too, and extracts what it archived.
    `\TESTS\MZTEST` says `mztest: ok`: minizip-ng archives files with each method, encrypted both ways
    and not, and extracts them with their names, dates and attributes; names in code page 437, the old minizip API and

@@ -65,6 +65,12 @@ if(SDL_AUDIO)
   set(HAVE_SDL_AUDIO TRUE)
 endif()
 
+if(SDL_JOYSTICK)
+  set(SDL_JOYSTICK_DOS64 1)
+  list(APPEND SOURCE_FILES "${SDL_DOS64_DIR}/SDL_dos64joystick.c")
+  set(HAVE_SDL_JOYSTICK TRUE)
+endif()
+
 # DOS64 loads no libraries at run time.
 set(SDL_LOADSO_DUMMY 1)
 list(APPEND SOURCE_FILES "${SDL2_SOURCE_DIR}/src/loadso/dummy/SDL_sysloadso.c")

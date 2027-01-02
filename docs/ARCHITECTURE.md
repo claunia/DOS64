@@ -16142,3 +16142,5 @@ SDL include it and names DOS64 where upstream's files name each platform.
 - **Keys are DOS64's press and release events**, with the UTF-8 they type. DOS64 does not tell a program what its layout
   puts on each key, so SDL's keymap learns it from the keys pressed alone.
 - **Audio streams do not wait:** SDL's audio thread sleeps while one has no room, so that the program runs.
+- **Joysticks are DOS64's,** and the driver maps Xbox controllers itself, as DOS64 gives their buttons in an order of
+  its own.

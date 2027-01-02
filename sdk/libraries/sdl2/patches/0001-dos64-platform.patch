@@ -41,7 +41,15 @@
  #cmakedefine SDL_AUDIO_DRIVER_VITA @SDL_AUDIO_DRIVER_VITA@
  #cmakedefine SDL_AUDIO_DRIVER_PSP @SDL_AUDIO_DRIVER_PSP@
  #cmakedefine SDL_AUDIO_DRIVER_PS2 @SDL_AUDIO_DRIVER_PS2@
-@@ -387,6 +388,7 @@
+@@ -346,6 +347,7 @@
+ #cmakedefine SDL_JOYSTICK_MFI @SDL_JOYSTICK_MFI@
+ #cmakedefine SDL_JOYSTICK_LINUX @SDL_JOYSTICK_LINUX@
+ #cmakedefine SDL_JOYSTICK_OS2 @SDL_JOYSTICK_OS2@
++#cmakedefine SDL_JOYSTICK_DOS64 @SDL_JOYSTICK_DOS64@
+ #cmakedefine SDL_JOYSTICK_USBHID @SDL_JOYSTICK_USBHID@
+ #cmakedefine SDL_HAVE_MACHINE_JOYSTICK_H @SDL_HAVE_MACHINE_JOYSTICK_H@
+ #cmakedefine SDL_JOYSTICK_HIDAPI @SDL_JOYSTICK_HIDAPI@
+@@ -387,6 +389,7 @@
  #cmakedefine SDL_THREAD_PTHREAD_RECURSIVE_MUTEX_NP @SDL_THREAD_PTHREAD_RECURSIVE_MUTEX_NP@
  #cmakedefine SDL_THREAD_WINDOWS @SDL_THREAD_WINDOWS@
  #cmakedefine SDL_THREAD_OS2 @SDL_THREAD_OS2@
@@ -49,7 +57,7 @@
  #cmakedefine SDL_THREAD_VITA @SDL_THREAD_VITA@
  #cmakedefine SDL_THREAD_PSP @SDL_THREAD_PSP@
  #cmakedefine SDL_THREAD_PS2 @SDL_THREAD_PS2@
-@@ -398,6 +400,7 @@
+@@ -398,6 +401,7 @@
  #cmakedefine SDL_TIMER_UNIX @SDL_TIMER_UNIX@
  #cmakedefine SDL_TIMER_WINDOWS @SDL_TIMER_WINDOWS@
  #cmakedefine SDL_TIMER_OS2 @SDL_TIMER_OS2@
@@ -57,7 +65,7 @@
  #cmakedefine SDL_TIMER_VITA @SDL_TIMER_VITA@
  #cmakedefine SDL_TIMER_PSP @SDL_TIMER_PSP@
  #cmakedefine SDL_TIMER_PS2 @SDL_TIMER_PS2@
-@@ -420,6 +423,7 @@
+@@ -420,6 +424,7 @@
  #cmakedefine SDL_VIDEO_DRIVER_VIVANTE @SDL_VIDEO_DRIVER_VIVANTE@
  #cmakedefine SDL_VIDEO_DRIVER_VIVANTE_VDK @SDL_VIDEO_DRIVER_VIVANTE_VDK@
  #cmakedefine SDL_VIDEO_DRIVER_OS2 @SDL_VIDEO_DRIVER_OS2@
@@ -65,7 +73,7 @@
  #cmakedefine SDL_VIDEO_DRIVER_QNX @SDL_VIDEO_DRIVER_QNX@
  #cmakedefine SDL_VIDEO_DRIVER_RISCOS @SDL_VIDEO_DRIVER_RISCOS@
  #cmakedefine SDL_VIDEO_DRIVER_PSP @SDL_VIDEO_DRIVER_PSP@
-@@ -500,6 +504,7 @@
+@@ -500,6 +505,7 @@
  #cmakedefine SDL_POWER_VITA @SDL_POWER_VITA@
  #cmakedefine SDL_POWER_PSP @SDL_POWER_PSP@
  #cmakedefine SDL_POWER_N3DS @SDL_POWER_N3DS@
@@ -73,7 +81,7 @@
  
  /* Enable system filesystem support */
  #cmakedefine SDL_FILESYSTEM_ANDROID @SDL_FILESYSTEM_ANDROID@
-@@ -511,6 +516,7 @@
+@@ -511,6 +517,7 @@
  #cmakedefine SDL_FILESYSTEM_WINDOWS @SDL_FILESYSTEM_WINDOWS@
  #cmakedefine SDL_FILESYSTEM_EMSCRIPTEN @SDL_FILESYSTEM_EMSCRIPTEN@
  #cmakedefine SDL_FILESYSTEM_OS2 @SDL_FILESYSTEM_OS2@
@@ -180,6 +188,18 @@
      struct stat st;
      if (fstat(fileno(f), &st) < 0 || !(S_ISREG(st.st_mode) || S_ISFIFO(st.st_mode))) {
          return SDL_FALSE;
+--- a/src/joystick/SDL_joystick.c
++++ b/src/joystick/SDL_joystick.c
+@@ -106,6 +106,9 @@
+ #ifdef SDL_JOYSTICK_N3DS
+     &SDL_N3DS_JoystickDriver
+ #endif
++#ifdef SDL_JOYSTICK_DOS64
++    &SDL_DOS64_JoystickDriver,
++#endif
+ #if defined(SDL_JOYSTICK_DUMMY) || defined(SDL_JOYSTICK_DISABLED)
+         &SDL_DUMMY_JoystickDriver
+ #endif
 --- a/src/joystick/SDL_steam_virtual_gamepad.c
 +++ b/src/joystick/SDL_steam_virtual_gamepad.c
 @@ -27,7 +27,7 @@
@@ -201,6 +221,16 @@
  #else
      struct stat sb;
  
+--- a/src/joystick/SDL_sysjoystick.h
++++ b/src/joystick/SDL_sysjoystick.h
+@@ -238,6 +238,7 @@
+ extern SDL_JoystickDriver SDL_BSD_JoystickDriver;
+ extern SDL_JoystickDriver SDL_DARWIN_JoystickDriver;
+ extern SDL_JoystickDriver SDL_DUMMY_JoystickDriver;
++extern SDL_JoystickDriver SDL_DOS64_JoystickDriver;
+ extern SDL_JoystickDriver SDL_EMSCRIPTEN_JoystickDriver;
+ extern SDL_JoystickDriver SDL_HAIKU_JoystickDriver;
+ extern SDL_JoystickDriver SDL_HIDAPI_JoystickDriver;
 --- a/src/power/SDL_power.c
 +++ b/src/power/SDL_power.c
 @@ -72,6 +72,9 @@
