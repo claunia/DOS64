@@ -724,7 +724,8 @@ Licence:: Zlib
 Headers:: `<SDL2/SDL.h>`, and the others in `\DEV\INCLUDE\SDL2`.
 Linking:: `-lSDL2 -lm`; in CMake, `find_package(SDL2 CONFIG)` and its `SDL2::SDL2` target; or pkg-config's `sdl2`.
 `main` is the program's own: `SDL2main` is not needed.
-Manual:: In `\DEV\DOCS\SDL2`, and the comments in each header.
+Manual:: In `\DEV\DOCS\SDL2`, and the comments in each header. A sample program is in `\DEV\DOCS\SDL2\SAMPLE`: a
+square moved by the keyboard, the mouse and a gamepad, with a beep.
 On DOS64:: Threads are cooperative: a thread runs until it waits, so a program that works long without waiting calls
 `SDL_Delay`, or the others stop. Priorities do nothing. `SDL_GetPrefPath` makes its directory under the program's own,
 as DOS64 has no directory per user. DOS64 has no shared libraries, so `SDL_LoadObject` fails.

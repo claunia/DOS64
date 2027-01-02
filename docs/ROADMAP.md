@@ -3763,7 +3763,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
       its `fluidsynth` program: General MIDI from a sound font for programs, played through a DOS64 audio driver (D570)
 - [x] Munt's libmt32emu (LGPL-2.1-or-later), already a submodule for the VDM, as a static library like the rest
       (D532): the MT-32's sound for programs
-- [ ] SDL2 in the SDK, really ported to DOS64, as SDL is to each of its platforms, with a backend of DOS64's own for
+- [x] SDL2 in the SDK, really ported to DOS64, as SDL is to each of its platforms, with a backend of DOS64's own for
       each subsystem (video on DOS64's graphics modes, audio, keyboard, mouse and joysticks, threads, timers, files) on
       `libdos64` and ISO C, and no POSIX layer (D109, D111). It is under the zlib license, and it is the submodule whose
       headers the VDM declares its calls with (D087); the VDM keeps its own frontend. Its headers and library go in the
@@ -3773,7 +3773,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
   - [x] Keyboard and mouse
   - [x] Audio, played and recorded
   - [x] Joysticks and gamepads
-  - [ ] A sample program
+  - [x] A sample program
 - [ ] SDL3 in the SDK, ported as SDL2 is (D571), with a sample program and `find_package(SDL3)`
 - [ ] After SDL's task: SDL_image, SDL_mixer, SDL_ttf and SDL_net (zlib) for SDL2 and SDL3, on the libraries
       above; and PhysicsFS (zlib), the archives-as-directories games read their data through

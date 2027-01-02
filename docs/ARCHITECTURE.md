@@ -16146,3 +16146,5 @@ SDL include it and names DOS64 where upstream's files name each platform.
   its own.
 - **The software renderer's vertical synchronization is SDL's own pacing,** as it has no display to wait for, and the
   program's other threads run meanwhile.
+- **The sample is in the package,** in `\DEV\DOCS\SDL2\SAMPLE`, as the SDK's own samples cannot need an optional
+  package.

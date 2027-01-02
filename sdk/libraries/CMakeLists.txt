@@ -697,6 +697,8 @@ dos64_add_sdk_library(LIBMT32EMU "${PROJECT_SOURCE_DIR}/third_party/munt/mt32emu
 set(docs_sdl2
     README.md README-SDL.txt WhatsNew.txt CREDITS.txt docs)
 list(TRANSFORM docs_sdl2 PREPEND "${PROJECT_SOURCE_DIR}/third_party/sdl2/")
+# And DOS64's sample of it.
+list(APPEND docs_sdl2 "${CMAKE_CURRENT_SOURCE_DIR}/sdl2/sample")
 
 # SDL 2, by its own CMake build with DOS64's patches, which has it include the platform block of sdl2/dos64, where
 # DOS64's backends are. The release is the submodule whose headers the VDM declares its calls with.
