@@ -25,6 +25,7 @@
 # LIBARCHIVE and MINIZIP, which need LIBBZ2, used by programs built the same ways. libpng's, libjpeg-turbo's, libxml2's,
 # cJSON's and inih's own tests are run on their documents, SQLite's speedtest1 checks its results, and its shell, the
 # SQLITE package's, is used on files.
+# FluidSynth's programs play on the virtual machine's sound card, whose driver CONFIG.SYS then loads.
 # CMake's own libarchive, which has DOS64's sources of the SDK's, makes and extracts archives too, with "cmake -E tar"
 # and CPack.
 #
@@ -56,7 +57,7 @@ log="$state/$name.log"
 libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cjson inih
     pdcurses libpng giflib libwebp libjpeg
     libdav1d libaom libde265 libkvazaar libavif libheif libsqlite libxml2 minizip
-    freetype harfbuzz libogg libvorbis libflac libopus opusfile dr_libs libxmp speexdsp)
+    freetype harfbuzz libogg libvorbis libflac libopus opusfile dr_libs libxmp speexdsp fluidsynth)
 selected=()
 
 for argument in "$@"; do
@@ -227,6 +228,8 @@ want libxmp && cmake+=('find_package(libxmp CONFIG REQUIRED)' 'add_executable(xm
     'target_link_libraries(xm libxmp::xmp_static)')
 want speexdsp && cmake+=('find_package(SpeexDSP CONFIG REQUIRED)' 'add_executable(sx spxtest.c)'
     'target_link_libraries(sx SpeexDSP::speexdsp)')
+want fluidsynth && cmake+=('find_package(FluidSynth CONFIG REQUIRED)' 'add_executable(fs fluidsynthtest.c)'
+    'target_link_libraries(fs FluidSynth::libfluidsynth)')
 want minizip && cmake+=('find_package(minizip REQUIRED)' 'add_executable(mz mztest.c)'
     'target_link_libraries(mz MINIZIP::minizip)')
 want liblzma && cmake+=('find_package(LibLZMA REQUIRED)' 'add_executable(lz lzmatest.c)'
@@ -395,6 +398,12 @@ want libxmp && host+=('C:\TESTS\XMPTEST T.XM T.ITZ T.FCH > AUX') &&
     clang+=('CLANG -o XM.EXE XMPTEST.C -lxmp -lm >& AUX' 'XM T.XM T.ITZ T.FCH > AUX') && built+=('B\XM T.FCH > AUX')
 want speexdsp && host+=('C:\TESTS\SPXTEST > AUX') &&
     clang+=('CLANG -o SX.EXE SPXTEST.C -lspeexdsp -lm >& AUX' 'SX > AUX') && built+=('B\SX > AUX')
+want fluidsynth && host+=('C:\TESTS\FSTEST C:\BZ\T.SF2 KEEP > AUX'
+    'C:\DEV\BIN\FLUIDSYNTH -ni -q C:\BZ\T.SF2 T.MID >& AUX'
+    'C:\DEV\BIN\FLUIDSYNTH -ni -q -F P.RAW -O s16 -T raw C:\BZ\T.S?2 *.MID >& AUX' 'C:\TESTS\FSTEST /R P.RAW > AUX'
+    'C:\DEV\BIN\FLUIDSYNTH -q -f C:\BZ\FS.CFG C:\BZ\T.SF2 < C:\BZ\FS.IN >& AUX') &&
+    clang+=('CALL CLANG++ -o FS.EXE -x c FLUIDSYNTHTEST.C -x none -lfluidsynth -lm >& AUX' 'FS C:\BZ\T.SF2 > AUX') &&
+    built+=('B\FS C:\BZ\T.SF2 > AUX')
 want minizip && host+=('C:\TESTS\MZTEST KEEP > AUX') &&
     clang+=('MD MZ'
         'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz >& AUX'
@@ -646,6 +655,7 @@ mmd -i "$boot@@1M" ::/BZ 2>/dev/null
 mcopy -o -i "$boot@@1M" "$state/$name-autoexec.bat" ::/AUTOEXEC.BAT
 # A zone with summer time, which the dates of archives must not depend on.
 printf 'TZ=Europe/Madrid\r\n' >"$state/$name-config.sys"
+want fluidsynth && printf 'DEVICE=C:\\DOS64\\HDA.SYS\r\n' >>"$state/$name-config.sys"
 mcopy -o -i "$boot@@1M" "$state/$name-config.sys" ::/CONFIG.SYS
 mcopy -o -i "$boot@@1M" "$state/$name-cmake.txt" ::/BZ/CMakeLists.txt
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/bz2test/bz2test.c" ::/BZ/bz2test.c
@@ -664,6 +674,12 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/flactest/flactest.cpp" ::/BZ/flactest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/optest/optest.c" ::/BZ/optest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/xmptest/xmptest.c" ::/BZ/xmptest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/spxtest/spxtest.c" ::/BZ/spxtest.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/fluidsynthtest/fluidsynthtest.c" ::/BZ/fluidsynthtest.c
+mcopy -o -i "$boot@@1M" "$root/third_party/fluidsynth/sf2/VintageDreamsWaves-v2.sf2" ::/BZ/T.SF2
+printf 'echo from-the-command-file\r\n' >"$state/$name-fs.cfg"
+printf 'echo typed-at-the-shell\r\nfonts\r\nquit\r\n' >"$state/$name-fs.in"
+mcopy -o -i "$boot@@1M" "$state/$name-fs.cfg" ::/BZ/FS.CFG
+mcopy -o -i "$boot@@1M" "$state/$name-fs.in" ::/BZ/FS.IN
 mcopy -o -i "$boot@@1M" "$root/third_party/libxmp/test/test.xm" ::/BZ/T.XM
 mcopy -o -i "$boot@@1M" "$root/third_party/libxmp/test/test.itz" ::/BZ/T.ITZ
 mcopy -o -i "$boot@@1M" "$root/third_party/libxmp/test-dev/data/lowtheme.fuchs" ::/BZ/T.FCH
@@ -747,10 +763,14 @@ mcopy -o -i "$boot@@1M" "$state/$name-shell.sql" ::/BZ/SH.SQL
 mcopy -o -i "$boot@@1M" "$state/$name-debug.txt" ::/BZ/BZG.DBS
 rm -f "$log"
 
+# FluidSynth's audio driver needs a sound card; what it plays is thrown away.
+sound=()
+want fluidsynth && sound=(-audiodev none,id=snd -device intel-hda -device hda-duplex,audiodev=snd)
+
 # shellcheck disable=SC2086
 timeout "${TIMEOUT:-7200}" "$qemu" -name "dos64-$name" -machine q35 $accel -m 2048 -display none \
     -drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE:-/usr/share/edk2/x64/OVMF_CODE.4m.fd}" \
-    -drive "if=pflash,format=raw,file=$vars" -serial "file:$log" -device ahci,id=ahci \
+    -drive "if=pflash,format=raw,file=$vars" -serial "file:$log" -device ahci,id=ahci "${sound[@]}" \
     -drive "if=none,id=boot,format=raw,file=$boot" -device ide-hd,drive=boot,bus=ahci.0,bootindex=0 \
     -drive "if=none,id=with,format=raw,file=$state/$name-with.img" -device ide-hd,drive=with,bus=ahci.1 \
     -drive "if=none,id=without,format=raw,file=$state/$name-without.img" -device ide-hd,drive=without,bus=ahci.2
@@ -1009,6 +1029,10 @@ want dr_libs && check "and dr_libs'" LIB-HOST LIB-LIST '^drtest: ok'
 want libxmp && check "and libxmp's" LIB-HOST LIB-LIST '^xmptest: ok'
 want libxmp && check "libxmp unpacks a ProWizard module" LIB-HOST LIB-LIST '^xmptest: T.FCH: 4 channels, .*Fuchs'
 want speexdsp && check "and SpeexDSP's" LIB-HOST LIB-LIST '^spxtest: ok'
+want fluidsynth && check "and FluidSynth's, played on the sound card" LIB-HOST LIB-LIST '^fluidsynthtest: ok'
+want fluidsynth && check "the fluidsynth program renders a MIDI file" LIB-HOST LIB-LIST '^fluidsynthtest: sound'
+want fluidsynth && check "and reads a command file" LIB-HOST LIB-LIST 'from-the-command-file'
+want fluidsynth && check "and its shell" LIB-HOST LIB-LIST 'typed-at-the-shell'
 want minizip && check "and minizip-ng's" LIB-HOST LIB-LIST '^mztest: ok'
 want minizip && check "MINIZIP.EXE extracts what it archived" LIB-HOST LIB-LIST '^minizip extracts what it archived'
 want minizip && check "and with AES a wildcard's files" LIB-HOST LIB-LIST '^and with AES'
@@ -1046,6 +1070,7 @@ want opusfile && check "and opusfile's" LIB-LIST LIB-CLANG '^ *OPUSFILE '
 want dr_libs && check "and dr_libs'" LIB-LIST LIB-CLANG '^ *DR_LIBS '
 want libxmp && check "and libxmp's" LIB-LIST LIB-CLANG '^ *LIBXMP '
 want speexdsp && check "and SpeexDSP's" LIB-LIST LIB-CLANG '^ *SPEEXDSP '
+want fluidsynth && check "and FluidSynth's" LIB-LIST LIB-CLANG '^ *FLUIDSYNTH '
 want minizip && check "and minizip-ng's" LIB-LIST LIB-CLANG '^ *MINIZIP '
 want libbz2 && check "the package is installed" LIB-LIST LIB-CLANG '^ *LIBBZ2 '
 want libbz2 && check "the header is the library's" LIB-LIST LIB-CLANG 'BZLIB\.H.*LIBBZ2|LIBBZ2.*BZLIB\.H'
@@ -1084,6 +1109,7 @@ want opusfile && check "and opusfile" LIB-CLANG LIB-CMAKE '^optest: ok'
 want dr_libs && check "and dr_libs" LIB-CLANG LIB-CMAKE '^drtest: ok'
 want libxmp && check "and libxmp" LIB-CLANG LIB-CMAKE '^xmptest: ok'
 want speexdsp && check "and SpeexDSP" LIB-CLANG LIB-CMAKE '^spxtest: ok'
+want fluidsynth && check "and FluidSynth" LIB-CLANG LIB-CMAKE '^fluidsynthtest: ok'
 want minizip && check "and minizip-ng" LIB-CLANG LIB-CMAKE '^mztest: ok'
 want libbz2 && check "CMake finds it" LIB-CMAKE LIB-TAR '^bz2test: ok'
 want zlib-ng && check "and zlib-ng" LIB-CMAKE LIB-TAR '^zngtest: ok'
@@ -1119,6 +1145,7 @@ want opusfile && check "and opusfile" LIB-CMAKE LIB-TAR '^optest: ok'
 want dr_libs && check "and dr_libs" LIB-CMAKE LIB-TAR '^drtest: ok'
 want libxmp && check "and libxmp" LIB-CMAKE LIB-TAR '^xmptest: ok'
 want speexdsp && check "and SpeexDSP" LIB-CMAKE LIB-TAR '^spxtest: ok'
+want fluidsynth && check "and FluidSynth" LIB-CMAKE LIB-TAR '^fluidsynthtest: ok'
 want minizip && check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-TAR '^mztest: ok'
 want libarchive && check "CMake lists libarchive's archive" LIB-TAR LIB-DEBUG '^SRC/READONLY\.TXT'
 want libarchive && check "and extracts its own" LIB-TAR LIB-DEBUG '^CMake extracts the same'
@@ -1287,6 +1314,7 @@ want opusfile && expect "and opusfile" has with DEV/LIB/libopusfile.a
 want dr_libs && expect "and dr_libs" has with DEV/INCLUDE/dr_flac.h
 want libxmp && expect "and libxmp" has with DEV/LIB/libxmp.a
 want speexdsp && expect "and SpeexDSP" has with DEV/LIB/libspeexdsp.a
+want fluidsynth && expect "and FluidSynth" has with DEV/LIB/libfluidsynth.a
 want minizip && expect "and minizip-ng" has with DEV/LIB/libminizip.a
 want minizip && expect "and MINIZIP.EXE" has with DEV/BIN/MINIZIP.EXE
 want libsqlite && expect "and SQLite" has with DEV/LIB/libsqlite3.a

@@ -682,3 +682,21 @@ pkg-config's `speexdsp`.
 Manual:: In `\DEV\DOCS\SPEEXDSP`, and the comments in each header.
 On DOS64:: The whole library is there, in floating point with its SSE code. It works on samples in memory: a program
 takes them from DOS64's audio calls or from files.
+
+=== FluidSynth
+
+[horizontal.entry,labelwidth=18]
+Package:: FLUIDSYNTH
+Version:: 2.6.4
+Licence:: LGPL-2.1-or-later; the tables computed into it with GCE-Math are Apache-2.0
+Programs:: `fluidsynth`, which plays MIDI files, or takes commands at its shell, with SoundFonts.
+Headers:: `<fluidsynth.h>`.
+Linking:: `-lfluidsynth -lm`, with `clang++` or `-lc++`, as the library has parts in C{pp}; in CMake,
+`find_package(FluidSynth CONFIG)` and its `FluidSynth::libfluidsynth` target, in a project with both C and C{pp}; or
+pkg-config's `fluidsynth`.
+Manual:: In `\DEV\DOCS\FLUIDSYNTH`, with upstream's examples and the program's manual page.
+On DOS64:: The synthesizer loads SF2 and DLS banks, and not SF3's compressed ones. Its audio driver is `dos64`, the
+default one, which plays 16-bit stereo on a sound card whose driver is loaded; `audio.dos64.device` picks the card.
+DOS64 has no MIDI input, so there is no MIDI driver, and the network shell server is left out. The sound is made on a
+cooperative thread: a program that works long without waiting calls `thrd_yield`, or the sound breaks. The program
+reads `fluidsynth.cfg` from the directory the `HOME` variable names. No SoundFont comes with the package.

@@ -1,0 +1,660 @@
+SPDX-License-Identifier: LGPL-2.1-or-later
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+
+FluidSynth on DOS64, beside what dosbox/patches/fluidsynth/0001-dos64-osal.patch does for the VDM and this library
+alike (that patch is applied first):
+
+- An audio driver, "dos64", on a DOS64 audio stream (src/drivers/fluid_dos64.c).
+- The shell reads command files by their handles, and reads the lines typed at the console without blocking the other
+  threads, which are cooperative. The user's command file is %HOME%\fluidsynth.cfg; there is none of the system's.
+- The fluidsynth program opens no MIDI input, which DOS64 does not have; it takes wildcards, and its options with the getopt of contrib/getopt/win, without its
+  wide-character half.
+- The build is C11 and C++17, needs no thread library and no CPack, and does not export the program.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -131,6 +131,12 @@
+ # the default C++ standard to use for all targets
+ set(CMAKE_CXX_STANDARD 11)
+ 
++# DOS64's header needs C99, and libc++'s threads and files C++17
++if ( CMAKE_SYSTEM_NAME STREQUAL "DOS64" )
++    set(CMAKE_C_STANDARD 11)
++    set(CMAKE_CXX_STANDARD 17)
++endif ()
++
+ # whether to use gnu extensions
+ set(CMAKE_C_EXTENSIONS ON)
+ set(CMAKE_CXX_EXTENSIONS OFF)
+@@ -375,7 +381,7 @@
+ endif ( HAS_LIBM )
+ 
+ set ( LIBFLUID_LIBS ${MATH_LIBRARY} )
+-if (NOT ((CMAKE_SYSTEM_NAME MATCHES "SunOS") OR (osal STREQUAL "embedded")))
++if (NOT ((CMAKE_SYSTEM_NAME MATCHES "SunOS|DOS64") OR (osal STREQUAL "embedded")))
+   # Check for threads and math
+   find_package ( Threads REQUIRED )
+   list ( APPEND LIBFLUID_LIBS "Threads::Threads" )
+@@ -1021,6 +1027,7 @@
+ 
+ include ( report )
+ 
++if ( NOT CMAKE_SYSTEM_NAME STREQUAL "DOS64" )
+ # CPack support
+ set ( CPACK_PACKAGE_DESCRIPTION_SUMMARY "FluidSynth real-time synthesizer" )
+ set ( CPACK_PACKAGE_VENDOR "fluidsynth.org" )
+@@ -1054,3 +1061,4 @@
+   DISPLAY_NAME "C Headers and import library"
+   DESCRIPTION "C headers and import library for using FluidSynth"
+   DEPENDS ${PACKAGE}_runtime)
++endif ()
+--- a/contrib/getopt/win/getopt.c
++++ b/contrib/getopt/win/getopt.c
+@@ -42,9 +42,16 @@
+ #include <assert.h>
+ #include <stdlib.h>
+ #include <stdio.h>
++#ifndef __DOS64__ // its <stdlib.h> declares malloc
+ #include <malloc.h>
++#endif
+ #include "getopt.h"
+ 
++#ifdef __DOS64__
++#define _lock_file(file)
++#define _unlock_file(file)
++#endif
++
+ #ifdef __cplusplus
+ #define _GETOPT_THROW throw()
+ #else
+@@ -457,6 +464,7 @@
+ 	return _getopt_internal_r_a(argc, argv, options, long_options, opt_index, 1, d, 0);
+ }
+ 
++#ifndef __DOS64__ // the wide-character half is for Windows
+ //
+ //
+ //	Unicode Structures and Functions
+@@ -854,3 +862,4 @@
+ {
+ 	return _getopt_internal_r_w(argc, argv, options, long_options, opt_index, 1, d, 0);
+ }
++#endif
+--- a/FluidSynthConfig.cmake.in
++++ b/FluidSynthConfig.cmake.in
+@@ -68,7 +68,7 @@
+   include(CMakeFindDependencyMacro)
+ 
+   # Optional dependencies
+-  if(NOT TARGET Threads::Threads AND NOT ((CMAKE_SYSTEM_NAME MATCHES "SunOS") OR (FLUIDSYNTH_OSAL STREQUAL "embedded")))
++  if(NOT TARGET Threads::Threads AND NOT ((CMAKE_SYSTEM_NAME MATCHES "SunOS|DOS64") OR (FLUIDSYNTH_OSAL STREQUAL "embedded")))
+     find_dependency(Threads)
+   endif()
+ 
+--- a/src/bindings/fluid_cmd.c
++++ b/src/bindings/fluid_cmd.c
+@@ -574,14 +574,8 @@
+     int result;
+ 
+ #if defined(__DOS64__)
+-    /* The shell reads from file descriptors, which DOS64 does not have */
+-    (void)file;
+-    (void)shell;
+-    (void)result;
+-    FLUID_LOG(FLUID_ERR, "Command files cannot be read on DOS64: %s", filename);
+-    return FLUID_FAILED;
+-#else
+-#ifdef _WIN32
++    file = (int)dos64_open(filename, DOS64_OPEN_READ, 0);
++#elif defined(_WIN32)
+     file = _open(filename, _O_RDONLY);
+ #else
+     file = open(filename, O_RDONLY);
+@@ -595,14 +589,15 @@
+     fluid_shell_init(&shell, NULL, handler, file, fluid_get_stdout());
+     result = (fluid_shell_run(&shell) == FLUID_THREAD_RETURN_VALUE) ? 0 : -1;
+ 
+-#ifdef _WIN32
++#if defined(__DOS64__)
++    dos64_close(file);
++#elif defined(_WIN32)
+     _close(file);
+ #else
+     close(file);
+ #endif
+ 
+     return result;
+-#endif
+ }
+ 
+ /**
+@@ -624,6 +619,10 @@
+     home = getenv("USERPROFILE");
+     config_file = "\\fluidsynth.cfg";
+ 
++#elif defined(__DOS64__)
++    home = getenv("HOME");
++    config_file = "\\fluidsynth.cfg";
++
+ #elif !defined(MACOS9)
+     home = getenv("HOME");
+     config_file = "/.fluidsynth";
+@@ -664,8 +663,8 @@
+ 
+     FLUID_SNPRINTF(buf, len, "%s\\fluidsynth\\fluidsynth.cfg", program_data);
+     return buf;
+-#elif defined(MACOS9)
+-    return NULL;
++#elif defined(MACOS9) || defined(__DOS64__)
++    return NULL; /* DOS64 has no directory for the system's settings of programs */
+ #else
+     FLUID_SNPRINTF(buf, len, "/etc/fluidsynth.conf");
+     return buf;
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -109,6 +109,10 @@
+   set ( fluid_oboe_SOURCES drivers/fluid_oboe.cpp )
+ endif ( OBOE_SUPPORT )
+ 
++if ( CMAKE_SYSTEM_NAME STREQUAL "DOS64" )
++  set ( fluid_dos64_SOURCES drivers/fluid_dos64.c )
++endif ( CMAKE_SYSTEM_NAME STREQUAL "DOS64" )
++
+ set ( config_SOURCES ${FluidSynth_BINARY_DIR}/config.h )
+ 
+ set ( libfluidsynth_SOURCES
+@@ -301,6 +305,7 @@
+ add_library ( libfluidsynth-OBJ OBJECT
+     ${config_SOURCES}
+     ${fluid_alsa_SOURCES}
++    ${fluid_dos64_SOURCES}
+     ${fluid_aufile_SOURCES}
+     ${fluid_coreaudio_SOURCES}
+     ${fluid_coremidi_SOURCES}
+@@ -536,6 +541,9 @@
+ endif ( WIN32 )
+ 
+ set ( getopt_SOURCES "")
++if ( CMAKE_SYSTEM_NAME STREQUAL "DOS64" )
++    set ( getopt_SOURCES "${FluidSynth_SOURCE_DIR}/contrib/getopt/win/getopt.c" )
++endif ( CMAKE_SYSTEM_NAME STREQUAL "DOS64" )
+ if ( WIN32 AND NOT HAVE_GETOPT_H )
+     set ( getopt_SOURCES
+         "${FluidSynth_SOURCE_DIR}/contrib/getopt/win/getopt.c"
+@@ -577,6 +585,10 @@
+   )
+ endif ( WIN32 AND NOT HAVE_GETOPT_H )
+ 
++if ( CMAKE_SYSTEM_NAME STREQUAL "DOS64" )
++  target_include_directories ( fluidsynth PRIVATE "${FluidSynth_SOURCE_DIR}/contrib/getopt/win" )
++endif ( CMAKE_SYSTEM_NAME STREQUAL "DOS64" )
++
+ target_link_libraries ( fluidsynth PRIVATE
+     libfluidsynth
+     ${FLUID_LIBS}
+@@ -610,8 +622,13 @@
+     ARCHIVE DESTINATION "${FRAMEWORK_INSTALL_PREFIX}/${FRAMEWORK_INSTALL_DIR}" COMPONENT ${PACKAGE}_development
+   )
+ else ( MACOSX_FRAMEWORK )
++  if ( CMAKE_SYSTEM_NAME STREQUAL "DOS64" )
++    set ( fluidsynth_export "" )
++  else ()
++    set ( fluidsynth_export EXPORT FluidSynthTargets )
++  endif ()
+   install ( TARGETS fluidsynth
+-    EXPORT FluidSynthTargets
++    ${fluidsynth_export}
+     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT ${PACKAGE}_program
+   )
+   install ( TARGETS libfluidsynth
+--- a/src/drivers/fluid_adriver.c
++++ b/src/drivers/fluid_adriver.c
+@@ -39,6 +39,16 @@
+ /* Available audio drivers, listed in order of preference */
+ static const fluid_audriver_definition_t fluid_audio_drivers[] =
+ {
++#if defined(__DOS64__)
++    {
++        "dos64",
++        new_fluid_dos64_audio_driver,
++        new_fluid_dos64_audio_driver2,
++        delete_fluid_dos64_audio_driver,
++        fluid_dos64_audio_driver_settings
++    },
++#endif
++
+ #if ALSA_SUPPORT
+     {
+         "alsa",
+@@ -231,7 +241,7 @@
+     fluid_settings_add_option(settings, "audio.sample-format", "32bits");
+     fluid_settings_add_option(settings, "audio.sample-format", "float");
+ 
+-#if defined(_WIN32)
++#if defined(_WIN32) || defined(__DOS64__)
+     fluid_settings_register_int(settings, "audio.period-size", 512, 64, 8192, 0);
+     fluid_settings_register_int(settings, "audio.periods", 8, 2, 64, 0);
+ #elif defined(MACOS9)
+--- a/src/drivers/fluid_adriver.h
++++ b/src/drivers/fluid_adriver.h
+@@ -42,6 +42,14 @@
+ /* Defined in bindings/fluid_filerenderer.c */
+ void fluid_file_renderer_settings(fluid_settings_t *settings);
+ 
++#if defined(__DOS64__)
++fluid_audio_driver_t *new_fluid_dos64_audio_driver(fluid_settings_t *settings, fluid_synth_t *synth);
++fluid_audio_driver_t *new_fluid_dos64_audio_driver2(fluid_settings_t *settings,
++        fluid_audio_func_t func, void *data);
++void delete_fluid_dos64_audio_driver(fluid_audio_driver_t *p);
++void fluid_dos64_audio_driver_settings(fluid_settings_t *settings);
++#endif
++
+ #if PULSE_SUPPORT
+ fluid_audio_driver_t *new_fluid_pulse_audio_driver(fluid_settings_t *settings,
+         fluid_synth_t *synth);
+--- a/src/drivers/fluid_dos64.c
++++ b/src/drivers/fluid_dos64.c
+@@ -0,0 +1,250 @@
++/* FluidSynth - A Software Synthesizer
++ *
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ *
++ * DOS64's audio driver: part of DOS64, Copyright (c) 2027 Natalia Portillo.
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public License
++ * as published by the Free Software Foundation; either version 2.1 of
++ * the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful, but
++ * WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, see <https://www.gnu.org/licenses/>.
++ */
++
++/*
++ * Plays the first stereo pair, in 16 bits, on a DOS64 audio stream. DOS64's threads are cooperative, so the driver's
++ * thread never waits in the kernel: its stream does not block, and it yields after each period and sleeps while the
++ * stream is full. A program that works long without waiting calls thrd_yield(), or the sound breaks.
++ */
++
++#include "fluid_adriver.h"
++#include "fluid_settings.h"
++#include "fluid_sys.h"
++
++#include <dos64.h>
++#include <threads.h>
++
++typedef struct
++{
++    fluid_audio_driver_t driver;
++
++    fluid_synth_t *synth;    /* NULL when a callback makes the sound */
++    fluid_audio_func_t func;
++    void *data;
++
++    int64_t stream;
++    int period_size;         /* frames */
++    short *buffer;           /* a period, interleaved */
++    float *channels[2];      /* the callback's */
++
++    fluid_thread_t *thread;
++    fluid_atomic_int_t cont;
++} fluid_dos64_audio_driver_t;
++
++static int
++fluid_dos64_audio_render(fluid_dos64_audio_driver_t *dev)
++{
++    int i, c;
++
++    if(dev->func == NULL)
++    {
++        return fluid_synth_write_s16(dev->synth, dev->period_size, dev->buffer, 0, 2, dev->buffer, 1, 2);
++    }
++
++    FLUID_MEMSET(dev->channels[0], 0, dev->period_size * sizeof(float));
++    FLUID_MEMSET(dev->channels[1], 0, dev->period_size * sizeof(float));
++
++    if(dev->func(dev->data, dev->period_size, 0, NULL, 2, dev->channels) != FLUID_OK)
++    {
++        return FLUID_FAILED;
++    }
++
++    for(c = 0; c < 2; c++)
++    {
++        for(i = 0; i < dev->period_size; i++)
++        {
++            float sample = dev->channels[c][i] * 32767.0f;
++
++            fluid_clip(sample, -32768.0f, 32767.0f);
++            dev->buffer[i * 2 + c] = (short)sample;
++        }
++    }
++
++    return FLUID_OK;
++}
++
++static fluid_thread_return_t
++fluid_dos64_audio_run(void *data)
++{
++    fluid_dos64_audio_driver_t *dev = data;
++    size_t bytes = (size_t)dev->period_size * 2 * sizeof(short);
++
++    while(fluid_atomic_int_get(&dev->cont))
++    {
++        const char *next = (const char *)dev->buffer;
++        size_t left = bytes;
++
++        if(fluid_dos64_audio_render(dev) != FLUID_OK)
++        {
++            break;
++        }
++
++        while(left > 0 && fluid_atomic_int_get(&dev->cont))
++        {
++            int64_t taken = dos64_audio_write(dev->stream, next, left);
++
++            if(taken < 0)
++            {
++                FLUID_LOG(FLUID_ERR, "Cannot play: DOS64 error %d", (int)-taken);
++                return FLUID_THREAD_RETURN_VALUE;
++            }
++
++            next += taken;
++            left -= (size_t)taken;
++
++            if(left > 0)
++            {
++                fluid_msleep(5); /* the stream is full */
++            }
++        }
++
++        thrd_yield();
++    }
++
++    return FLUID_THREAD_RETURN_VALUE;
++}
++
++void
++fluid_dos64_audio_driver_settings(fluid_settings_t *settings)
++{
++    /* The number of the device to play on, as dos64_audio_info() counts them; -1 for the default one */
++    fluid_settings_register_int(settings, "audio.dos64.device", -1, -1, 255, 0);
++}
++
++static fluid_audio_driver_t *
++new_fluid_dos64_driver(fluid_settings_t *settings, fluid_synth_t *synth, fluid_audio_func_t func, void *data)
++{
++    fluid_dos64_audio_driver_t *dev;
++    dos64_audio_format format;
++    double rate;
++    int periods, period_size, device, i;
++
++    if(!fluid_settings_str_equal(settings, "audio.sample-format", "16bits"))
++    {
++        FLUID_LOG(FLUID_ERR, "The dos64 audio driver plays 16bits samples only");
++        return NULL;
++    }
++
++    fluid_settings_getnum(settings, "synth.sample-rate", &rate);
++    fluid_settings_getint(settings, "audio.periods", &periods);
++    fluid_settings_getint(settings, "audio.period-size", &period_size);
++    fluid_settings_getint(settings, "audio.dos64.device", &device);
++
++    dev = FLUID_NEW(fluid_dos64_audio_driver_t);
++
++    if(dev == NULL)
++    {
++        FLUID_LOG(FLUID_ERR, "Out of memory");
++        return NULL;
++    }
++
++    FLUID_MEMSET(dev, 0, sizeof(*dev));
++    dev->synth = synth;
++    dev->func = func;
++    dev->data = data;
++    dev->stream = -1;
++    dev->period_size = period_size;
++    dev->buffer = FLUID_ARRAY(short, period_size * 2);
++
++    for(i = 0; i < 2 && func != NULL; i++)
++    {
++        dev->channels[i] = FLUID_ARRAY(float, period_size);
++
++        if(dev->channels[i] == NULL)
++        {
++            FLUID_LOG(FLUID_ERR, "Out of memory");
++            goto error;
++        }
++    }
++
++    if(dev->buffer == NULL)
++    {
++        FLUID_LOG(FLUID_ERR, "Out of memory");
++        goto error;
++    }
++
++    FLUID_MEMSET(&format, 0, sizeof(format));
++    format.rate = (uint32_t)rate;
++    format.channels = 2;
++    format.bits = 16;
++    format.buffer = (uint32_t)periods * period_size * 2 * sizeof(short);
++
++    dev->stream = dos64_audio_open(device, &format);
++
++    if(dev->stream < 0)
++    {
++        FLUID_LOG(FLUID_ERR, "Cannot open the audio device: DOS64 error %d", (int)-dev->stream);
++        goto error;
++    }
++
++    dos64_audio_set_option(dev->stream, DOS64_AUDIO_OPTION_NONBLOCKING, 1);
++    fluid_atomic_int_set(&dev->cont, 1);
++    dev->thread = new_fluid_thread("dos64-audio", fluid_dos64_audio_run, dev, 0, FALSE);
++
++    if(dev->thread == NULL)
++    {
++        goto error;
++    }
++
++    return &dev->driver;
++
++error:
++    delete_fluid_dos64_audio_driver(&dev->driver);
++    return NULL;
++}
++
++fluid_audio_driver_t *
++new_fluid_dos64_audio_driver(fluid_settings_t *settings, fluid_synth_t *synth)
++{
++    return new_fluid_dos64_driver(settings, synth, NULL, NULL);
++}
++
++fluid_audio_driver_t *
++new_fluid_dos64_audio_driver2(fluid_settings_t *settings, fluid_audio_func_t func, void *data)
++{
++    return new_fluid_dos64_driver(settings, NULL, func, data);
++}
++
++void
++delete_fluid_dos64_audio_driver(fluid_audio_driver_t *p)
++{
++    fluid_dos64_audio_driver_t *dev = (fluid_dos64_audio_driver_t *)p;
++
++    fluid_return_if_fail(dev != NULL);
++
++    fluid_atomic_int_set(&dev->cont, 0);
++
++    if(dev->thread != NULL)
++    {
++        fluid_thread_join(dev->thread);
++        delete_fluid_thread(dev->thread);
++    }
++
++    if(dev->stream >= 0)
++    {
++        /* what is queued plays first */
++        dos64_audio_close(dev->stream, DOS64_AUDIO_CLOSE_DRAIN);
++    }
++
++    FLUID_FREE(dev->channels[0]);
++    FLUID_FREE(dev->channels[1]);
++    FLUID_FREE(dev->buffer);
++    FLUID_FREE(dev);
++}
+--- a/src/fluidsynth.c
++++ b/src/fluidsynth.c
+@@ -26,6 +26,10 @@
+ 
+ #include <getopt.h>
+ 
++#if defined(__DOS64__)
++#include <dos64.h>
++#endif
++
+ #ifdef SYSTEMD_SUPPORT
+ #include <systemd/sd-daemon.h>
+ #endif
+@@ -364,7 +368,11 @@
+     int c, i, bank_ofs=0, verbose = FALSE;
+     int interactive = 1;
+     int quiet = 0;
++#if defined(__DOS64__)
++    int midi_in = 0; /* DOS64 has no MIDI input */
++#else
+     int midi_in = 1;
++#endif
+     fluid_player_t *player = NULL;
+     fluid_midi_router_t *router = NULL;
+     fluid_midi_driver_t *mdriver = NULL;
+@@ -447,6 +455,17 @@
+     atexit(pw_deinit);
+ #endif
+ 
++#if defined(__DOS64__)
++    /* COMMAND.COM leaves the wildcards to programs */
++    argc = dos64_expand_arguments(argc, argv, "-", &argv);
++
++    if(argc < 0)
++    {
++        fprintf(stderr, "Out of memory\n");
++        return 1;
++    }
++#endif
++
+     /* create the settings */
+     settings = new_fluid_settings();
+ 
+--- a/src/utils/fluid_sys.c
++++ b/src/utils/fluid_sys.c
+@@ -1224,6 +1224,66 @@
+     }
+ }
+ 
++#if defined(__DOS64__)
++/*
++ * Reads a line typed at the console, echoing and editing it here. DOS64's threads are cooperative, so a read that
++ * waits for the line would stop the audio and MIDI threads: this one sleeps until a key is there.
++ */
++static int
++fluid_dos64_console_gets(char *buf, int len)
++{
++    int used = 0;
++
++    fflush(stdout);
++
++    for(;;)
++    {
++        int c;
++
++        while(!dos64_console_status())
++        {
++            fluid_msleep(10);
++        }
++
++        c = (int)dos64_console_read(0);
++
++        if(c == '\r' || c == '\n')
++        {
++            fputs("\n", stdout);
++            buf[used] = 0;
++            return 1;
++        }
++        else if(c == 0)
++        {
++            dos64_console_read(0); /* an extended key: its code is dropped */
++        }
++        else if(c == '\b')
++        {
++            if(used > 0)
++            {
++                /* a whole UTF-8 character */
++                while(--used > 0 && (buf[used] & 0xC0) == 0x80)
++                {
++                }
++
++                fputs("\b \b", stdout);
++                fflush(stdout);
++            }
++        }
++        else if(c < 0)
++        {
++            return -1;
++        }
++        else if(used < len - 1 && (c >= ' ' || c == '\t'))
++        {
++            buf[used++] = (char)c;
++            putchar(c);
++            fflush(stdout);
++        }
++    }
++}
++#endif
++
+ /**
+  * Reads a line from an input stream (socket).
+  * @param in The input socket
+@@ -1239,21 +1299,33 @@
+ 
+     buf[len - 1] = 0;
+ 
++#if defined(__DOS64__)
++    if(in == 0 && dos64_is_console(0))
++    {
++        return fluid_dos64_console_gets(buf, len);
++    }
++#endif
++
+     while(--len > 0)
+     {
+ #if defined(__DOS64__)
+-        /* stdin, through the C library; no sockets */
+-        if(in != 0)
+-        {
+-            return -1;
+-        }
+-
++        /* stdin through the C library, and command files by their handles; no sockets */
++        if(in == 0)
+         {
+             int ch = fgetc(stdin);
+ 
+             n = ch == EOF ? 0 : 1;
+             c = (char)ch;
+         }
++        else
++        {
++            n = (int)dos64_read(in, &c, 1);
++
++            if(n < 0)
++            {
++                return -1;
++            }
++        }
+ #elif !defined(_WIN32)
+         n = read(in, &c, 1);
+ 

@@ -367,6 +367,8 @@ libxmp::
 libxmp, which plays MOD, S3M, XM, IT and other tracker modules, for programs, in `\DEV`.
 SpeexDSP::
 SpeexDSP, which resamples sound, cancels echoes and suppresses noise, for programs, in `\DEV`.
+FluidSynth::
+FluidSynth, which plays MIDI with SoundFonts, for programs, and its `fluidsynth` player, in `\DEV`.
 libFLAC::
 libFLAC and libFLAC++, which decode and encode FLAC sound, for programs, in `\DEV`. They need libogg.
 SQLite::

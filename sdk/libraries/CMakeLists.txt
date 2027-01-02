@@ -653,6 +653,35 @@ dos64_add_sdk_library(SPEEXDSP "${CMAKE_CURRENT_SOURCE_DIR}/speexdsp"
                       CMAKE_ARGS "-DSPEEXDSP_SOURCE=${PROJECT_SOURCE_DIR}/third_party/speexdsp"
                       DOCS ${docs_speexdsp})
 
+# FluidSynth, which synthesizes MIDI from SoundFonts, by its own CMake build, on a copy of the release with the VDM's
+# DOS64 patch and then the library's, which adds a DOS64 audio driver. Its tables are computed at compile time with
+# gcem, a submodule of FluidSynth's that is one of DOS64's own here.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/fluidsynth")
+set(DIRECTORIES CMakeLists.txt FluidSynthConfig.cmake.in fluidsynth.pc.in fluidsynth.service.in fluidsynth.conf.in
+                cmake_admin include src contrib test doc)
+set(PATCHES "${PROJECT_SOURCE_DIR}/dosbox/patches/fluidsynth")
+set(SUBDIRECTORY_PATCHES . "${CMAKE_CURRENT_SOURCE_DIR}/fluidsynth/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/fluidsynth/source")
+file(GLOB fluidsynth_patches CONFIGURE_DEPENDS "${PATCHES}/*.patch"
+     "${CMAKE_CURRENT_SOURCE_DIR}/fluidsynth/patches/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${fluidsynth_patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+unset(SUBDIRECTORY_PATCHES)
+
+set(docs_fluidsynth
+    README.md doc/fluidsynth.1 doc/examples)
+list(TRANSFORM docs_fluidsynth PREPEND "${SOURCE}/")
+
+dos64_add_sdk_library(FLUIDSYNTH "${DESTINATION}"
+                      LICENSES "${SOURCE}/LICENSE" "${PROJECT_SOURCE_DIR}/third_party/gcem/LICENSE"
+                      CMAKE_ARGS "-DGCEM_INCLUDE_DIR=${PROJECT_SOURCE_DIR}/third_party/gcem/include"
+                                 -Denable-network=off -Denable-libsndfile=off -Denable-ladspa=off -Denable-dbus=off
+                                 -Denable-readline=off -Denable-openmp=off -Denable-threads=off -Denable-signalsmith=off
+                                 -Denable-systemd=off -Denable-jack=off -Denable-pulseaudio=off -Denable-pipewire=off
+                                 -Denable-portaudio=off -Denable-sdl3=off -Denable-oss=off -Denable-midishare=off
+                                 -Denable-opensles=off -Denable-oboe=off
+                      DOCS ${docs_fluidsynth})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

@@ -346,6 +346,10 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(spxtest "${PROJECT_SOURCE_DIR}/tests/sdk/spxtest" SPXTEST.EXE LIBRARIES SPEEXDSP)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/spxtest/SPXTEST.EXE"
                      DESTINATION TESTS/SPXTEST.EXE DEPENDS sdk-program-spxtest)
+    dos64_add_sdk_program(fluidsynthtest "${PROJECT_SOURCE_DIR}/tests/sdk/fluidsynthtest" FSTEST.EXE
+                          LIBRARIES FLUIDSYNTH)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/fluidsynthtest/FSTEST.EXE"
+                     DESTINATION TESTS/FSTEST.EXE DEPENDS sdk-program-fluidsynthtest)
     dos64_add_sdk_program(mztest "${PROJECT_SOURCE_DIR}/tests/sdk/mztest" MZTEST.EXE LIBRARIES MINIZIP)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mztest/MZTEST.EXE" DESTINATION TESTS/MZTEST.EXE
                      DEPENDS sdk-program-mztest)

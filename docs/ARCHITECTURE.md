@@ -16109,3 +16109,17 @@ package `FLAC` has `flac` and `metaflac`, additional programs in `\APPS\BIN` (D2
 - **The encoder's threads are C11's**, in place of POSIX's, so `flac -j` and `FLAC__stream_encoder_set_num_threads()`
   work.
 - **Text is UTF-8:** the programs' conversion of tags from the locale's character set has nothing to convert.
+
+### D570: FluidSynth is in the SDK, with an audio driver of DOS64's
+
+**Decision:** The package `FLUIDSYNTH` has libfluidsynth 2.6.4 and the `fluidsynth` program, in `\DEV` (D566), built by
+upstream's CMake on a copy of the submodule with the VDM's patch (D172) and then the library's.
+
+- **A `dos64` audio driver**, beside upstream's drivers for other systems, plays on a DOS64 audio stream. DOS64's
+  threads are cooperative, so its stream does not block, and it yields after each period and sleeps while the stream is
+  full.
+- **The shell edits the console's lines itself**, sleeping until a key is there, as a read that waits would stop the
+  audio thread.
+- **No SoundFont is in the package**, and the VDM's is not made the default: it is the VDM's own package's.
+- **Left out:** MIDI input, which DOS64 does not have; the network shell server, not ported; libsndfile, so no SF3
+  banks and only raw output from the file renderer; LADSPA and the mixer's extra threads.
