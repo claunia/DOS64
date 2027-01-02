@@ -369,6 +369,8 @@ SpeexDSP::
 SpeexDSP, which resamples sound, cancels echoes and suppresses noise, for programs, in `\DEV`.
 FluidSynth::
 FluidSynth, which plays MIDI with SoundFonts, for programs, and its `fluidsynth` player, in `\DEV`.
+libmt32emu::
+libmt32emu, which emulates Roland's MT-32 and CM-32L, for programs, in `\DEV`. It comes without their ROMs.
 libFLAC::
 libFLAC and libFLAC++, which decode and encode FLAC sound, for programs, in `\DEV`. They need libogg.
 SQLite::

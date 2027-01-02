@@ -350,6 +350,9 @@ if(DOS64_BUILD_SDK)
                           LIBRARIES FLUIDSYNTH)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/fluidsynthtest/FSTEST.EXE"
                      DESTINATION TESTS/FSTEST.EXE DEPENDS sdk-program-fluidsynthtest)
+    dos64_add_sdk_program(mt32test "${PROJECT_SOURCE_DIR}/tests/sdk/mt32test" MT32TEST.EXE LIBRARIES LIBMT32EMU)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mt32test/MT32TEST.EXE"
+                     DESTINATION TESTS/MT32TEST.EXE DEPENDS sdk-program-mt32test)
     dos64_add_sdk_program(mztest "${PROJECT_SOURCE_DIR}/tests/sdk/mztest" MZTEST.EXE LIBRARIES MINIZIP)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mztest/MZTEST.EXE" DESTINATION TESTS/MZTEST.EXE
                      DEPENDS sdk-program-mztest)

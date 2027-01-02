@@ -682,6 +682,18 @@ dos64_add_sdk_library(FLUIDSYNTH "${DESTINATION}"
                                  -Denable-opensles=off -Denable-oboe=off
                       DOCS ${docs_fluidsynth})
 
+set(docs_libmt32emu
+    README.md NEWS.txt AUTHORS.txt)
+list(TRANSFORM docs_libmt32emu PREPEND "${PROJECT_SOURCE_DIR}/third_party/munt/mt32emu/")
+
+# libmt32emu, Munt's emulator of Roland's MT-32, by its own CMake build, which asks CPack for a generator. Only its
+# Devel component is installed: the other is documentation in share/doc, which DOCS installs instead.
+dos64_add_sdk_library(LIBMT32EMU "${PROJECT_SOURCE_DIR}/third_party/munt/mt32emu"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/munt/mt32emu/COPYING.LESSER.txt"
+                      CMAKE_ARGS -DBUILD_TESTING=OFF -DCPACK_GENERATOR=ZIP -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+                      INSTALL_COMPONENTS Devel
+                      DOCS ${docs_libmt32emu})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

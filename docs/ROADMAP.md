@@ -3761,7 +3761,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
 - [x] SpeexDSP (BSD-3-Clause, already a submodule for the VDM): resampling and echo cancelling
 - [x] FluidSynth (LGPL-2.1-or-later), already a submodule for the VDM, as a static library like the rest (D532) and
       its `fluidsynth` program: General MIDI from a sound font for programs, played through a DOS64 audio driver (D570)
-- [ ] Munt's libmt32emu (LGPL-2.1-or-later), already a submodule for the VDM, as a static library like the rest
+- [x] Munt's libmt32emu (LGPL-2.1-or-later), already a submodule for the VDM, as a static library like the rest
       (D532): the MT-32's sound for programs
 - [ ] SDL2 and SDL3 in the SDK: both libraries really ported to DOS64, as SDL is to each of its platforms, with a
       backend of DOS64's own for each subsystem (video on DOS64's graphics modes, audio, keyboard, mouse and joysticks,

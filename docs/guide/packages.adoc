@@ -209,6 +209,10 @@ HEIC and AVIF ones, with `HEIF-ENC.EXE`, `HEIF-DEC.EXE` and its other programs. 
 |`\DEV`
 |FluidSynth, the SDK's software synthesizer that plays MIDI with SoundFonts, and its `fluidsynth` program.
 
+|LIBMT32EMU
+|`\DEV`
+|libmt32emu, the SDK's emulator of the Roland MT-32 and CM-32L sound modules, without their ROMs.
+
 |SQLITE
 |`\APPS\BIN`
 |SQLite's shell, `SQLITE3`, which creates, queries and changes SQL databases in files. It is a program of its own, not

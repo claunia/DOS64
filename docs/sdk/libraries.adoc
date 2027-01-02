@@ -700,3 +700,17 @@ default one, which plays 16-bit stereo on a sound card whose driver is loaded; `
 DOS64 has no MIDI input, so there is no MIDI driver, and the network shell server is left out. The sound is made on a
 cooperative thread: a program that works long without waiting calls `thrd_yield`, or the sound breaks. The program
 reads `fluidsynth.cfg` from the directory the `HOME` variable names. No SoundFont comes with the package.
+
+=== libmt32emu
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBMT32EMU
+Version:: 2.8.6
+Licence:: LGPL-2.1-or-later
+Headers:: `<mt32emu/mt32emu.h>`, with the C++ classes, or the C interface alone when `MT32EMU_API_TYPE` is 1 before it.
+Linking:: `-lmt32emu`, with `clang++` or `-lc++`, as the library is C{pp}; in CMake, `find_package(MT32Emu CONFIG)` and
+its `MT32Emu::mt32emu` target, in a project with C{pp}; or pkg-config's `mt32emu`.
+Manual:: In `\DEV\DOCS\LIBMT32EMU`, and the comments in each header.
+On DOS64:: The whole library is there, with its own sample rate converter. The synthesizer needs the control and PCM
+ROMs of an MT-32 or a CM-32L, which Roland owns and the package does not have. It makes samples in memory: a program
+plays them with DOS64's audio calls or writes them to files.
