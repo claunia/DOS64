@@ -1,7 +1,8 @@
 SDL_mixer's paths on DOS64
 
 The list of SoundFonts is separated by ";" alone, as on Windows, as ":" follows a drive letter, and Timidity takes "\"
-and drive letters as it takes them there.
+and drive letters as it takes them there. Timidity looks for its configuration file in C:\TIMIDITY\TIMIDITY.CFG, as on
+Windows.
 
 --- a/src/music.c
 +++ b/src/music.c
@@ -36,3 +37,14 @@ and drive letters as it takes them there.
  /* FIXME: What about C:FOO ? */
  static SDL_INLINE char *get_last_dirsep (const char *p) {
    char *p1 = SDL_strrchr(p, '/');
+--- a/src/codecs/music_timidity.c
++++ b/src/codecs/music_timidity.c
+@@ -45,7 +45,7 @@
+ /* Config file should contain any other directory that needs
+  * to be added to the search path. The library adds the path
+  * of the config file to its search path, too. */
+-#if defined(__WIN32__)
++#if defined(__WIN32__) || defined(__DOS64__)
+ # define TIMIDITY_CFG           "C:\\TIMIDITY\\TIMIDITY.CFG"
+ #elif defined(__OS2__)
+ # define TIMIDITY_CFG           "C:\\TIMIDITY\\TIMIDITY.CFG"

@@ -835,4 +835,5 @@ files through FluidSynth or Timidity. It plays no WavPack nor game console music
 +
 MIDI needs instruments, which the package does not have. FluidSynth plays with the SoundFonts that `Mix_SetSoundFonts`
 or the `SDL_SOUNDFONTS` variable name, separated by `;`. Without one, Timidity plays with the Gravis UltraSound
-patches of the configuration file that `Mix_SetTimidityCfg` or the `TIMIDITY_CFG` variable name.
+patches of the configuration file that `Mix_SetTimidityCfg` or the `TIMIDITY_CFG` variable name, or else of
+`C:\TIMIDITY\TIMIDITY.CFG`.
