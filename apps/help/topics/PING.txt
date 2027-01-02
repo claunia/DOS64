@@ -28,6 +28,9 @@ never fragmented. A larger one goes in fragments, up to 45 of them for
 together, and a router or firewall that drops fragments makes such
 requests time out while small ones are answered.
 
+PING 127.0.0.1, or PING localhost, asks this computer itself, and is
+answered with no network card at all: it shows that DOS64's TCP/IP works.
+
 When no network card has an address, PING says so: load the card's driver
 in CONFIG.SYS, and see <IPCONFIG> for whether DHCP has answered.
 

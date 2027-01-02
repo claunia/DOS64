@@ -47,6 +47,7 @@ extern "C"
 #define NET_PROTOCOL_TCP   6
 #define NET_PROTOCOL_UDP   17
 #define NET_IPV4_BROADCAST 0xFFFFFFFFu
+#define NET_IPV4_LOOPBACK  0x7F000001u  ///< 127.0.0.1, this computer.
 
 #define NET_ICMP_ECHO_REPLY    0
 #define NET_ICMP_UNREACHABLE   3

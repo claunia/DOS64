@@ -39,6 +39,9 @@ extern "C"
 #endif
 
 #define NET_MAX_INTERFACES 8
+/** The slot of the loopback interface, which no card has: after the cards', so that the loops over those miss it. */
+#define NET_LOOPBACK       NET_MAX_INTERFACES
+#define NET_LOOPBACK_QUEUE 1048576  ///< Bytes of packets that may wait on it; those past them are dropped.
 #define NET_ARP_ENTRIES    32
 #define NET_ARP_TRIES      3     ///< Requests before an address is given up.
 #define NET_ARP_RETRY_MS   1000  ///< Between them.
@@ -62,6 +65,9 @@ extern "C"
         /** Memory for TCP's buffers, which may be NULL: TCP then has none to work with. */
         void *(*allocate)(void *context, size_t bytes);
         void (*release)(void *context, void *block);
+
+        /** Says, if not NULL, that packets wait on the loopback interface, for net_loopback_run() to be called soon. */
+        void (*looped)(void *context);
     } net_platform;
 
     typedef enum
@@ -156,6 +162,14 @@ extern "C"
         uint8_t  have[NET_IPV4_MAX / NET_FRAGMENT_BLOCK / 8 + 1];  ///< A bit for each block that has come.
         uint8_t  data[NET_IPV4_MAX];
     } net_reassembly;
+
+    /** An IPv4 packet that waits on the loopback interface; the memory is the platform's. */
+    typedef struct net_looped
+    {
+        struct net_looped *next;
+        uint16_t           length;
+        uint8_t            data[];
+    } net_looped;
 
     /** Handles one protocol's packets. */
     typedef void (*net_protocol_handler)(net_stack *stack, void *context, const net_ipv4_packet *packet);
@@ -340,7 +354,10 @@ extern "C"
     struct net_stack
     {
         net_platform  platform;
-        net_interface interfaces[NET_MAX_INTERFACES];
+        net_interface interfaces[NET_MAX_INTERFACES + 1];  ///< The cards', then NET_LOOPBACK's.
+        net_looped   *loop_first;                          ///< What waits on the loopback interface, oldest first.
+        net_looped   *loop_last;
+        size_t        loop_bytes;
         net_arp_entry arp[NET_ARP_ENTRIES];
         net_arp_held  arp_held[NET_ARP_HELD];
         uint32_t      arp_order;
@@ -410,8 +427,23 @@ extern "C"
     net_result net_ipv4_send(net_stack *stack, int slot, uint32_t source, uint32_t destination, uint8_t protocol,
                              uint8_t ttl, const void *payload, size_t length);
 
-    /** The interface that reaches @p destination, and the next hop to it: the slot, or -1. */
+    /**
+     * The interface that reaches @p destination, and the next hop to it: the slot, or -1. This computer's own
+     * addresses, and 127.0.0.0/8, are reached by NET_LOOPBACK.
+     */
     int net_route(const net_stack *stack, uint32_t destination, uint32_t *next_hop);
+
+    /**
+     * The address a packet to @p destination leaves the interface in @p slot from: the interface's, and on the loopback
+     * interface the destination itself, as both ends are this computer.
+     */
+    uint32_t net_source(const net_stack *stack, int slot, uint32_t destination);
+
+    /**
+     * Delivers the packets that wait on the loopback interface. What they make the stack send there waits for the next
+     * call, which net_platform's looped() asks for.
+     */
+    void net_loopback_run(net_stack *stack);
 
     /// ICMP (RFC 792).
 

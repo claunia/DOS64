@@ -146,7 +146,7 @@ index e6e3712..5d060af 100644
      int count = 0;
 -#ifdef SIOCGIFCONF
 +#ifdef __DOS64__
-+    /* The network cards that have an address: DOS64 has no loopback */
++    /* The network cards that have an address, without the loopback */
 +    unsigned index;
 +
 +    for ( index = 0; ; ++index ) {

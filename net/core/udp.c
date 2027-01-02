@@ -164,7 +164,7 @@ net_result net_udp_send(net_stack *s, int slot, uint32_t source, uint16_t source
         uint32_t next_hop;
         int      out = slot >= 0 ? slot : net_route(s, destination, &next_hop);
 
-        if(out >= 0) source = s->interfaces[out].address;
+        if(out >= 0) source = net_source(s, out, destination);
     }
 
     net_put16(d, source_port);

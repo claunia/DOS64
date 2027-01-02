@@ -263,6 +263,14 @@ net_dns_state net_dns_lookup(net_stack *s, net_dns *d, const char *name, const u
         return d->state  = DNS_DONE;
     }
 
+    // "localhost" is this computer, and no server is asked for it (RFC 6761, 6.3).
+    if(!base_strcasecmp(name, "localhost"))
+    {
+        d->addresses[0]  = NET_IPV4_LOOPBACK;
+        d->address_count = 1;
+        return d->state  = DNS_DONE;
+    }
+
     net_dns_cached *cached = cache_find(s, d, name);
 
     if(cached)

@@ -904,7 +904,6 @@ Manual:: In `\DEV\DOCS\SDL2_NET`, and the comments in the header.
 On DOS64:: TCP and UDP over DOS64's sockets, on a computer whose network card has its driver loaded. It differs from
 SDL_net on other systems:
 +
-* There is no loopback: a program reaches other computers, not itself at `127.0.0.1`.
 * `SDLNet_ResolveIP` gives an address in dotted form, not a name.
 * A server listens on every network card. `SDLNet_TCP_OpenServer` refuses an address, unless it is that of the only
   card that has one.
@@ -933,7 +932,6 @@ On DOS64:: TCP and UDP over DOS64's sockets, on a computer whose network card ha
 SDL_net on other systems:
 +
 * Addresses are IPv4 only, and `NET_GetAddressBytes` gives an address's four bytes.
-* There is no loopback: a program reaches other computers, not itself at `127.0.0.1`.
 * `NET_ResolveHostname` returns once the name is looked up, and the program's other threads do not run meanwhile. They
   do while it waits.
 * A server or a datagram socket listens on every network card. Giving an address is refused, unless it is that of the

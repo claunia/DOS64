@@ -12,7 +12,7 @@ What DOS64 does otherwise:
 - IPv4 only. An address's bytes are its four, not a sockaddr.
 - A server or a datagram socket given an address is refused unless that is the only network card's: DOS64 binds a port
   on every one of them.
-- UDP sockets join no multicast group, and there is no loopback.
+- UDP sockets join no multicast group.
 
 The examples are installed in bin.
 
@@ -206,7 +206,7 @@ index a4f90fa..06f619f 100644
 +{
 +}
 +
-+// The network cards that have an address: DOS64 has no loopback.
++// The network cards that have an address, without the loopback.
 +static void RefreshInterfaces(void)
 +{
 +    NetworkInterface *new_interfaces = NULL;

@@ -18,16 +18,17 @@
  */
 /**
  * @file nettest.c
- * @brief Checks the network system calls: NETTEST HTTP host, DNS server name, ECHO port, PORT, PACKET
- * address.
+ * @brief Checks the network system calls: NETTEST HTTP host, DNS server name, ECHO port, PORT, LOOPBACK address,
+ * PACKET address.
  *
  * HTTP connects to the host's port 80, sends a GET for / and shows the status line and the bytes that came. DNS
  * sends an A query for the name to the server over a UDP socket and shows the addresses in the answer. ECHO listens
  * on the port and sends back what each connection sends until it ends, for three connections, polling with a
  * timeout between them. PORT binds two stream sockets to port 0 and listens on each, and each must have a port of its
- * own. PACKET opens a packet channel on the first card and asks with ARP, as 10.0.2.16, for the
- * address's card: the host's through the wire, or DOS64's own, whose stack answers inside the computer. Each says
- * "NETTEST: passed" or why it failed.
+ * own. LOOPBACK talks to itself at the address, one of this computer's or localhost: a stream and datagrams each way,
+ * and a connection to a port nobody listens on, which is refused. PACKET opens a packet channel on the first card and
+ * asks with ARP, as 10.0.2.16, for the address's card: the host's through the wire, or DOS64's own, whose stack answers
+ * inside the computer. Each says "NETTEST: passed" or why it failed.
  */
 
 #include <dos64.h>
@@ -233,6 +234,83 @@ static int any_port(void)
     return 0;
 }
 
+static int loopback(const char *name)
+{
+    uint32_t address;
+
+    if(!address_of(name, &address)) return 1;
+
+    static uint8_t sent[100000], got[100000];
+
+    for(size_t i = 0; i < sizeof(sent); i++) sent[i] = (uint8_t)(i * 31 >> 3);
+
+    int64_t listener = dos64_socket(DOS64_SOCKET_STREAM), client = dos64_socket(DOS64_SOCKET_STREAM), r;
+
+    if(listener < 0 || client < 0) return fail("socket", listener < 0 ? listener : client);
+
+    if((r = dos64_bind(listener, 7100)) < 0) return fail("bind", r);
+
+    if((r = dos64_listen(listener, 2)) < 0) return fail("listen", r);
+
+    dos64_set_socket_option(client, DOS64_SOCKET_TIMEOUT, 10000);
+
+    if((r = dos64_connect(client, address, 7100)) < 0) return fail("connect", r);
+
+    dos64_net_peer peer;
+    int64_t        server = dos64_accept(listener, &peer);
+
+    if(server < 0) return fail("accept", server);
+
+    dos64_set_socket_option(server, DOS64_SOCKET_TIMEOUT, 10000);
+
+    if((r = dos64_send(client, sent, sizeof(sent))) != (int64_t)sizeof(sent)) return fail("send", r);
+
+    size_t total = 0;
+
+    while(total < sizeof(got) && (r = dos64_receive(server, got + total, sizeof(got) - total)) > 0) total += (size_t)r;
+
+    if(total != sizeof(sent) || memcmp(sent, got, total)) return fail("receiving the stream", r);
+
+    printf("NETTEST: %u bytes by TCP from %u.%u.%u.%u\n", (unsigned)total, peer.address >> 24, peer.address >> 16 & 255,
+           peer.address >> 8 & 255, peer.address & 255);
+    dos64_close_socket(server);
+    dos64_close_socket(client);
+    dos64_close_socket(listener);
+
+    // Nobody listens on this one.
+    if((client = dos64_socket(DOS64_SOCKET_STREAM)) < 0) return fail("socket", client);
+
+    dos64_set_socket_option(client, DOS64_SOCKET_TIMEOUT, 10000);
+
+    if((r = dos64_connect(client, address, 7101)) != -DOS64_E_CONNECTION_REFUSED) return fail("being refused", r);
+
+    dos64_close_socket(client);
+
+    int64_t one = dos64_socket(DOS64_SOCKET_DATAGRAM), other = dos64_socket(DOS64_SOCKET_DATAGRAM);
+
+    if(one < 0 || other < 0) return fail("socket", one < 0 ? one : other);
+
+    if((r = dos64_bind(other, 7102)) < 0) return fail("bind", r);
+
+    dos64_set_socket_option(one, DOS64_SOCKET_TIMEOUT, 5000);
+    dos64_set_socket_option(other, DOS64_SOCKET_TIMEOUT, 5000);
+
+    // Larger than any card's MTU.
+    if((r = dos64_send_to(one, sent, 40000, address, 7102)) != 40000) return fail("send_to", r);
+
+    if((r = dos64_receive_from(other, got, sizeof(got), &peer)) != 40000 || memcmp(sent, got, 40000))
+        return fail("receive_from", r);
+
+    if((r = dos64_send_to(other, "back", 4, peer.address, peer.port)) != 4) return fail("answering", r);
+
+    if((r = dos64_receive_from(one, got, sizeof(got), &peer)) != 4 || memcmp(got, "back", 4) || peer.port != 7102)
+        return fail("the answer", r);
+
+    puts("NETTEST: 40000 bytes by UDP and an answer");
+    puts("NETTEST: passed");
+    return 0;
+}
+
 static int packet(const char *name)
 {
     uint32_t address;
@@ -309,9 +387,11 @@ int main(int argc, char **argv)
 
     if(argc == 2 && !strcmp(argv[1], "PORT")) return any_port();
 
+    if(argc == 3 && !strcmp(argv[1], "LOOPBACK")) return loopback(argv[2]);
+
     if(argc == 3 && !strcmp(argv[1], "PACKET")) return packet(argv[2]);
 
     puts("Usage: NETTEST HTTP host | NETTEST DNS server name | NETTEST ECHO port | NETTEST PORT | "
-         "NETTEST PACKET address");
+         "NETTEST LOOPBACK address | NETTEST PACKET address");
     return 1;
 }

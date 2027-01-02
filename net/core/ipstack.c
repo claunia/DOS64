@@ -52,6 +52,7 @@ static net_dhcp  dhcp[NET_MAX_INTERFACES];  ///< By the stack's slot.
 static net_dns   dns;
 static bool      started;
 static bool      tick_queued;
+static bool      loop_queued;
 static uint64_t  last_tick;
 
 /** The echo request a program waits for, and what came back. */
@@ -85,6 +86,21 @@ static void release_memory(void *context, void *block)
 {
     (void)context;
     kfree(block);
+}
+
+static void run_loopback(void *argument)
+{
+    (void)argument;
+    loop_queued = false;
+    net_loopback_run(&stack);
+}
+
+/** Delivers what waits on the loopback interface from deferred work, which every system call and wait runs. */
+static void looped(void *context)
+{
+    (void)context;
+
+    if(!loop_queued) loop_queued = work_defer(run_loopback, NULL);
 }
 
 static void receive(int index, const uint8_t *frame, size_t length) { net_input(&stack, index, frame, length); }
@@ -134,6 +150,9 @@ static void run_tick(void *argument)
     }
 
     net_dns_tick(&stack, &dns);
+
+    // Should the queue of deferred work have had no room for it.
+    if(stack.loop_first) looped(NULL);
 }
 
 static void on_tick(uint64_t ticks)
@@ -148,7 +167,7 @@ void ipstack_start(void)
 {
     if(started) return;
 
-    net_platform platform = {transmit, milliseconds, NULL, allocate, release_memory};
+    net_platform platform = {transmit, milliseconds, NULL, allocate, release_memory, looped};
 
     net_init(&stack, &platform);
     net_icmp_init(&stack, icmp_event, NULL);

@@ -184,7 +184,8 @@ int64_t dos64_net_resolve(const char *name, uint32_t *addresses,
 
 Description::
 The `dos64_net_resolve` function gives the IPv4 addresses of the host `name`, from DNS, or of a dotted address, at most
-`count` of them, in `addresses`. Addresses are 32-bit numbers in the host's order: 10.0.2.15 is 0x0A00020F.
+`count` of them, in `addresses`. Addresses are 32-bit numbers in the host's order: 10.0.2.15 is 0x0A00020F. The name
+`localhost` is `127.0.0.1`, without asking a server.
 
 Returns::
 How many addresses it wrote.
@@ -432,6 +433,9 @@ Description::
 The `dos64_socket` function makes a socket: `DOS64_SOCKET_STREAM` for TCP, or `DOS64_SOCKET_DATAGRAM` for UDP.
 `dos64_shutdown` says a stream sends no more, so that its peer reads its end; `dos64_close_socket` closes a socket, a
 stream's queued data still going out before its connection ends. A program's sockets close when it ends.
++
+A computer reaches itself at `127.0.0.1`, and every other address of 127.0.0.0/8, and at its network cards' addresses.
+What goes there never reaches a card, and works with none.
 
 Returns::
 `dos64_socket`: the socket; the others 0.

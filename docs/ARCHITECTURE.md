@@ -16275,3 +16275,16 @@ it closed a connection first.
 - **An address is IPv4's four bytes,** there being no `sockaddr` and no IPv6.
 - **A server's or a datagram socket's address is not widened,** as in D579.
 - **The six examples are its programs** (D566), which upstream's build installs when asked, here into `bin`.
+
+### D582: The loopback interface is a slot of the stack's that no card has
+
+127.0.0.0/8, and the addresses of the computer's cards, are routed to `NET_LOOPBACK`, an interface the stack makes for
+itself, so that a program reaches a server on the same computer, with a card or without one.
+
+- **Delivery waits for deferred work,** which every system call and wait runs: TCP is not reentrant, so that what a
+  packet makes the stack send is never taken in while it is being handled. At most 1 MiB waits.
+- **Datagrams go whole,** of any size: nothing there has an MTU. TCP keeps Ethernet's segments.
+- **A packet to a card's own address comes from that address,** so that its answer matches what was asked.
+- **Cards take nothing of 127.0.0.0/8** (RFC 1122, 3.2.1.3), not even one that has no address yet.
+- **Not a network interface to programs:** `dos64_net_interface_info()`, IPCONFIG and DHCP do not list it.
+- **`localhost` is answered by the resolver** (RFC 6761).

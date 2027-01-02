@@ -60,6 +60,14 @@ void net_init(net_stack *s, const net_platform *platform)
     s->next_id  = (uint16_t)now(s);
 
     for(int h = 0; h < NET_ARP_HELD; h++) s->arp_held[h].entry = -1;
+
+    net_interface *loopback = &s->interfaces[NET_LOOPBACK];
+
+    loopback->used    = true;
+    loopback->index   = -1;
+    loopback->mtu     = 1500;  // TCP's segments are as on Ethernet; datagrams are never cut to it.
+    loopback->address = NET_IPV4_LOOPBACK;
+    loopback->netmask = 0xFF000000;
 }
 
 int net_interface_slot(const net_stack *s, int index)
@@ -336,8 +344,28 @@ void net_interface_set_ipv4(net_stack *s, int slot, uint32_t address, uint32_t n
     if(address) arp_send(s, slot, NET_ARP_REQUEST, NULL, address);
 }
 
+/** Whether @p address is this computer: 127.0.0.0/8, or a card's. */
+static bool is_local(const net_stack *s, uint32_t address)
+{
+    if(address >> 24 == 127) return true;
+
+    for(int slot = 0; slot < NET_MAX_INTERFACES; slot++)
+        if(s->interfaces[slot].used && address && s->interfaces[slot].address == address) return true;
+
+    return false;
+}
+
+uint32_t net_source(const net_stack *s, int slot, uint32_t destination)
+{ return slot == NET_LOOPBACK ? destination : s->interfaces[slot].address; }
+
 int net_route(const net_stack *s, uint32_t destination, uint32_t *next_hop)
 {
+    if(is_local(s, destination))
+    {
+        *next_hop = destination;
+        return NET_LOOPBACK;
+    }
+
     // On a link first, then through the first router.
     for(int slot = 0; slot < NET_MAX_INTERFACES; slot++)
     {
@@ -371,6 +399,56 @@ static bool is_broadcast(const net_interface *i, uint32_t destination)
            (i->address && i->netmask != 0xFFFFFFFF && destination == (i->address | ~i->netmask));
 }
 
+/** Writes an IPv4 header without options. */
+static void ipv4_header(uint8_t *header, size_t length, uint16_t id, uint16_t fragment, uint8_t protocol, uint8_t ttl,
+                        uint32_t source, uint32_t destination)
+{
+    header[0] = 0x45;
+    header[1] = 0;
+    net_put16(header + 2, (uint16_t)(NET_IPV4_HEADER + length));
+    net_put16(header + 4, id);
+    net_put16(header + 6, fragment);
+    header[8] = ttl ? ttl : 64;
+    header[9] = protocol;
+    net_put16(header + 10, 0);
+    net_put32(header + 12, source);
+    net_put32(header + 16, destination);
+    net_put16(header + 10, net_checksum(header, NET_IPV4_HEADER));
+}
+
+/** Puts a packet on the loopback interface's queue, whole, whatever its size. */
+static net_result loop_output(net_stack *s, uint32_t source, uint32_t destination, uint8_t protocol, uint8_t ttl,
+                              const void *payload, size_t length)
+{
+    size_t total = NET_IPV4_HEADER + length;
+
+    if(!s->platform.allocate || s->loop_bytes + total > NET_LOOPBACK_QUEUE) return NET_DROPPED;
+
+    net_looped *p = s->platform.allocate(s->platform.context, sizeof(*p) + total);
+
+    if(!p) return NET_DROPPED;
+
+    p->next   = NULL;
+    p->length = (uint16_t)total;
+    ipv4_header(p->data, length, s->next_id++, 0x4000, protocol, ttl, source, destination);
+    base_memcpy(p->data + NET_IPV4_HEADER, payload, length);
+    s->interfaces[NET_LOOPBACK].counters.ipv4_out++;
+    s->loop_bytes += total;
+
+    bool first = !s->loop_first;
+
+    if(first)
+        s->loop_first = p;
+    else
+        s->loop_last->next = p;
+
+    s->loop_last = p;
+
+    if(first && s->platform.looped) s->platform.looped(s->platform.context);
+
+    return NET_OK;
+}
+
 net_result net_ipv4_send(net_stack *s, int slot, uint32_t source, uint32_t destination, uint8_t protocol, uint8_t ttl,
                          const void *payload, size_t length)
 {
@@ -386,7 +464,7 @@ net_result net_ipv4_send(net_stack *s, int slot, uint32_t source, uint32_t desti
     {
         if((slot = net_route(s, destination, &next_hop)) < 0) return NET_NO_ROUTE;
     }
-    else if(slot >= NET_MAX_INTERFACES || !s->interfaces[slot].used)
+    else if(slot > NET_LOOPBACK || !s->interfaces[slot].used)
         return NET_INVALID;
     else if(destination != NET_IPV4_BROADCAST)
     {
@@ -398,6 +476,10 @@ net_result net_ipv4_send(net_stack *s, int slot, uint32_t source, uint32_t desti
     net_interface *i = &s->interfaces[slot];
 
     if(length + NET_IPV4_HEADER > NET_IPV4_MAX || i->mtu < NET_IPV4_HEADER + NET_FRAGMENT_BLOCK) return NET_TOO_BIG;
+
+    if(slot == NET_LOOPBACK)
+        return loop_output(s, source ? source : net_source(s, slot, destination), destination, protocol, ttl, payload,
+                           length);
 
     // What fits the MTU goes whole, and says not to fragment it, as TCP's segments count on. What does not goes in
     // fragments of the MTU, of whole blocks of 8 bytes but the last (RFC 791). Those that wait for ARP are held as any
@@ -417,17 +499,8 @@ net_result net_ipv4_send(net_stack *s, int slot, uint32_t source, uint32_t desti
         uint8_t *header = frame + NET_ETHER_HEADER;
 
         ether_header(frame, broadcast_mac, i->mac, NET_TYPE_IPV4);
-        header[0] = 0x45;
-        header[1] = 0;
-        net_put16(header + 2, (uint16_t)(NET_IPV4_HEADER + size));
-        net_put16(header + 4, id);
-        net_put16(header + 6, whole ? 0x4000 : (uint16_t)((more ? 0x2000 : 0) | at / NET_FRAGMENT_BLOCK));
-        header[8] = ttl ? ttl : 64;
-        header[9] = protocol;
-        net_put16(header + 10, 0);
-        net_put32(header + 12, source ? source : i->address);
-        net_put32(header + 16, destination);
-        net_put16(header + 10, net_checksum(header, NET_IPV4_HEADER));
+        ipv4_header(header, size, id, whole ? 0x4000 : (uint16_t)((more ? 0x2000 : 0) | at / NET_FRAGMENT_BLOCK),
+                    protocol, ttl, source ? source : i->address, destination);
         base_memcpy(header + NET_IPV4_HEADER, (const uint8_t *)payload + at, size);
 
         size_t total = NET_ETHER_HEADER + NET_IPV4_HEADER + size;
@@ -601,8 +674,15 @@ static void ipv4_input(net_stack *s, int slot, const uint8_t *header, size_t len
 
     uint32_t destination = net_get32(header + 16);
 
+    // No card takes or sends what is of 127.0.0.0/8 (RFC 1122, 3.2.1.3).
+    if(slot != NET_LOOPBACK && (destination >> 24 == 127 || net_get32(header + 12) >> 24 == 127))
+    {
+        i->counters.ipv4_bad++;
+        return;
+    }
+
     // An interface without an address takes what comes, as DHCP's offers do.
-    if(i->address && destination != i->address && !is_broadcast(i, destination))
+    if(slot != NET_LOOPBACK && i->address && destination != i->address && !is_broadcast(i, destination))
     {
         i->counters.ipv4_not_ours++;
         return;
@@ -646,6 +726,27 @@ static void ipv4_input(net_stack *s, int slot, const uint8_t *header, size_t len
             s->protocols[p].handler(s, s->protocols[p].context, &packet);
             return;
         }
+}
+
+void net_loopback_run(net_stack *s)
+{
+    net_looped *p = s->loop_first;
+
+    // What waits now: what these make the stack send goes in a queue of its own, for the next call.
+    s->loop_first = NULL;
+    s->loop_last  = NULL;
+
+    while(p)
+    {
+        net_looped *next = p->next;
+
+        s->loop_bytes -= p->length;
+        ipv4_input(s, NET_LOOPBACK, p->data, p->length);
+
+        if(s->platform.release) s->platform.release(s->platform.context, p);
+
+        p = next;
+    }
 }
 
 void net_input(net_stack *s, int index, const uint8_t *frame, size_t length)

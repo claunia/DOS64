@@ -50,6 +50,8 @@ lost when the keyboard buffer fills.
 9. `C:\TESTS\NETTEST PACKET 10.0.2.2` shows a channel address that differs from the card's in its fourth byte, and
    QEMU's answer, `52:55:0A:00:02:02`; `C:\TESTS\NETTEST PACKET 10.0.2.15` gets DOS64's own card's address from its
    stack. On E1000 and RTL8139 the log says `promiscuous on`, then `off`, and PING still works afterwards.
+   `C:\TESTS\NETTEST LOOPBACK` with `127.0.0.1`, `localhost` and `10.0.2.15` says `NETTEST: passed`: DOS64 talks to
+   itself over TCP and UDP. With no card's driver loaded, the first two and `PING 127.0.0.1` work too.
 10. `C:\TESTS\PKTTEST` runs in the VDM: it finds the packet driver on INT 60h, shows its card address, and the
     answers of `52:55:0A:00:02:02` and of DOS64's card, then `PKTTEST: passed`.
     `C:\TESTS\NE2KTEST` does the same on the VDM's NE2000 card, which `NE2KTEST.VDM` turns on: `NE2KTEST: passed`.

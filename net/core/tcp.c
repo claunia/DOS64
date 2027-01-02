@@ -533,7 +533,7 @@ static int connect_from(net_stack *s, uint32_t address, uint16_t port, uint16_t 
         if(!port_used(s, candidate)) local_port = candidate;
     }
 
-    c->local       = s->interfaces[slot].address;
+    c->local       = net_source(s, slot, address);
     c->local_port  = local_port;
     c->remote      = address;
     c->remote_port = port;

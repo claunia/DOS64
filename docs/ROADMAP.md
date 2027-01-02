@@ -706,6 +706,10 @@ sample that links into a working program.
       kernel's buffer, PING's switch and its help (D353)
 - [x] TCP's sender reads the peer's SACK blocks, and sends again only what they leave out (RFC 6675), with NewReno's
       partial acknowledgements (RFC 6582) for a peer without them (D354)
+- [x] IPv4 loopback: 127.0.0.0/8 and the cards' own addresses reach the computer itself, with no card needed, and
+      `localhost` names it (D582)
+- [ ] IPv4 multicast: sockets join and leave groups (IGMPv2), send to them with a time to live of their own, and
+      receive what is sent to them, this computer's own too when asked
 
 **Exit criteria:** in LEMU with user networking and a host Samba share, `NET USE X: \\HOST\SHARE` maps the share, and
 `COPY` and `DIR` work on it with long names.
