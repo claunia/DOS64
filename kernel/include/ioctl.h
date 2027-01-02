@@ -187,10 +187,14 @@ extern "C"
 #define DOS64_IOCTL_FLOPPY_FORMAT_RAW 0x0774  ///< (const dos64_raw_format *): formats a track as it says.
 
 /// Data rates of the raw floppy IOCTLs.
-#define DOS64_FLOPPY_RATE_500K 0  ///< High density: 1.2M and 1.44M disks.
-#define DOS64_FLOPPY_RATE_300K 1  ///< Double density in a 5.25" high density drive.
-#define DOS64_FLOPPY_RATE_250K 2  ///< Double density.
-#define DOS64_FLOPPY_RATE_1M   3  ///< Extra-high density: 2.88M disks.
+#define DOS64_FLOPPY_RATE_500K     0  ///< High density: 1.2M and 1.44M disks.
+#define DOS64_FLOPPY_RATE_300K     1  ///< Double density in a 5.25" high density drive.
+#define DOS64_FLOPPY_RATE_250K     2  ///< Double density.
+#define DOS64_FLOPPY_RATE_1M       3  ///< Extra-high density: 2.88M disks.
+/// Extra-high density's rate with high density's short gap after the ID fields, 22 bytes and not 41: XDF's 3.68M disks.
+#define DOS64_FLOPPY_RATE_1M_SHORT 4
+
+#define DOS64_RAW_FORMAT_SECTORS 128  ///< Most sectors DOS64_IOCTL_FLOPPY_FORMAT_RAW formats a track with.
 
     /** A sector by its ID field: cylinder, head, number and size code. */
     typedef struct
@@ -210,7 +214,7 @@ extern "C"
         uint8_t        cylinder;
         uint8_t        head;
         uint8_t        size_code;  ///< Of the data fields written, whatever the IDs say.
-        uint8_t        sectors;    ///< Up to 64.
+        uint8_t        sectors;    ///< Up to DOS64_RAW_FORMAT_SECTORS.
         uint8_t        gap;        ///< GAP3.
         uint8_t        fill;       ///< What the sectors hold.
         uint8_t        rate;       ///< DOS64_FLOPPY_RATE_*.

@@ -306,14 +306,14 @@ static int64_t raw_sector(block_device *device, int index, void *argument, bool 
 static int64_t raw_format(block_device *device, int index, void *argument)
 {
     dos64_raw_format user;
-    uint8_t          ids[64 * 4];
+    uint8_t          ids[DOS64_RAW_FORMAT_SECTORS * 4];
     int64_t          status = user_read(&user, argument, sizeof(user));
 
     if(status < 0) return status;
 
     if(index >= 0 && !vfs_locked_by(index, process_current()->id)) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
 
-    if(!user.sectors || user.sectors > 64) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+    if(!user.sectors || user.sectors > DOS64_RAW_FORMAT_SECTORS) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
 
     if((status = user_read(ids, user.ids, user.sectors * 4u)) < 0) return status;
 

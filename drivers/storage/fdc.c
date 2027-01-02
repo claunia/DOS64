@@ -246,14 +246,18 @@ static void set_rate(uint8_t wanted)
 {
     if(rate == wanted) return;
 
-    outb(FDC_CCR, wanted);
+    outb(FDC_CCR, wanted == FLOPPY_RATE_1M_SHORT ? FLOPPY_RATE_1M : wanted);
     rate = wanted;
     specify();
 
-    // 2.88M disks are recorded perpendicularly; the 82077AA switches by command, at 1 Mbit/s only.
+    // 2.88M disks are recorded perpendicularly; the 82077AA switches by command, at 1 Mbit/s only: the write gate
+    // early for the head's erase gap, and a GAP2 of 41 bytes, or of 22 for XDF's 3.68M disks, whose tracks only fit
+    // with the short one (D596).
     if(version == 0x90)
     {
-        uint8_t command[2] = {CMD_PERPENDICULAR, wanted == FLOPPY_RATE_1M ? 0x03 : 0x00};
+        uint8_t command[2] = {CMD_PERPENDICULAR, wanted == FLOPPY_RATE_1M         ? 0x03
+                                                 : wanted == FLOPPY_RATE_1M_SHORT ? 0x01
+                                                                                  : 0x00};
 
         send(command, sizeof(command));
     }
@@ -561,14 +565,20 @@ static const xdf_format *detect_xdf(fdc_drive *d)
     if(!xdf_on || (d->type != FLOPPY_DRIVE_1200K && d->type != FLOPPY_DRIVE_1440K && d->type != FLOPPY_DRIVE_2880K))
         return NULL;
 
-    if(raw_command(d, false, 0, 0, 0x81, 2, FLOPPY_RATE_500K, 1) != BLOCK_OK) return NULL;
+    // High density first, then extra-high density in the drives that take it.
+    for(int pass = 0; pass < (d->type == FLOPPY_DRIVE_2880K ? 2 : 1); pass++)
+    {
+        uint8_t at = pass ? FLOPPY_RATE_1M_SHORT : FLOPPY_RATE_500K;
 
-    const xdf_format *f = xdf_format_of(buffer);
+        if(raw_command(d, false, 0, 0, 0x81, 2, at, 1) != BLOCK_OK) continue;
 
-    // 5.25" XDF in 5.25" drives, 3.5" XDF in 3.5" ones.
-    if(!f || (f->sectors == 19) != (d->type == FLOPPY_DRIVE_1200K)) return NULL;
+        const xdf_format *f = xdf_format_of(buffer);
 
-    return f;
+        // 5.25" XDF in 5.25" drives, 3.5" XDF in 3.5" ones, each at its own rate.
+        if(f && f->rate == at && (f->sectors == 19) == (d->type == FLOPPY_DRIVE_1200K)) return f;
+    }
+
+    return NULL;
 }
 
 /** Finds the media's format, or leaves it unknown. */
@@ -582,7 +592,7 @@ static void detect(fdc_drive *d)
     d->mode.format = NULL;
     xdf_cached     = -1;
 
-    // An XDF disk is read through XDF's view, at the high density rate of the drive's own format.
+    // An XDF disk is read through XDF's view, at its format's rate.
     if((d->xdf = detect_xdf(d)) != NULL)
     {
         floppy_mode_for(d->type, list[0], &d->mode);
@@ -686,8 +696,8 @@ static block_status xdf_load(fdc_drive *d, uint8_t cylinder)
 
     for(uint8_t head = 0; head < XDF_HEADS; head++)
     {
-        xdf_sector sectors[24];
-        size_t     count = xdf_track_sectors(f, cylinder, head, sectors, 24);
+        xdf_sector sectors[XDF_MAX_TRACK];
+        size_t     count = xdf_track_sectors(f, cylinder, head, sectors, XDF_MAX_TRACK);
 
         for(size_t i = 0; i < count; i++)
         {
@@ -695,7 +705,7 @@ static block_status xdf_load(fdc_drive *d, uint8_t cylinder)
             if(sectors[i].id < 0x81) continue;
 
             block_status status =
-                raw_command(d, false, cylinder, head, sectors[i].id, sectors[i].size_code, FLOPPY_RATE_500K, TRIES);
+                raw_command(d, false, cylinder, head, sectors[i].id, sectors[i].size_code, f->rate, TRIES);
 
             if(status != BLOCK_OK) return status;
 
@@ -729,7 +739,7 @@ static block_status xdf_store(fdc_drive *d, uint8_t cylinder, uint8_t head, uint
             base_memcpy(buffer + p.offset, xdf_cache + position * 512, 512);
     }
 
-    return raw_command(d, true, cylinder, head, id, size_code, FLOPPY_RATE_500K, TRIES);
+    return raw_command(d, true, cylinder, head, id, size_code, f->rate, TRIES);
 }
 
 /**
@@ -743,7 +753,7 @@ static block_status xdf_submit(fdc_drive *d, const block_request *request)
     bool              write = request->operation == BLOCK_WRITE;
     uint8_t          *data  = request->buffer;
 
-    if(!xdf_cache && !(xdf_cache = kmalloc(2 * 23 * 512))) return BLOCK_ERROR;
+    if(!xdf_cache && !(xdf_cache = kmalloc(2 * XDF_MAX_SECTORS * 512))) return BLOCK_ERROR;
 
     for(uint32_t done = 0; done < request->count;)
     {
@@ -764,7 +774,7 @@ static block_status xdf_submit(fdc_drive *d, const block_request *request)
         }
 
         // The logical sectors written, then each sector that holds one of them, once.
-        xdf_place touched[2 * 23];
+        xdf_place touched[2 * XDF_MAX_SECTORS];
         size_t    sectors = 0;
 
         for(uint32_t i = 0; i < count; i++)
@@ -994,7 +1004,7 @@ static block_status raw_sector(block_device *device, const block_raw_sector *req
     fdc_drive *d     = device->driver;
     uint32_t   bytes = 128u << request->size_code;
 
-    if(request->size_code > 7 || request->rate > FLOPPY_RATE_1M) return BLOCK_UNSUPPORTED;
+    if(request->size_code > 7 || request->rate > FLOPPY_RATE_1M_SHORT) return BLOCK_UNSUPPORTED;
     if(busy) return BLOCK_TIMEOUT;
 
     block_status status = raw_begin(d, write, request->rate);
@@ -1023,7 +1033,8 @@ static block_status raw_format(block_device *device, const block_raw_format *req
 {
     fdc_drive *d = device->driver;
 
-    if(!request->sectors || request->sectors > 64 || request->size_code > 7 || request->rate > FLOPPY_RATE_1M)
+    if(!request->sectors || request->sectors > BLOCK_RAW_IDS || request->size_code > 7 ||
+       request->rate > FLOPPY_RATE_1M_SHORT)
         return BLOCK_UNSUPPORTED;
     if(busy) return BLOCK_TIMEOUT;
 

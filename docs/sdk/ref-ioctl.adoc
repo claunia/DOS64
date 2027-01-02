@@ -967,7 +967,8 @@ Only the floppy controller's drives take them: a USB floppy drive addresses bloc
 |`rate`
 |The data rate: `DOS64_FLOPPY_RATE_500K` for high density, 1.2 MB and 1.44 MB disks; `DOS64_FLOPPY_RATE_300K` for
 double density in a 5.25" high density drive; `DOS64_FLOPPY_RATE_250K` for double density; `DOS64_FLOPPY_RATE_1M` for
-2.88 MB disks.
+2.88 MB disks; `DOS64_FLOPPY_RATE_1M_SHORT` for disks recorded at that rate with the 22-byte gap of high density
+between a sector's ID field and its data, not the 41 bytes of 2.88 MB disks, as XDF's 3.68 MB disks are.
 
 |`buffer`
 |The sector's data, 128 shifted left by `size_code` bytes.
@@ -1023,7 +1024,7 @@ The `dos64_raw_format` at `track` has these fields:
 |The size of the data fields written, whatever the IDs say: 128 bytes shifted left by it.
 
 |`sectors`
-|The sectors of the track, 1 to 64.
+|The sectors of the track, 1 to `DOS64_RAW_FORMAT_SECTORS`, 128.
 
 |`gap`
 |The gap between sectors, GAP3.
@@ -1046,7 +1047,7 @@ Returns::
 0.
 
 Errors::
-`DOS64_E_INVALID_DRIVE`; `DOS64_E_INVALID_PARAMETER` for 0 sectors or more than 64; `DOS64_E_ACCESS_DENIED` for a
+`DOS64_E_INVALID_DRIVE`; `DOS64_E_INVALID_PARAMETER` for 0 sectors or more than 128; `DOS64_E_ACCESS_DENIED` for a
 volume the caller has not locked; `DOS64_E_NOT_SUPPORTED` for a drive that is not the floppy controller's; and the
 drive's errors.
 

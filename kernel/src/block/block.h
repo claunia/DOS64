@@ -121,6 +121,8 @@ typedef struct
     void   *buffer;  ///< 128 << size_code bytes; any kernel address.
 } block_raw_sector;
 
+#define BLOCK_RAW_IDS DOS64_RAW_FORMAT_SECTORS  ///< Most sectors of a track formatted with any IDs.
+
 /** A floppy track formatted with any IDs: DOS64_IOCTL_FLOPPY_FORMAT_RAW. */
 typedef struct
 {
