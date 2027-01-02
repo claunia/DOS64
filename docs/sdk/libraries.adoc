@@ -776,3 +776,7 @@ driver draws.
 The audio driver is `dos64`, which plays and records on the sound cards whose drivers are loaded, 8-bit unsigned or
 16-bit, mono or stereo; audio streams convert other formats. Audio is moved on a cooperative thread, as every thread is:
 a program that works long without waiting, looking for events or updating its window breaks the sound.
++
+Joysticks, gamepads and Xbox controllers are the ones DOS64 knows, plugged in and out while the program runs. Xbox
+controllers are gamepads at once; any other is one once SDL has a mapping for it, such as one added with
+`SDL_AddGamepadMapping`. There is no rumble, no lights, no sensors and no haptics.

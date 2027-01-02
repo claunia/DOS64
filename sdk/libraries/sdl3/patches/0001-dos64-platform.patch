@@ -32,7 +32,15 @@
  #cmakedefine SDL_AUDIO_DRIVER_EMSCRIPTEN 1
  #cmakedefine SDL_AUDIO_DRIVER_HAIKU 1
  #cmakedefine SDL_AUDIO_DRIVER_JACK 1
-@@ -372,6 +373,7 @@
+@@ -306,6 +307,7 @@
+ #cmakedefine SDL_JOYSTICK_ANDROID 1
+ #cmakedefine SDL_JOYSTICK_DINPUT 1
+ #cmakedefine SDL_JOYSTICK_DUMMY 1
++#cmakedefine SDL_JOYSTICK_DOS64 1
+ #cmakedefine SDL_JOYSTICK_EMSCRIPTEN 1
+ #cmakedefine SDL_JOYSTICK_GAMEINPUT 1
+ #cmakedefine SDL_JOYSTICK_HAIKU 1
+@@ -372,6 +374,7 @@
  #cmakedefine SDL_THREAD_PSP 1
  #cmakedefine SDL_THREAD_PS2 1
  #cmakedefine SDL_THREAD_N3DS 1
@@ -40,7 +48,7 @@
  
  #cmakedefine SDL_THREAD_PRIVATE 1
  
-@@ -383,6 +385,7 @@
+@@ -383,6 +386,7 @@
  #cmakedefine SDL_TIME_PS2 1
  #cmakedefine SDL_TIME_N3DS 1
  #cmakedefine SDL_TIME_NGAGE 1
@@ -48,7 +56,7 @@
  
  #cmakedefine SDL_TIME_PRIVATE 1
  
-@@ -394,6 +397,7 @@
+@@ -394,6 +398,7 @@
  #cmakedefine SDL_TIMER_PSP 1
  #cmakedefine SDL_TIMER_PS2 1
  #cmakedefine SDL_TIMER_N3DS 1
@@ -56,7 +64,7 @@
  
  #cmakedefine SDL_TIMER_PRIVATE 1
  
-@@ -401,6 +405,7 @@
+@@ -401,6 +406,7 @@
  #cmakedefine SDL_VIDEO_DRIVER_ANDROID 1
  #cmakedefine SDL_VIDEO_DRIVER_COCOA 1
  #cmakedefine SDL_VIDEO_DRIVER_DUMMY 1
@@ -64,7 +72,7 @@
  #cmakedefine SDL_VIDEO_DRIVER_EMSCRIPTEN 1
  #cmakedefine SDL_VIDEO_DRIVER_HAIKU 1
  #cmakedefine SDL_VIDEO_DRIVER_KMSDRM 1
-@@ -505,6 +510,7 @@
+@@ -505,6 +511,7 @@
  #cmakedefine SDL_POWER_VITA 1
  #cmakedefine SDL_POWER_PSP 1
  #cmakedefine SDL_POWER_N3DS 1
@@ -72,7 +80,7 @@
  
  #cmakedefine SDL_POWER_PRIVATE 1
  
-@@ -521,6 +527,7 @@
+@@ -521,6 +528,7 @@
  #cmakedefine SDL_FILESYSTEM_PSP 1
  #cmakedefine SDL_FILESYSTEM_PS2 1
  #cmakedefine SDL_FILESYSTEM_N3DS 1
@@ -80,7 +88,7 @@
  
  #cmakedefine SDL_FILESYSTEM_PRIVATE 1
  
-@@ -533,6 +540,7 @@
+@@ -533,6 +541,7 @@
  #cmakedefine SDL_FSOPS_POSIX 1
  #cmakedefine SDL_FSOPS_WINDOWS 1
  #cmakedefine SDL_FSOPS_DUMMY 1
@@ -282,6 +290,18 @@
  #define SKIP_STDIO_DIR_TEST 1
  #endif
  
+--- a/src/joystick/SDL_joystick.c
++++ b/src/joystick/SDL_joystick.c
+@@ -106,6 +106,9 @@
+ #ifdef SDL_JOYSTICK_N3DS
+     &SDL_N3DS_JoystickDriver,
+ #endif
++#ifdef SDL_JOYSTICK_DOS64
++    &SDL_DOS64_JoystickDriver,
++#endif
+ #if defined(SDL_JOYSTICK_DUMMY) || defined(SDL_JOYSTICK_DISABLED)
+     &SDL_DUMMY_JoystickDriver
+ #endif
 --- a/src/joystick/SDL_steam_virtual_gamepad.c
 +++ b/src/joystick/SDL_steam_virtual_gamepad.c
 @@ -28,7 +28,7 @@
@@ -303,6 +323,16 @@
  #else
      struct stat sb;
  
+--- a/src/joystick/SDL_sysjoystick.h
++++ b/src/joystick/SDL_sysjoystick.h
+@@ -248,6 +248,7 @@
+ extern SDL_JoystickDriver SDL_BSD_JoystickDriver;
+ extern SDL_JoystickDriver SDL_DARWIN_JoystickDriver;
+ extern SDL_JoystickDriver SDL_DUMMY_JoystickDriver;
++extern SDL_JoystickDriver SDL_DOS64_JoystickDriver;
+ extern SDL_JoystickDriver SDL_EMSCRIPTEN_JoystickDriver;
+ extern SDL_JoystickDriver SDL_HAIKU_JoystickDriver;
+ extern SDL_JoystickDriver SDL_HIDAPI_JoystickDriver;
 --- a/src/SDL.c
 +++ b/src/SDL.c
 @@ -23,6 +23,8 @@

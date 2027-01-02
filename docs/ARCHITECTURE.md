@@ -16168,3 +16168,5 @@ its own, as programs are written for one or the other, and the VDM keeps SDL2's 
   keymap of the driver's.
 - **Audio streams do not wait,** as in SDL2's driver. SDL3 waits for the device without holding its lock, so what a
   stream has no room for is written while it waits.
+- **Joysticks are read as SDL2's are** (D571), Xbox controllers mapped by the driver. SDL3's drivers report no
+  capabilities, so there is no rumble to claim.

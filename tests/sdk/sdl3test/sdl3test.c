@@ -18,7 +18,7 @@
  */
 /**
  * @file sdl3test.c
- * @brief SDL 3 on DOS64: its threads, synchronization, clock and calendar, files, information about the machine, video and audio.
+ * @brief SDL 3 on DOS64: its threads, synchronization, clock and calendar, files, information about the machine, video, audio and joysticks.
  */
 #include <stdio.h>
 #include <string.h>
@@ -423,6 +423,94 @@ static int sound(void)
     return 0;
 }
 
+#ifdef SDL3TEST_GAMEPAD
+/*
+ * No virtual machine has a gamepad: these take the place of libdos64's calls, and give an Xbox 360 controller that the
+ * test plugs in and out.
+ */
+static int                  gamepads;
+static dos64_joystick_state gamepad;
+
+int64_t dos64_joystick_get_info(unsigned index, dos64_joystick_info *info)
+{
+    static const dos64_joystick_info xbox = {
+        sizeof(xbox), 7, 0x045E, 0x028E, DOS64_JOYSTICK_XBOX360, 6, 1, 11,
+        {DOS64_JOYSTICK_AXIS_X, DOS64_JOYSTICK_AXIS_Y, DOS64_JOYSTICK_AXIS_RX, DOS64_JOYSTICK_AXIS_RY,
+         DOS64_JOYSTICK_AXIS_LEFT_TRIGGER, DOS64_JOYSTICK_AXIS_RIGHT_TRIGGER},
+        "Test controller"};
+
+    if(index >= (unsigned)gamepads) return -DOS64_E_NO_MORE_FILES;
+
+    *info = xbox;
+    return 0;
+}
+
+int64_t dos64_joystick_get_state(unsigned index, dos64_joystick_state *state)
+{
+    if(index >= (unsigned)gamepads) return -DOS64_E_NO_MORE_FILES;
+
+    *state = gamepad;
+    return 0;
+}
+
+static int joysticks(void)
+{
+    int             count = -1;
+    SDL_JoystickID *ids;
+
+    CHECK(SDL_Init(SDL_INIT_GAMEPAD));
+    ids = SDL_GetJoysticks(&count);
+    CHECK(ids && count == 0);
+    SDL_free(ids);
+
+    gamepads = 1;
+    SDL_UpdateJoysticks();
+    ids = SDL_GetJoysticks(&count);
+    CHECK(ids && count == 1 && SDL_IsGamepad(ids[0]));
+
+    SDL_Gamepad *gamepad_opened = SDL_OpenGamepad(ids[0]);
+
+    SDL_free(ids);
+    CHECK(gamepad_opened);
+    CHECK(strcmp(SDL_GetGamepadName(gamepad_opened), "Test controller") == 0);
+
+    SDL_Joystick *stick = SDL_GetGamepadJoystick(gamepad_opened);
+
+    CHECK(SDL_GetNumJoystickAxes(stick) == 6 && SDL_GetNumJoystickButtons(stick) == 11 &&
+          SDL_GetNumJoystickHats(stick) == 1);
+    CHECK(SDL_GetJoystickVendor(stick) == 0x045E && SDL_GetJoystickProduct(stick) == 0x028E);
+
+    gamepad.buttons = 1 << 0 | 1 << 7;  // A and Menu.
+    gamepad.hats[0] = 2;                // Right.
+    gamepad.axes[0] = -32767;
+    gamepad.axes[5] = 32767;
+    SDL_UpdateGamepads();
+
+    CHECK(SDL_GetGamepadButton(gamepad_opened, SDL_GAMEPAD_BUTTON_SOUTH));
+    CHECK(SDL_GetGamepadButton(gamepad_opened, SDL_GAMEPAD_BUTTON_START));
+    CHECK(!SDL_GetGamepadButton(gamepad_opened, SDL_GAMEPAD_BUTTON_EAST));
+    CHECK(SDL_GetGamepadButton(gamepad_opened, SDL_GAMEPAD_BUTTON_DPAD_RIGHT));
+    CHECK(SDL_GetGamepadAxis(gamepad_opened, SDL_GAMEPAD_AXIS_LEFTX) == -32767);
+    CHECK(SDL_GetGamepadAxis(gamepad_opened, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) == 32767);
+
+    gamepads = 0;
+    SDL_UpdateJoysticks();
+    ids = SDL_GetJoysticks(&count);
+    CHECK(ids && count == 0 && !SDL_GamepadConnected(gamepad_opened));
+    SDL_free(ids);
+
+    SDL_CloseGamepad(gamepad_opened);
+    SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+    puts("sdl3test: gamepad");
+    return 0;
+}
+#else
+static int joysticks(void)
+{
+    return 0;
+}
+#endif
+
 /** Writes what the keyboard and the mouse do, until Escape, for a scenario that drives them. */
 static int input(void)
 {
@@ -491,7 +579,7 @@ int main(int argc, char *argv[])
 
     CHECK(SDL_Init(0));
 
-    const int result = threads() || timers() || calendar() || files() || machine() || pictures() || sound();
+    const int result = threads() || timers() || calendar() || files() || machine() || pictures() || sound() || joysticks();
 
     SDL_Quit();
 

@@ -27,3 +27,7 @@ add_executable(sdl3test sdl3test.c)
 target_compile_options(sdl3test PRIVATE -Wall -Wextra)
 target_link_libraries(sdl3test PRIVATE SDL3::SDL3)
 set_target_properties(sdl3test PROPERTIES OUTPUT_NAME SDL3TEST SUFFIX ".EXE" C_STANDARD 17)
+
+# The test's own gamepad takes the place of libdos64's joystick calls, which come with the rest of libdos64.
+target_compile_definitions(sdl3test PRIVATE SDL3TEST_GAMEPAD)
+target_link_options(sdl3test PRIVATE "LINKER:--allow-multiple-definition")

@@ -3780,7 +3780,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
   - [x] Video on DOS64's native graphics modes
   - [x] Keyboard and mouse
   - [x] Audio, played and recorded
-  - [ ] Joysticks and gamepads
+  - [x] Joysticks and gamepads
   - [ ] A sample program
 - [ ] After SDL's task: SDL_image, SDL_mixer, SDL_ttf and SDL_net (zlib) for SDL2 and SDL3, on the libraries
       above; and PhysicsFS (zlib), the archives-as-directories games read their data through
