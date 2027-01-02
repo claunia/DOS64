@@ -395,8 +395,9 @@ static int xdf_page(bool first)
 
     return configure_choice_page(
         "XDF diskettes",
-        "IBM's eXtended Density Format holds 1.86 MB on a 3.5\" high density diskette, and 1.52 MB on a 5.25\" "
-        "one. With XDF on, the floppy controller's drives read and write them as any other diskette; each diskette "
+        "IBM's eXtended Density Format holds 1.86 MB on a 3.5\" high density diskette, 3.68 MB on a 3.5\" extra-high "
+        "density one, and 1.52 MB on a 5.25\" one. With XDF on, the floppy controller's drives read and write them as "
+        "any other diskette; each diskette "
         "is looked at for XDF's boot sector first. USB floppy drives cannot. XDFCOPY copies them either way.",
         "Use XDF diskettes from start-up:", choices, 2, &c.xdf, first);
 }
