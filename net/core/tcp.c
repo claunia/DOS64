@@ -441,40 +441,58 @@ static void output(net_stack *s, net_tcp_conn *c, bool ack)
     if(ack && !sent) send_segment(s, c, c->snd_nxt, ACK, 0, 0);
 }
 
-static net_tcp_conn *new_connection(net_stack *s)
+/**
+ * A slot for a new connection, or NULL: a free one, else the one of the connection that has waited longest in
+ * TIME-WAIT after its program closed it, which is let go early rather than refuse a new one.
+ */
+static net_tcp_conn *free_slot(net_stack *s)
 {
+    net_tcp_conn *oldest = NULL;
+
     for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
     {
         net_tcp_conn *c = &s->tcp[i];
 
-        if(c->used) continue;
+        if(!c->used) return c;
 
-        base_memset(c, 0, sizeof(*c));
-
-        if(!s->platform.allocate) return NULL;
-
-        c->send_buffer    = s->platform.allocate(s->platform.context, NET_TCP_BUFFER);
-        c->receive_buffer = s->platform.allocate(s->platform.context, NET_TCP_BUFFER);
-
-        if(!c->send_buffer || !c->receive_buffer)
-        {
-            release(s, c);
-            return NULL;
-        }
-
-        c->used     = true;
-        c->listener = -1;
-        c->rto      = RTO_INITIAL;
-        c->mss      = 536;
-        s->tcp_isn += 64000 + (uint32_t)(now(s) * 250);
-        c->iss     = s->tcp_isn;
-        c->snd_una = c->snd_nxt = c->snd_max = c->iss;
-        c->send_base                         = c->iss + 1;
-        c->recover = c->high_rxt = c->rescue_end = c->iss;
-        return c;
+        if(c->state == TCP_TIME_WAIT && c->user_closed && (!oldest || c->time_wait_until < oldest->time_wait_until))
+            oldest = c;
     }
 
-    return NULL;
+    if(oldest) release(s, oldest);
+
+    return oldest;
+}
+
+static net_tcp_conn *new_connection(net_stack *s)
+{
+    net_tcp_conn *c = free_slot(s);
+
+    if(!c) return NULL;
+
+    base_memset(c, 0, sizeof(*c));
+
+    if(!s->platform.allocate) return NULL;
+
+    c->send_buffer    = s->platform.allocate(s->platform.context, NET_TCP_BUFFER);
+    c->receive_buffer = s->platform.allocate(s->platform.context, NET_TCP_BUFFER);
+
+    if(!c->send_buffer || !c->receive_buffer)
+    {
+        release(s, c);
+        return NULL;
+    }
+
+    c->used     = true;
+    c->listener = -1;
+    c->rto      = RTO_INITIAL;
+    c->mss      = 536;
+    s->tcp_isn += 64000 + (uint32_t)(now(s) * 250);
+    c->iss     = s->tcp_isn;
+    c->snd_una = c->snd_nxt = c->snd_max = c->iss;
+    c->send_base                         = c->iss + 1;
+    c->recover = c->high_rxt = c->rescue_end = c->iss;
+    return c;
 }
 
 static int index_of(const net_stack *s, const net_tcp_conn *c) { return (int)(c - s->tcp); }
@@ -583,23 +601,18 @@ int net_tcp_listen(net_stack *s, uint16_t port, uint16_t backlog)
 {
     if(!net_tcp_port_listenable(s, port)) return -1;
 
-    for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
-    {
-        net_tcp_conn *c = &s->tcp[i];
+    net_tcp_conn *c = free_slot(s);
 
-        if(c->used) continue;
+    if(!c) return -1;
 
-        // A listener needs no buffers.
-        base_memset(c, 0, sizeof(*c));
-        c->used       = true;
-        c->state      = TCP_LISTEN;
-        c->listener   = -1;
-        c->local_port = port;
-        c->backlog    = backlog ? backlog : 1;
-        return i;
-    }
-
-    return -1;
+    // A listener needs no buffers.
+    base_memset(c, 0, sizeof(*c));
+    c->used       = true;
+    c->state      = TCP_LISTEN;
+    c->listener   = -1;
+    c->local_port = port;
+    c->backlog    = backlog ? backlog : 1;
+    return index_of(s, c);
 }
 
 int net_tcp_accept(net_stack *s, int listener)

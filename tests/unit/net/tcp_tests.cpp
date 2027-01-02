@@ -561,6 +561,41 @@ TEST_F(Tcp, ListensAgainOnAPortThatOnlyTimeWaitHolds)
     EXPECT_EQ(TCP_TIME_WAIT, B()->tcp[server].state);
 }
 
+TEST_F(Tcp, LetsTheOldestTimeWaitGoWhenEverySlotIsTaken)
+{
+    int listener = net_tcp_listen(B(), 80, 4);
+
+    ASSERT_GE(listener, 0);
+
+    // Each round leaves A, which closes first, with a connection in TIME-WAIT: more rounds than it has slots.
+    for(int round = 0; round < NET_TCP_CONNECTIONS + 4; round++)
+    {
+        int client = net_tcp_connect(A(), kIpB, 80);
+
+        ASSERT_GE(client, 0) << "round " << round;
+        Pump();
+
+        int server = net_tcp_accept(B(), listener);
+
+        ASSERT_GE(server, 0) << "round " << round;
+        net_tcp_close(A(), client);
+        Pump();
+        net_tcp_close(B(), server);
+        Pump();
+        ASSERT_EQ(TCP_TIME_WAIT, A()->tcp[client].state);
+        Advance(1);
+    }
+
+    // The first rounds' have gone, the oldest first: the last one still waits.
+    int waiting = 0;
+
+    for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+        if(A()->tcp[i].used && A()->tcp[i].state == TCP_TIME_WAIT) ++waiting;
+
+    EXPECT_EQ(NET_TCP_CONNECTIONS, waiting);
+    EXPECT_GE(net_tcp_listen(A(), 99, 1), 0);  // A listener takes a slot the same way.
+}
+
 TEST_F(Tcp, MovesMoreThanTheWindowThroughASlowReader)
 {
     int client, server;

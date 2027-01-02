@@ -16343,3 +16343,10 @@ The package `LIBNGHTTP2` is nghttp2 1.72.0's library, which libcurl speaks HTTP/
 package, as every library of the SDK is (D533). Its programs (`nghttp`, `nghttpd`, `nghttpx`, `h2load`) are not built:
 they need libev and OpenSSL. DOS64's patch includes LLVM libc's `ssize_t` where there is no `<sys/types.h>`, makes the
 byte order calls the compiler's and leaves the documentation to DOS64's packaging.
+
+### D588: TIME-WAIT gives up its slot when no other is free
+
+DOS64 has 16 TCP connection slots, and a connection its program closed keeps its one through TIME-WAIT, so a program
+that made more than that in ten seconds was refused the next. When no slot is free, a new connection takes the one that
+has waited longest in TIME-WAIT after its program closed it, as other systems let go of TIME-WAIT connections when they
+run short. A connection its program still holds keeps its slot.
