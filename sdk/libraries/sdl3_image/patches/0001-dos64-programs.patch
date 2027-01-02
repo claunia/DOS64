@@ -1,0 +1,111 @@
+SDL_image's viewers on DOS64
+
+showimage and showanim expand wildcards, which COMMAND.COM leaves to programs, with dos64_expand_arguments(), and are
+installed in bin
+as showimage3 and showanim3, as those of SDL_image for SDL 2 have the other names. showclipboard and showgpuimage are not built: DOS64 has no clipboard programs share and no SDL GPU.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1334,6 +1334,12 @@
+ endif()
+ 
+ if(SDLIMAGE_SAMPLES)
++    # On DOS64 the viewers are programs of the package, in bin, not tests to run from where they are installed.
++    set(SDLIMAGE_SAMPLES_DIR "${CMAKE_INSTALL_LIBEXECDIR}/installed-tests/SDL3_image")
++    if(CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++        set(SDLIMAGE_SAMPLES_DIR "${CMAKE_INSTALL_BINDIR}")
++    endif()
++
+     function(add_sdl_image_example_executable TARGET)
+         if(ANDROID)
+             add_library(${TARGET} SHARED ${ARGN})
+@@ -1342,12 +1348,16 @@
+         endif()
+         sdl_add_warning_options(${TARGET} WARNING_AS_ERROR ${SDLIMAGE_WERROR})
+         sdl_target_link_options_no_undefined(${TARGET})
++        if(CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++            # SDL_image for SDL 2 has viewers of the same names in the same directory.
++            set_target_properties(${TARGET} PROPERTIES OUTPUT_NAME ${TARGET}3)
++        endif()
+         target_link_libraries(${TARGET} PRIVATE SDL3_image::${sdl3_image_target_name})
+         target_link_libraries(${TARGET} PRIVATE ${sdl3_target_name})
+ 
+         if(SDLIMAGE_SAMPLES_INSTALL)
+             install(TARGETS ${TARGET}
+-                RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/installed-tests/SDL3_image"
++                RUNTIME DESTINATION "${SDLIMAGE_SAMPLES_DIR}"
+             )
+             if(MSVC)
+                 SDL_install_pdb("${TARGET}" "${CMAKE_INSTALL_LIBEXECDIR}/installed-tests/SDL3_image")
+@@ -1356,8 +1366,11 @@
+     endfunction()
+     add_sdl_image_example_executable(showanim examples/showanim.c)
+     add_sdl_image_example_executable(showimage examples/showimage.c)
+-    add_sdl_image_example_executable(showclipboard examples/showclipboard.c)
+-    add_sdl_image_example_executable(showgpuimage examples/showgpuimage.c)
++    # DOS64 has no clipboard that programs share, and no SDL GPU.
++    if(NOT CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++        add_sdl_image_example_executable(showclipboard examples/showclipboard.c)
++        add_sdl_image_example_executable(showgpuimage examples/showgpuimage.c)
++    endif()
+ endif()
+ 
+ if(SDLIMAGE_TESTS)
+--- a/examples/showanim.c
++++ b/examples/showanim.c
+@@ -23,6 +23,10 @@
+ #include <SDL3/SDL_main.h>
+ #include <SDL3_image/SDL_image.h>
+ 
++#ifdef __DOS64__
++#include <dos64.h>
++#endif
++
+ 
+ /* Draw a Gimpish background pattern to show transparency in the image */
+ static void draw_background(SDL_Renderer *renderer)
+@@ -82,6 +86,15 @@
+ 
+     (void)argc;
+ 
++#ifdef __DOS64__
++    /* COMMAND.COM leaves wildcards to programs. */
++    argc = dos64_expand_arguments(argc, argv, "-", &argv);
++    if (argc < 0) {
++        SDL_Log("Out of memory\n");
++        return(2);
++    }
++#endif
++
+     /* Check command line usage */
+     if ( ! argv[1] ) {
+         SDL_Log("Usage: %s [-fullscreen] [-save file] <image_file> ...\n", argv[0]);
+--- a/examples/showimage.c
++++ b/examples/showimage.c
+@@ -23,6 +23,10 @@
+ #include <SDL3/SDL_main.h>
+ #include <SDL3_image/SDL_image.h>
+ 
++#ifdef __DOS64__
++#include <dos64.h>
++#endif
++
+ #ifndef SDL_PROP_SURFACE_FLIP_NUMBER
+ #define SDL_PROP_SURFACE_FLIP_NUMBER    "SDL.surface.flip"
+ #endif
+@@ -141,6 +145,15 @@
+     }
+ #endif
+ 
++#ifdef __DOS64__
++    /* COMMAND.COM leaves wildcards to programs. */
++    argc = dos64_expand_arguments(argc, argv, "-", &argv);
++    if (argc < 0) {
++        SDL_Log("Out of memory\n");
++        return(2);
++    }
++#endif
++
+     flags = SDL_WINDOW_HIDDEN;
+     for (i = 1; argv[i]; ++i) {
+         if (SDL_strcmp(argv[i], "-fullscreen") == 0) {

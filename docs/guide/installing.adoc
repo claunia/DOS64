@@ -380,6 +380,10 @@ SDL 3, the newer SDL, in `\DEV`.
 SDL_image 2::
 SDL_image, which loads pictures for SDL 2, and its programs that show them, in `\DEV`. It needs SDL 2, libpng,
 libjpeg-turbo, libwebp and libavif.
+
+SDL_image 3::
+SDL_image, which loads pictures for SDL 3, and its programs that show them, in `\DEV`. It needs SDL 3, libpng,
+libjpeg-turbo, libwebp and libavif.
 libFLAC::
 libFLAC and libFLAC++, which decode and encode FLAC sound, for programs, in `\DEV`. They need libogg.
 SQLite::

@@ -120,6 +120,8 @@ PKG does, and records so that PKG can upgrade and remove them:
   SDL3           SDL 3, the newer SDL, in \DEV.
   SDL2_IMAGE     SDL_image, which loads pictures for SDL 2, in \DEV.
                  It needs SDL2, LIBPNG, LIBJPEG, LIBWEBP and LIBAVIF.
+  SDL3_IMAGE     SDL_image, which loads pictures for SDL 3, in \DEV.
+                 It needs SDL3, LIBPNG, LIBJPEG, LIBWEBP and LIBAVIF.
   SQLITE         SQLite's shell, SQLITE3, in \APPS\BIN, which is added to
                  the PATH in AUTOEXEC.BAT.
   FLAC           FLAC's programs for .flac files, FLAC and METAFLAC, in

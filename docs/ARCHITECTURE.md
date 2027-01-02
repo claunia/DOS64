@@ -16181,3 +16181,12 @@ its own, as programs are written for one or the other, and the VDM keeps SDL2's 
 - **Its viewers, `SHOWIMAGE` and `SHOWANIM`, are in the package** (D559), patched to expand their wildcards.
 - **`SDL2_image::SDL2_image` is defined for the static library,** by a patch of its CMake configuration, as SDL2's own
   defines `SDL2::SDL2`: upstream defines it only for a shared one, which DOS64 has none of.
+
+### D574: SDL_image for SDL3 is in the SDK, as SDL_image for SDL2 is
+
+`SDL3_IMAGE` is SDL_image 3.4.10, built as D573 builds `SDL2_IMAGE`: on the SDK's libpng, libjpeg-turbo, libwebp and
+libavif, without TIFF or JPEG XL.
+
+- **Its viewers are `SHOWIMAGE3` and `SHOWANIM3`,** by DOS64's patch, as both packages put theirs in `\DEV\BIN` and
+  either may be installed alone or both. Upstream installs them as test programs, out of the PATH.
+- **`showclipboard` and `showgpuimage` are not built:** DOS64 has no clipboard that programs share, and no SDL GPU.

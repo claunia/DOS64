@@ -766,6 +766,28 @@ dos64_add_sdk_library(SDL2_IMAGE "${DESTINATION}"
                                  -DSDL2IMAGE_SAMPLES_INSTALL=ON
                       DOCS ${docs_sdl2_image})
 
+set(docs_sdl3_image
+    README.md CHANGES.txt)
+list(TRANSFORM docs_sdl3_image PREPEND "${PROJECT_SOURCE_DIR}/third_party/sdl3_image/")
+
+# SDL_image for SDL 3, built as SDL_image for SDL 2 is, its viewers' install rules among those without a component.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/sdl3_image")
+set(DIRECTORIES CMakeLists.txt LICENSE.txt cmake include src examples)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/sdl3_image/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/sdl3_image/source")
+file(GLOB patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+dos64_add_sdk_library(SDL3_IMAGE "${DESTINATION}"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/sdl3_image/LICENSE.txt"
+                      LIBRARIES SDL3 LIBPNG LIBJPEG LIBWEBP LIBAVIF
+                      INSTALL_COMPONENTS devel DEVEL Unspecified
+                      CMAKE_ARGS -DSDLIMAGE_DEPS_SHARED=OFF -DSDLIMAGE_BACKEND_STB=OFF -DSDLIMAGE_AVIF=ON
+                                 -DSDLIMAGE_WEBP=ON -DSDLIMAGE_TIF=OFF -DSDLIMAGE_JXL=OFF -DSDLIMAGE_SAMPLES=ON
+                                 -DSDLIMAGE_SAMPLES_INSTALL=ON
+                      DOCS ${docs_sdl3_image})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

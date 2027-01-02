@@ -58,7 +58,7 @@ libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cj
     pdcurses libpng giflib libwebp libjpeg
     libdav1d libaom libde265 libkvazaar libavif libheif libsqlite libxml2 minizip
     freetype harfbuzz libogg libvorbis libflac libopus opusfile dr_libs libxmp speexdsp fluidsynth libmt32emu sdl2
-    sdl3 sdl2_image)
+    sdl3 sdl2_image sdl3_image)
 selected=()
 
 for argument in "$@"; do
@@ -240,6 +240,9 @@ want sdl3 && cmake+=('find_package(SDL3 CONFIG REQUIRED)' 'add_executable(s3 sdl
 want sdl2_image && cmake+=('find_package(SDL2 CONFIG REQUIRED)' 'find_package(SDL2_image CONFIG REQUIRED)'
     'add_executable(si sdl2imagetest.c)' 'target_link_libraries(si PRIVATE SDL2_image::SDL2_image SDL2::SDL2)'
     'set_target_properties(si PROPERTIES LINKER_LANGUAGE CXX)')
+want sdl3_image && cmake+=('find_package(SDL3 CONFIG REQUIRED)' 'find_package(SDL3_image CONFIG REQUIRED)'
+    'add_executable(s3i sdl3imagetest.c)' 'target_link_libraries(s3i PRIVATE SDL3_image::SDL3_image SDL3::SDL3)'
+    'set_target_properties(s3i PROPERTIES LINKER_LANGUAGE CXX)')
 want minizip && cmake+=('find_package(minizip REQUIRED)' 'add_executable(mz mztest.c)'
     'target_link_libraries(mz MINIZIP::minizip)')
 want liblzma && cmake+=('find_package(LibLZMA REQUIRED)' 'add_executable(lz lzmatest.c)'
@@ -427,6 +430,12 @@ want sdl2_image && host+=('C:\TESTS\SDL2IMG C:\BZ\IMG > AUX'
     'ECHO SHOWANIM %? > AUX') &&
     clang+=('CALL CLANG++ -o SI.EXE -x c SDL2IMAGETEST.C -x none -lSDL2_image -lSDL2 -lavif -ldav1d -laom -lwebpdemux -lwebp -lsharpyuv -lpng -ljpeg -lz -lm >& AUX'
         'SI C:\BZ\IMG > AUX') && built+=('B\SI C:\BZ\IMG > AUX')
+want sdl3_image && host+=('C:\TESTS\SDL3IMG C:\BZ\IMG3 > AUX'
+    'C:\DEV\BIN\SHOWIMAGE3 -save SHOWN3.PNG -quit C:\BZ\IMG3\*.pcx >& AUX'
+    'C:\TESTS\SDL3IMG C:\BZ\IMG3 SHOWN3.PNG > AUX' 'C:\DEV\BIN\SHOWANIM3 -once C:\BZ\IMG3\*.gif >& AUX'
+    'ECHO SHOWANIM3 %? > AUX') &&
+    clang+=('CALL CLANG++ -o I3.EXE -x c SDL3IMAGETEST.C -x none -lSDL3_image -lSDL3 -lavif -ldav1d -laom -lwebpmux -lwebpdemux -lwebp -lsharpyuv -lpng -ljpeg -lz -lm >& AUX'
+        'I3 C:\BZ\IMG3 > AUX') && built+=('B\S3I C:\BZ\IMG3 > AUX')
 want minizip && host+=('C:\TESTS\MZTEST KEEP > AUX') &&
     clang+=('MD MZ'
         'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz >& AUX'
@@ -705,6 +714,11 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl2imagetest/sdl2imagetest.c" ::/BZ/sd
 if want sdl2_image; then
     mmd -i "$boot@@1M" ::/BZ/IMG
     mcopy -o -Q -i "$boot@@1M" "$root"/third_party/sdl2_image/test/{sample,palette,svg}* ::/BZ/IMG || exit 1
+fi
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/sdl3imagetest/sdl3imagetest.c" ::/BZ/sdl3imagetest.c
+if want sdl3_image; then
+    mmd -i "$boot@@1M" ::/BZ/IMG3
+    mcopy -o -Q -i "$boot@@1M" "$root"/third_party/sdl3_image/test/{sample,palette,svg,grey,rgbrgb}* ::/BZ/IMG3 || exit 1
 fi
 mcopy -o -i "$boot@@1M" "$root/third_party/fluidsynth/sf2/VintageDreamsWaves-v2.sf2" ::/BZ/T.SF2
 printf 'echo from-the-command-file\r\n' >"$state/$name-fs.cfg"
@@ -1072,6 +1086,9 @@ want sdl3 && check "and reads a gamepad the test stands in for" LIB-HOST LIB-LIS
 want sdl2_image && check "and SDL_image's" LIB-HOST LIB-LIST '^sdl2imagetest: ok'
 want sdl2_image && check "SHOWIMAGE.EXE shows a picture and saves it" LIB-HOST LIB-LIST '^sdl2imagetest: same picture'
 want sdl2_image && check "SHOWANIM.EXE plays one" LIB-HOST LIB-LIST '^SHOWANIM 0'
+want sdl3_image && check "and SDL_image's for SDL 3" LIB-HOST LIB-LIST '^sdl3imagetest: ok'
+want sdl3_image && check "SHOWIMAGE3.EXE shows a picture and saves it" LIB-HOST LIB-LIST '^sdl3imagetest: same picture'
+want sdl3_image && check "SHOWANIM3.EXE plays one" LIB-HOST LIB-LIST '^SHOWANIM3 0'
 want sdl2 && check "and SDL 2's" LIB-HOST LIB-LIST '^sdl2test: ok'
 want sdl2 && check "which plays on the sound card" LIB-HOST LIB-LIST '^sdl2test: played'
 want sdl2 && check "and records from it" LIB-HOST LIB-LIST '^sdl2test: recorded'
@@ -1118,6 +1135,7 @@ want libmt32emu && check "and libmt32emu's" LIB-LIST LIB-CLANG '^ *LIBMT32EMU '
 want sdl2 && check "and SDL 2's" LIB-LIST LIB-CLANG '^ *SDL2 '
 want sdl3 && check "and SDL 3's" LIB-LIST LIB-CLANG '^ *SDL3 '
 want sdl2_image && check "and SDL_image's" LIB-LIST LIB-CLANG '^ *SDL2_IMAGE '
+want sdl3_image && check "and SDL_image's for SDL 3" LIB-LIST LIB-CLANG '^ *SDL3_IMAGE '
 want minizip && check "and minizip-ng's" LIB-LIST LIB-CLANG '^ *MINIZIP '
 want libbz2 && check "the package is installed" LIB-LIST LIB-CLANG '^ *LIBBZ2 '
 want libbz2 && check "the header is the library's" LIB-LIST LIB-CLANG 'BZLIB\.H.*LIBBZ2|LIBBZ2.*BZLIB\.H'
@@ -1161,6 +1179,7 @@ want libmt32emu && check "and libmt32emu" LIB-CLANG LIB-CMAKE '^mt32test: ok'
 want sdl2 && check "and SDL 2" LIB-CLANG LIB-CMAKE '^sdl2test: ok'
 want sdl3 && check "and SDL 3" LIB-CLANG LIB-CMAKE '^sdl3test: ok'
 want sdl2_image && check "and SDL_image" LIB-CLANG LIB-CMAKE '^sdl2imagetest: ok'
+want sdl3_image && check "and SDL_image for SDL 3" LIB-CLANG LIB-CMAKE '^sdl3imagetest: ok'
 want minizip && check "and minizip-ng" LIB-CLANG LIB-CMAKE '^mztest: ok'
 want libbz2 && check "CMake finds it" LIB-CMAKE LIB-TAR '^bz2test: ok'
 want zlib-ng && check "and zlib-ng" LIB-CMAKE LIB-TAR '^zngtest: ok'
@@ -1201,6 +1220,7 @@ want libmt32emu && check "and libmt32emu" LIB-CMAKE LIB-TAR '^mt32test: ok'
 want sdl2 && check "and SDL 2" LIB-CMAKE LIB-TAR '^sdl2test: ok'
 want sdl3 && check "and SDL 3" LIB-CMAKE LIB-TAR '^sdl3test: ok'
 want sdl2_image && check "and SDL_image" LIB-CMAKE LIB-TAR '^sdl2imagetest: ok'
+want sdl3_image && check "and SDL_image for SDL 3" LIB-CMAKE LIB-TAR '^sdl3imagetest: ok'
 want minizip && check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-TAR '^mztest: ok'
 want libarchive && check "CMake lists libarchive's archive" LIB-TAR LIB-DEBUG '^SRC/READONLY\.TXT'
 want libarchive && check "and extracts its own" LIB-TAR LIB-DEBUG '^CMake extracts the same'
@@ -1243,10 +1263,10 @@ expect() # <what> <command...>
 }
 
 lacks() { ! has "$@"; }
-if want sdl2_image; then
+if want sdl2_image || want sdl3_image; then
     # The viewers pass over a file they cannot load, such as a wildcard left as typed, and still exit 0.
     all_loaded() { ! part LIB-HOST LIB-LIST | grep -a "Couldn't load" >/dev/null; }
-    expect "SHOWIMAGE.EXE and SHOWANIM.EXE find the files of their wildcards" all_loaded
+    expect "SDL_image's viewers find the files of their wildcards" all_loaded
 fi
 
 # Whether the disk's AUTOEXEC.BAT adds \APPS\BIN to the PATH.
@@ -1380,6 +1400,8 @@ want sdl2 && expect "and SDL 2" has with DEV/LIB/libSDL2.a
 want sdl3 && expect "and SDL 3" has with DEV/LIB/libSDL3.a
 want sdl2_image && expect "and SDL_image" has with DEV/LIB/libSDL2_image.a
 want sdl2_image && expect "and SHOWIMAGE.EXE" has with DEV/BIN/SHOWIMAGE.EXE
+want sdl3_image && expect "and SDL_image for SDL 3" has with DEV/LIB/libSDL3_image.a
+want sdl3_image && expect "and SHOWIMAGE3.EXE" has with DEV/BIN/SHOWIMAGE3.EXE
 want minizip && expect "and minizip-ng" has with DEV/LIB/libminizip.a
 want minizip && expect "and MINIZIP.EXE" has with DEV/BIN/MINIZIP.EXE
 want libsqlite && expect "and SQLite" has with DEV/LIB/libsqlite3.a

@@ -23,7 +23,7 @@ target, `x86_64-pc-dos64`, linked against DOS64's own C and C++ libraries.
 |                               | `<expat.h>`), cJSON (`libcjson`, `libcjson_utils`, `cjson/*.h`), inih (`libinih`,
 |                               | `libINIReader`, `<ini.h>`), SQLite (`libsqlite3`,
 |                               | `<sqlite3.h>`), libxml2 (`libxml2`, `libxml2/libxml/*.h`) and minizip-ng
-|                               | (`libminizip`, `minizip/*.h`) and FreeType (`libfreetype`, `freetype2/ft2build.h`), HarfBuzz (`libharfbuzz`, `harfbuzz/hb.h`), libogg (`libogg`, `ogg/ogg.h`), libvorbis (`libvorbis`, `vorbis/*.h`), libFLAC (`flac`, `FLAC/*.h`, `FLAC++/*.h`), libopus (`opus`, `opus/*.h`), opusfile (`opusfile`, `opus/opusfile.h`), dr_libs (`dr_flac.h`, `dr_mp3.h`, `dr_wav.h`), libxmp (`libxmp`, `xmp.h`), SpeexDSP (`speexdsp`, `speex/*.h`), FluidSynth (`libfluidsynth`, `fluidsynth.h`), libmt32emu (`libmt32emu`, `mt32emu/mt32emu.h`), SDL 2 (`libSDL2`, `SDL2/SDL.h`), SDL 3 (`libSDL3`, `SDL3/SDL.h`), SDL_image for SDL 2 (`libSDL2_image`, `SDL2/SDL_image.h`)
+|                               | (`libminizip`, `minizip/*.h`) and FreeType (`libfreetype`, `freetype2/ft2build.h`), HarfBuzz (`libharfbuzz`, `harfbuzz/hb.h`), libogg (`libogg`, `ogg/ogg.h`), libvorbis (`libvorbis`, `vorbis/*.h`), libFLAC (`flac`, `FLAC/*.h`, `FLAC++/*.h`), libopus (`opus`, `opus/*.h`), opusfile (`opusfile`, `opus/opusfile.h`), dr_libs (`dr_flac.h`, `dr_mp3.h`, `dr_wav.h`), libxmp (`libxmp`, `xmp.h`), SpeexDSP (`speexdsp`, `speex/*.h`), FluidSynth (`libfluidsynth`, `fluidsynth.h`), libmt32emu (`libmt32emu`, `mt32emu/mt32emu.h`), SDL 2 (`libSDL2`, `SDL2/SDL.h`), SDL 3 (`libSDL3`, `SDL3/SDL.h`), SDL_image for SDL 2 (`libSDL2_image`, `SDL2/SDL_image.h`), SDL_image for SDL 3 (`libSDL3_image`, `SDL3_image/SDL_image.h`)
 | `samples`                     | `hello` (C), `hellocpp` (C++), `helloasm` (x86-64 assembly), `driver` and some twenty
 |                               | more samples of DOS64's API, each in its directory; `README.TXT` lists them
 
@@ -169,6 +169,8 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   SDL 3.4.22, in `SDL3`: link `SDL3` and `m`.
   SDL_image 2.8.12, which loads pictures for SDL 2, and its `showimage` and `showanim`, in `SDL2_IMAGE`: link
   `SDL2_image`, `SDL2` and the libraries of PNG, JPEG, WebP and AVIF, with `clang++`.
+  SDL_image 3.4.10, the same for SDL 3, and its `showimage3` and `showanim3`, in `SDL3_IMAGE`: link `SDL3_image`,
+  `SDL3` and the same libraries.
 - **`long`** is 32 bits wide, as on Windows; `wchar_t` is 32 bits wide, as on Unix.
 
 ## Programs in assembly

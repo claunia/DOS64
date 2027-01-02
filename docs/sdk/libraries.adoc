@@ -798,3 +798,21 @@ and Esc ends.
 Manual:: In `\DEV\DOCS\SDL2_IMAGE`, and the comments in the header.
 On DOS64:: It loads AVIF, BMP, CUR, GIF, ICO, JPEG, LBM, PCX, PNG, PNM, QOI, SVG, TGA, WebP, XCF, XPM and XV, and saves
 PNG and JPEG. It loads no TIFF nor JPEG XL.
+
+=== SDL_image 3
+
+[horizontal.entry,labelwidth=18]
+Package:: SDL3_IMAGE, which needs SDL3, LIBPNG, LIBJPEG, LIBWEBP and LIBAVIF
+Version:: 3.4.10
+Licence:: Zlib
+Headers:: `<SDL3_image/SDL_image.h>`.
+Linking:: In CMake, `find_package(SDL3_image CONFIG)` and its `SDL3_image::SDL3_image` target, beside `SDL3::SDL3`, in a
+target whose `LINKER_LANGUAGE` is `CXX`. With Clang, link with `clang++`: `-lSDL3_image -lSDL3 -lavif -ldav1d -laom
+-lwebpmux -lwebpdemux -lwebp -lsharpyuv -lpng -ljpeg -lz -lm`.
+Programs:: `SHOWIMAGE3` shows pictures, one after another, and `SHOWANIM3` plays animations: both take file names and
+wildcards, and `-fullscreen`. Space goes to the next picture, the arrows to the next and the one before, and Esc ends.
+Their names end in 3 because those of SDL_image 2 are `SHOWIMAGE` and `SHOWANIM`.
+Manual:: In `\DEV\DOCS\SDL3_IMAGE`, and the comments in the header.
+On DOS64:: It loads AVIF, BMP, CUR, GIF, ICO, JPEG, LBM, PCX, PNG, PNM, QOI, SVG, TGA, WebP, XCF, XPM and XV, and ANI,
+APNG, AVIF, GIF and WebP animations. It saves AVIF, BMP, CUR, GIF, ICO, JPEG, PNG, TGA and WebP, and animations in the
+formats it loads them in. It loads no TIFF nor JPEG XL.
